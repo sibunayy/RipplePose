@@ -1,0 +1,40 @@
+import { defineConfig, devices } from '@playwright/test';
+
+const ci = !!process.env.CI;
+
+export default defineConfig({
+  testDir: './tests/e2e',
+  fullyParallel: true,
+  forbidOnly: ci,
+  retries: ci ? 1 : 0,
+  reporter: ci ? [['github'], ['html', { open: 'never' }]] : 'list',
+  use: {
+    baseURL: 'http://localhost:4173/RipplePose/',
+    trace: 'off',
+  },
+  webServer: {
+    command: 'npm run build && npm run preview -- --port 4173 --strictPort',
+    url: 'http://localhost:4173/RipplePose/',
+    reuseExistingServer: !ci,
+    timeout: 120_000,
+  },
+  projects: [
+    { name: 'chromium-desktop', use: { ...devices['Desktop Chrome'] } },
+    {
+      // iPad Pro 11 metrics on the Chromium engine (browserName overridden).
+      name: 'chromium-ipad',
+      use: {
+        ...devices['iPad Pro 11'],
+        browserName: 'chromium',
+        hasTouch: true,
+        isMobile: true,
+      },
+    },
+    ...(ci
+      ? [
+          { name: 'webkit-ipad', use: { ...devices['iPad Pro 11'] } },
+          { name: 'webkit-iphone', use: { ...devices['iPhone 13'] } },
+        ]
+      : []),
+  ],
+});
