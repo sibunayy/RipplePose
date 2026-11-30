@@ -5,7 +5,9 @@ import {
   createMotionGate,
   isMobileUA,
   isQualityLevel,
+  isSoftwareRenderer,
   pickQuality,
+  readRendererName,
   readStoredQuality,
   writeStoredQuality,
 } from '../../src/platform/quality';
@@ -39,6 +41,76 @@ describe('pickQuality', () => {
 
   it('low memory caps at medium', () => {
     expect(pickQuality({ ...desktop, memoryGB: 2 })).toBe('medium');
+  });
+
+  it('a software renderer gives low, whatever its limits', () => {
+    const swiftshader = 'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)';
+    expect(pickQuality({ ...desktop, maxTextureSize: 8192, renderer: swiftshader })).toBe('low');
+    expect(pickQuality({ ...desktop, isMobileUA: true, renderer: 'llvmpipe (LLVM 17.0.6, 256 bits)' })).toBe('low');
+  });
+
+  it('a hardware renderer keeps the level its limits allow', () => {
+    expect(pickQuality({ ...desktop, renderer: 'Apple GPU' })).toBe('high');
+    expect(pickQuality({ ...desktop, renderer: 'ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 Direct3D11 vs_5_0 ps_5_0, D3D11)' })).toBe('high');
+  });
+});
+
+describe('isSoftwareRenderer', () => {
+  it('knows the CPU rasterisers browsers fall back to', () => {
+    for (const r of [
+      'Google SwiftShader',
+      'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)',
+      'llvmpipe (LLVM 15.0.7, 256 bits)',
+      'softpipe',
+      'ANGLE (Mesa, lavapipe (LLVM 17.0.6, 256 bits), Vulkan 1.3)',
+      'ANGLE (Microsoft, Microsoft Basic Render Driver Direct3D11 vs_5_0 ps_5_0, D3D11)',
+    ]) {
+      expect(isSoftwareRenderer(r), r).toBe(true);
+    }
+  });
+
+  it('leaves GPUs and unknown renderers alone', () => {
+    for (const r of [undefined, '', 'Apple GPU', 'WebKit WebGL', 'Adreno (TM) 740', 'Mali-G78', 'ANGLE (Intel, Intel(R) UHD Graphics 620, D3D11)']) {
+      expect(isSoftwareRenderer(r), String(r)).toBe(false);
+    }
+  });
+});
+
+describe('readRendererName', () => {
+  const UNMASKED = 0x9246;
+  function fakeGl(renderer: unknown, unmasked?: string) {
+    const getExtension = vi.fn(() => (unmasked === undefined ? null : { UNMASKED_RENDERER_WEBGL: UNMASKED }));
+    const gl = {
+      RENDERER: 0x1f01,
+      getParameter: (p: number) => (p === UNMASKED ? unmasked : renderer),
+      getExtension,
+    };
+    return { gl: gl as unknown as WebGLRenderingContext, getExtension };
+  }
+
+  it('uses the unmasked name behind a masked RENDERER', () => {
+    const { gl } = fakeGl('WebKit WebGL', 'Google SwiftShader');
+    expect(readRendererName(gl)).toBe('Google SwiftShader');
+  });
+
+  it('takes a real RENDERER as is, without asking for the debug extension', () => {
+    const { gl, getExtension } = fakeGl('llvmpipe, or similar', 'never read');
+    expect(readRendererName(gl)).toBe('llvmpipe, or similar');
+    expect(getExtension).not.toHaveBeenCalled();
+  });
+
+  it('falls back to the masked name when the extension is unavailable', () => {
+    const { gl } = fakeGl('WebKit WebGL');
+    expect(readRendererName(gl)).toBe('WebKit WebGL');
+  });
+
+  it('never throws', () => {
+    const gl = {
+      getParameter: () => {
+        throw new Error('lost');
+      },
+    } as unknown as WebGLRenderingContext;
+    expect(readRendererName(gl)).toBeUndefined();
   });
 });
 

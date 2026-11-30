@@ -61,6 +61,26 @@ test('quality can be overridden and is remembered', async ({ page }) => {
   expect(info.programs).toBeGreaterThan(0);
 });
 
+test('a software renderer starts at low quality; high still renders when chosen', async ({ page }) => {
+  const errors = await boot(page);
+  const renderer = await page.evaluate(() => {
+    const canvas = document.querySelector<HTMLCanvasElement>('[data-testid="viewport"] canvas');
+    const gl = (canvas?.getContext('webgl2') ?? canvas?.getContext('webgl')) as WebGL2RenderingContext | null | undefined;
+    const ext = gl?.getExtension('WEBGL_debug_renderer_info');
+    return String((ext && gl!.getParameter(ext.UNMASKED_RENDERER_WEBGL)) ?? gl?.getParameter(gl.RENDERER) ?? '');
+  });
+  test.info().annotations.push({ type: 'renderer', description: renderer });
+  // Headless Chromium draws with SwiftShader: the probe must not pick the 2048 soft-shadow level.
+  if (/SwiftShader|llvmpipe/i.test(renderer)) {
+    await expect.poll(() => page.evaluate(() => window.__ripple!.getQuality())).toBe('low');
+  }
+  // The heaviest automatic level still works when chosen: soft shadows redraw after a pose change.
+  await page.evaluate(() => window.__ripple!.setQuality('high'));
+  await page.evaluate(() => window.__ripple!.rotateBone('char-1', 'leftUpperArm', [0, 0, 0.3826834, 0.9238795]));
+  await expect.poll(() => paintedPixels(page), { timeout: 15_000 }).toBeGreaterThan(200);
+  expect(errors).toEqual([]);
+});
+
 test('context loss mid-drag leaves no open edit', async ({ page }) => {
   await boot(page);
   await page.evaluate(() => window.__ripple!.rotateBone('char-1', 'head', [0, 0.3826834, 0, 0.9238795]));

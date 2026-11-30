@@ -13,6 +13,7 @@ import {
   createMotionGate,
   detectDevice,
   pickQuality,
+  readRendererName,
   useQuality,
 } from '../platform/quality';
 import { useScene } from '../store/sceneStore';
@@ -447,13 +448,14 @@ function Ground() {
   );
 }
 
-/** Picks the render level once the real GL limits are known; a level the user chose is left alone. */
+/** Picks the render level once the real GL limits and renderer are known; a level the user chose is left alone. */
 function QualityProbe() {
-  const max = useThree((s) => s.gl.capabilities.maxTextureSize);
+  const gl = useThree((s) => s.gl);
+  const max = gl.capabilities.maxTextureSize;
   useEffect(() => {
     useQuality.getState().load();
-    useQuality.getState().setAuto(pickQuality(detectDevice(max)));
-  }, [max]);
+    useQuality.getState().setAuto(pickQuality(detectDevice(max, readRendererName(gl.getContext()))));
+  }, [gl, max]);
   return null;
 }
 

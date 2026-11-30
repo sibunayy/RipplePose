@@ -27,14 +27,27 @@ export interface DeviceInfo {
   isMobileUA: boolean;
   /** `navigator.deviceMemory` (Chromium only), in GB. */
   memoryGB?: number;
+  /** The WebGL renderer's name (unmasked where the browser allows), when known. */
+  renderer?: string;
 }
 
 /**
+ * CPU rasterisers that browsers fall back to without a usable GPU (blocklisted drivers, VMs,
+ * headless CI): SwiftShader (Chromium), llvmpipe / softpipe / lavapipe (Mesa), Microsoft's Basic
+ * Render Driver (WARP). On these a 2048 soft-shadow redraw costs over half a second per pose change.
+ */
+const SOFTWARE_RENDERER = /swiftshader|llvmpipe|softpipe|lavapipe|basic render driver|software/i;
+
+export const isSoftwareRenderer = (renderer: string | undefined): boolean => !!renderer && SOFTWARE_RENDERER.test(renderer);
+
+/**
  * The level a device should start at. Desktop defaults to high; phones and tablets never exceed
- * high; a small texture limit or little memory pulls it down. `ultra` is a manual choice only.
+ * high; a small texture limit, little memory or a software renderer pulls it down. `ultra` is a
+ * manual choice only.
  */
 export function pickQuality(info: DeviceInfo): Level {
   let level: Level = 'high';
+  if (isSoftwareRenderer(info.renderer)) level = cap(level, 'low');
   if (info.maxTextureSize < 8192) level = cap(level, 'medium');
   if (info.maxTextureSize < 4096) level = cap(level, 'low');
   if (info.memoryGB !== undefined) {
@@ -50,13 +63,31 @@ export function isMobileUA(ua: string, maxTouchPoints: number): boolean {
   return /Macintosh/.test(ua) && maxTouchPoints > 1;
 }
 
-export function detectDevice(maxTextureSize: number): DeviceInfo {
+/**
+ * The context's renderer name. Chromium and Safari mask RENDERER ("WebKit WebGL") and give the real
+ * one through WEBGL_debug_renderer_info; Firefox reports a sanitised real name directly (and warns
+ * that the extension is deprecated), so the extension is only asked for when the name is masked.
+ */
+export function readRendererName(gl: WebGLRenderingContext | WebGL2RenderingContext): string | undefined {
+  try {
+    const name = gl.getParameter(gl.RENDERER) as unknown;
+    if (typeof name === 'string' && name && name !== 'WebKit WebGL') return name;
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    const unmasked = ext ? (gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) as unknown) : undefined;
+    return typeof unmasked === 'string' && unmasked ? unmasked : typeof name === 'string' ? name : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function detectDevice(maxTextureSize: number, renderer?: string): DeviceInfo {
   const nav = navigator as Navigator & { deviceMemory?: number };
   return {
     dpr: window.devicePixelRatio || 1,
     maxTextureSize,
     isMobileUA: isMobileUA(nav.userAgent, nav.maxTouchPoints ?? 0),
     memoryGB: nav.deviceMemory,
+    renderer,
   };
 }
 
