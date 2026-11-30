@@ -1,10 +1,17 @@
 import type * as THREE from 'three';
+import type { HitTarget, PointerSample } from '../input/gestureArbiter';
 
-/** Read-only access to the live viewport for code outside the R3F tree (test hooks, later tools). */
+/** Access to the live viewport for code outside the R3F tree (UI, test hooks, later tools). */
 export interface ViewportBridge {
   getCamera(): THREE.Camera;
   /** Canvas size in CSS px. */
   getSize(): { width: number; height: number };
+  /** The canvas' client rect (to turn canvas px into page px). */
+  getRect(): DOMRect;
+  /** The shown joint under canvas point (x, y) with the viewport's own hit rules for `type`. */
+  pickJointAt(x: number, y: number, type: PointerSample['type']): Extract<HitTarget, { kind: 'joint' }> | null;
+  /** Frames the selected joint's character (or the first one) and saves the view. False if nothing to frame. */
+  frame(): boolean;
 }
 
 let current: ViewportBridge | null = null;
@@ -59,4 +66,17 @@ export function createFrameChangeDetector(): (camera: THREE.Camera, size: { widt
     prev = tokens;
     return changed;
   };
+}
+
+export type ContextMenuRequest = { x: number; y: number; type: PointerSample['type'] };
+const menuListeners = new Set<(r: ContextMenuRequest) => void>();
+
+/** The UI listens here for the canvas' contextMenu intent (long-press / right-click), canvas px. */
+export function onViewportContextMenu(fn: (r: ContextMenuRequest) => void): () => void {
+  menuListeners.add(fn);
+  return () => menuListeners.delete(fn);
+}
+
+export function emitViewportContextMenu(r: ContextMenuRequest): void {
+  for (const fn of menuListeners) fn(r);
 }

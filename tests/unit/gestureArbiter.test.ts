@@ -125,7 +125,7 @@ describe('gesture arbiter', () => {
     a.down(touch(1, 300, 300, 0));
     expect(a.tick(LONG_PRESS_MS - 1)).toEqual([]);
     expect(a.move(touch(1, 300 + LONG_PRESS_SLOP_PX - 1, 300, 200))).toEqual([]);
-    expect(a.tick(LONG_PRESS_MS)).toEqual([{ kind: 'contextMenu', x: 300 + LONG_PRESS_SLOP_PX - 1, y: 300 }]);
+    expect(a.tick(LONG_PRESS_MS)).toEqual([{ kind: 'contextMenu', x: 300 + LONG_PRESS_SLOP_PX - 1, y: 300, type: 'touch' }]);
     expect(a.tick(LONG_PRESS_MS + 100)).toEqual([]);
     // After the menu, the finger neither orbits nor taps.
     expect(a.move(touch(1, 400, 300, 700))).toEqual([]);
@@ -146,7 +146,7 @@ describe('gesture arbiter', () => {
     const disc: HitTarget = { kind: 'gizmo', axis: 'free' };
     const a = createGestureArbiter((x) => (x < 100 ? disc : null));
     a.down(touch(1, 50, 50, 0));
-    expect(a.tick(LONG_PRESS_MS)).toEqual([{ kind: 'contextMenu', x: 50, y: 50 }]);
+    expect(a.tick(LONG_PRESS_MS)).toEqual([{ kind: 'contextMenu', x: 50, y: 50, type: 'touch' }]);
   });
 
   it('long press is cancelled by moving past its slop', () => {
@@ -234,7 +234,7 @@ describe('gesture arbiter', () => {
 
     a.down(s(21, 'mouse', 300, 300, 100, { buttons: 2 }));
     expect(a.up(s(21, 'mouse', 303, 300, 400, { buttons: 0 }))).toEqual([
-      { kind: 'contextMenu', x: 303, y: 300 },
+      { kind: 'contextMenu', x: 303, y: 300, type: 'mouse' },
     ]);
   });
 

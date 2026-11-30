@@ -67,6 +67,8 @@ export function createHistory(limit = 500) {
       redoStack = [];
       tx = null;
     },
+    /** True between begin and commit/cancel. */
+    isOpen: () => tx !== null,
     canUndo: () => undoStack.length > 0,
     canRedo: () => redoStack.length > 0,
   };

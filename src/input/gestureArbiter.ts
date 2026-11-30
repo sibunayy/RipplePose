@@ -56,7 +56,7 @@ export type Intent =
   | { kind: 'handleDragCancel'; target: HitTarget }
   | { kind: 'undo' }
   | { kind: 'redo' }
-  | { kind: 'contextMenu'; x: number; y: number };
+  | { kind: 'contextMenu'; x: number; y: number; type: PointerSample['type'] };
 
 export type HitTestFn = (x: number, y: number, type: PointerSample['type']) => HitTarget | null;
 
@@ -305,7 +305,7 @@ export function createGestureArbiter(hitTest: HitTestFn): GestureArbiter {
         break;
       case 'secondary':
         if (mode.id === s.id) {
-          if (mode.button === 'right' && d <= TAP_SLOP_PX) out.push({ kind: 'contextMenu', x: s.x, y: s.y });
+          if (mode.button === 'right' && d <= TAP_SLOP_PX) out.push({ kind: 'contextMenu', x: s.x, y: s.y, type: p.type });
           mode = { k: 'done' };
         }
         break;
@@ -358,7 +358,7 @@ export function createGestureArbiter(hitTest: HitTestFn): GestureArbiter {
     if (t - p.st < LONG_PRESS_MS || p.maxD > LONG_PRESS_SLOP_PX) return [];
     mode = { k: 'done' };
     taps = null;
-    return [{ kind: 'contextMenu', x: p.x, y: p.y }];
+    return [{ kind: 'contextMenu', x: p.x, y: p.y, type: p.type }];
   }
 
   return {

@@ -1,0 +1,340 @@
+import { test, expect, type Page } from '@playwright/test';
+import type { BodyParams } from '../../src/doc/types';
+import { dispatchSteps } from './helpers/pointers';
+
+// Software WebGL in CI containers makes the high-DPR iPad project slow; give these UI flows room.
+test.describe.configure({ timeout: 60_000 });
+
+async function boot(page: Page) {
+  const errors: string[] = [];
+  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('./?e2e');
+  await expect(page.getByTestId('viewport')).toBeVisible();
+  await page.waitForFunction(() => !!window.__ripple?.jointScreenPoint('char-1', 'hips'));
+  return errors;
+}
+
+const body = (page: Page) =>
+  page.evaluate(() => window.__ripple!.getDoc().objects['char-1']!.body) as Promise<BodyParams>;
+
+const LANDSCAPE = { width: 1180, height: 820 };
+const PORTRAIT = { width: 820, height: 1180 };
+
+/** Shows the body sliders: opens the panel (landscape) or the bottom sheet (portrait / phone). */
+async function openBody(page: Page) {
+  const slider = page.getByRole('slider', { name: 'Weight' });
+  if (await slider.isVisible()) return;
+  await page.getByRole('button', { name: 'Body', exact: true }).click();
+  await expect(slider).toBeVisible();
+}
+
+test('Ctrl+Z / Ctrl+Shift+Z undo and redo a slider change', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'desktop keyboard');
+  const errors = await boot(page);
+  await openBody(page);
+  const weight = page.getByRole('slider', { name: 'Weight' });
+  await weight.focus();
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
+  const changed = (await body(page)).weight;
+  expect(changed).toBeGreaterThan(0);
+  // Each key press is its own step: one undo leaves the first one.
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect.poll(async () => (await body(page)).weight).toBeGreaterThan(0);
+  await expect.poll(async () => (await body(page)).weight).toBeLessThan(changed);
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect.poll(async () => (await body(page)).weight).toBe(0);
+  await page.keyboard.press('ControlOrMeta+Shift+z');
+  await page.keyboard.press('Control+y');
+  await expect.poll(async () => (await body(page)).weight).toBeCloseTo(changed);
+  expect(errors).toEqual([]);
+});
+
+test('keyboard: Esc deselects, R picks the rotate tool, V the select tool', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'desktop keyboard');
+  const errors = await boot(page);
+  await page.evaluate(() => window.__ripple!.select({ objectId: 'char-1', bone: 'head' }));
+  await page.keyboard.press('Escape');
+  await expect.poll(() => page.evaluate(() => window.__ripple!.getSelection())).toBeNull();
+  await page.keyboard.press('r');
+  await expect(page.getByRole('button', { name: 'Rotate tool' })).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('v');
+  await expect(page.getByRole('button', { name: 'Select tool' })).toHaveAttribute('aria-pressed', 'true');
+  expect(errors).toEqual([]);
+});
+
+async function longPress(page: Page, at: { x: number; y: number }) {
+  await dispatchSteps(page, [{ type: 'pointerdown', id: 51, pointerType: 'touch', ...at, frames: 1 }]);
+  // Hold for 650ms of page time *and* until frames have run past it: the long-press is detected
+  // on animation frames, which a loaded CI machine can deliver far apart.
+  await page.evaluate(async () => {
+    const frame = () => new Promise((r) => requestAnimationFrame(r));
+    const t0 = performance.now();
+    while (performance.now() - t0 < 650) await frame();
+    await frame();
+  });
+  await dispatchSteps(page, [{ type: 'pointerup', id: 51, pointerType: 'touch', ...at, frames: 1 }]);
+}
+
+test('long-press on a joint opens menu and Reset joint is one undo step', async ({ page }) => {
+  const errors = await boot(page);
+  const arm = () => page.evaluate(() => window.__ripple!.getDoc().objects['char-1']!.pose.leftUpperArm ?? null);
+  const before = await arm();
+  expect(before).not.toBeNull();
+  const p = (await page.evaluate(() => window.__ripple!.jointScreenPoint('char-1', 'leftUpperArm')))!;
+  await longPress(page, p);
+
+  const menu = page.getByRole('menu');
+  await expect(menu).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.__ripple!.getSelection())).toEqual({
+    objectId: 'char-1',
+    bone: 'leftUpperArm',
+  });
+  const reset = menu.getByRole('menuitem', { name: 'Reset joint' });
+  await expect(reset).toBeFocused();
+  const box = (await reset.boundingBox())!;
+  expect(box.height).toBeGreaterThanOrEqual(44);
+  await reset.click();
+  await expect(menu).toBeHidden();
+  expect(await arm()).toBeNull();
+
+  // Already at rest: the item is disabled. Esc closes the menu. (The arm moved: aim again.)
+  // Deselect first: the selected joint's gizmo rings may cross its centre, and a ring never long-presses.
+  await page.evaluate(() => window.__ripple!.select(null));
+  // Let the deselection reach the screen before pressing again.
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  const p2 = (await page.evaluate(() => window.__ripple!.jointScreenPoint('char-1', 'leftUpperArm')))!;
+  await longPress(page, p2);
+  await expect(menu.getByRole('menuitem', { name: 'Reset joint' })).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+
+  await page.evaluate(() => window.__ripple!.undo());
+  expect(await arm()).toEqual(before);
+  expect(errors).toEqual([]);
+});
+
+test('long-press on empty space opens no menu', async ({ page }) => {
+  const errors = await boot(page);
+  await longPress(page, { x: 20, y: 20 });
+  await page.waitForTimeout(100);
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('all interactive controls are ≥44×44', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'touch layouts only');
+  const errors = await boot(page);
+  const check = async () => {
+    // Every visible control, measured in one pass.
+    const small = await page.evaluate(() =>
+      [...document.querySelectorAll<HTMLElement>('button, [role=slider], input[type=range], [role=menuitem], [role=radio]')]
+        .filter((el) => el.checkVisibility({ visibilityProperty: true }))
+        .map((el) => {
+          const r = el.getBoundingClientRect();
+          return { name: el.getAttribute('aria-label') ?? el.textContent, w: r.width, h: r.height };
+        }),
+    );
+    expect(small.length).toBeGreaterThan(5);
+    expect(small.filter((c) => c.w < 44 || c.h < 44)).toEqual([]);
+  };
+  await check();
+  await openBody(page);
+  await check();
+  expect(errors).toEqual([]);
+});
+
+test('landscape iPad shows tool rail; portrait shows bottom toolbar', async ({ page }) => {
+  await page.setViewportSize(LANDSCAPE);
+  const errors = await boot(page);
+  const rail = page.getByTestId('tool-rail');
+  const bar = page.getByTestId('bottom-toolbar');
+  const panel = page.getByTestId('body-panel');
+  await expect(rail).toBeVisible();
+  await expect(panel).toBeVisible();
+  await expect(bar).toHaveCount(0);
+  // The canvas fills the space between rail and panel.
+  const r = (await rail.boundingBox())!;
+  const pb = (await panel.boundingBox())!;
+  expect(pb.width).toBeCloseTo(320, 0);
+  await expect
+    .poll(async () => {
+      const c = (await page.locator('[data-testid="viewport"] canvas').boundingBox())!;
+      return [Math.round(c.x), Math.round(c.x + c.width)];
+    })
+    .toEqual([Math.round(r.x + r.width), Math.round(pb.x)]);
+  for (const name of ['Select tool', 'Rotate tool', 'Undo', 'Redo', 'Frame character', 'Focus mode']) {
+    await expect(rail.getByRole('button', { name, exact: true })).toBeVisible();
+  }
+
+  await page.setViewportSize(PORTRAIT);
+  await expect(bar).toBeVisible();
+  await expect(rail).toHaveCount(0);
+  for (const name of ['Select tool', 'Rotate tool', 'Undo', 'Redo', 'Frame character', 'Focus mode', 'Body']) {
+    await expect(bar.getByRole('button', { name, exact: true })).toBeVisible();
+  }
+  // Undo is unavailable until something changes.
+  await expect(bar.getByRole('button', { name: 'Undo', exact: true })).toBeDisabled();
+  expect(errors).toEqual([]);
+});
+
+test('slider drag is one undo step', async ({ page }) => {
+  const errors = await boot(page);
+  await openBody(page);
+  const slider = page.getByRole('slider', { name: 'Weight' });
+  await slider.scrollIntoViewIfNeeded();
+  const b = (await slider.boundingBox())!;
+  const y = b.y + b.height / 2;
+  const x0 = b.x + b.width / 2; // weight 0 sits mid-track, under the thumb
+  await page.mouse.move(x0, y);
+  await page.mouse.down();
+  for (let i = 1; i <= 8; i++) await page.mouse.move(x0 + i * 10, y);
+  await page.mouse.up();
+  const dragged = (await body(page)).weight;
+  expect(dragged).toBeGreaterThan(0.1);
+  // The live value is shown beside the label.
+  await expect(page.getByTestId('value-weight')).toHaveText(`+${Math.round(dragged * 100)}`);
+
+  const undo = page.getByRole('button', { name: 'Undo', exact: true });
+  await undo.click();
+  await expect.poll(async () => (await body(page)).weight).toBe(0);
+  await expect(undo).toBeDisabled();
+  await page.getByRole('button', { name: 'Redo', exact: true }).click();
+  await expect.poll(async () => (await body(page)).weight).toBeCloseTo(dragged);
+  expect(errors).toEqual([]);
+});
+
+test('double-tap a slider label resets it in one undo step', async ({ page }) => {
+  const errors = await boot(page);
+  await openBody(page);
+  await page.getByRole('slider', { name: 'Height' }).fill('0.5');
+  await expect.poll(async () => (await body(page)).height).toBeCloseTo(0.5);
+  await page.getByText('Height', { exact: true }).dblclick();
+  await expect.poll(async () => (await body(page)).height).toBe(0);
+  await page.evaluate(() => window.__ripple!.undo());
+  await expect.poll(async () => (await body(page)).height).toBeCloseTo(0.5);
+  expect(errors).toEqual([]);
+});
+
+test('style segmented control switches style', async ({ page }) => {
+  const errors = await boot(page);
+  await openBody(page);
+  const anime = page.getByRole('radio', { name: 'Anime' });
+  await anime.click();
+  await expect(anime).toHaveAttribute('aria-checked', 'true');
+  expect((await body(page)).style).toBe('anime');
+  expect(errors).toEqual([]);
+});
+
+test('focus mode hides panels and exit restores them', async ({ page }) => {
+  const errors = await boot(page);
+  await openBody(page);
+  await page.getByRole('button', { name: 'Focus mode', exact: true }).click();
+  await expect(page.getByRole('slider', { name: 'Weight' })).toBeHidden();
+  await expect(page.getByTestId('tool-rail')).toHaveCount(0);
+  await expect(page.getByTestId('bottom-toolbar')).toHaveCount(0);
+  const exit = page.getByRole('button', { name: 'Exit focus mode' });
+  await expect(exit).toBeVisible();
+  // Only one control remains.
+  await expect(page.locator('button:visible')).toHaveCount(1);
+  await exit.click();
+  await expect(page.getByRole('slider', { name: 'Weight' })).toBeVisible();
+  await expect(exit).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('rotation to portrait keeps selection and camera', async ({ page }) => {
+  await page.setViewportSize(LANDSCAPE);
+  const errors = await boot(page);
+  await page.evaluate(() => window.__ripple!.select({ objectId: 'char-1', bone: 'head' }));
+  const cam = await page.evaluate(() => window.__ripple!.getCameraState());
+  await page.setViewportSize(PORTRAIT);
+  await expect(page.getByTestId('bottom-toolbar')).toBeVisible();
+  await page.waitForTimeout(300);
+  expect(await page.evaluate(() => window.__ripple!.getSelection())).toEqual({ objectId: 'char-1', bone: 'head' });
+  expect(await page.evaluate(() => window.__ripple!.getCameraState())).toEqual(cam);
+  await page.setViewportSize(LANDSCAPE);
+  await expect(page.getByTestId('tool-rail')).toBeVisible();
+  expect(await page.evaluate(() => window.__ripple!.getSelection())).toEqual({ objectId: 'char-1', bone: 'head' });
+  expect(errors).toEqual([]);
+});
+
+test('Frame button frames the character and saves the view', async ({ page }) => {
+  const errors = await boot(page);
+  const before = await page.evaluate(() => window.__ripple!.getCameraState());
+  await page.evaluate(() => window.__ripple!.select({ objectId: 'char-1', bone: 'head' }));
+  await page.getByRole('button', { name: 'Frame character', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => window.__ripple!.getCameraState())).not.toEqual(before);
+  expect(errors).toEqual([]);
+});
+
+test('bottom sheet: drag up to 85%, swipe down steps back to 35% then closes', async ({ page }) => {
+  await page.setViewportSize(PORTRAIT);
+  const errors = await boot(page);
+  await page.getByRole('button', { name: 'Body', exact: true }).click();
+  const sheet = page.getByTestId('bottom-sheet');
+  await expect(sheet).toHaveAttribute('data-snap', 'peek');
+  // Sheet height as a share of the space above the toolbar, measured in one round trip.
+  const share = () =>
+    page.evaluate(() => {
+      const s = document.querySelector('[data-testid="bottom-sheet"]')!.getBoundingClientRect();
+      return s.height / document.querySelector('[data-testid="bottom-toolbar"]')!.getBoundingClientRect().top;
+    });
+  await expect.poll(share).toBeCloseTo(0.35, 2);
+
+  // Synthetic pointer events in one round trip: real input waits on frames, which a loaded
+  // machine with software WebGL delivers seconds apart.
+  const swipe = (dy: number) =>
+    page.evaluate(async (dy) => {
+      const title = document.querySelector('.sheet-title')!;
+      const r = title.getBoundingClientRect();
+      const x = r.left + 20;
+      const y = r.top + r.height / 2;
+      const ev = (type: string, cy: number) =>
+        new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 71, pointerType: 'touch', isPrimary: true, clientX: x, clientY: cy, button: 0, buttons: type === 'pointerup' ? 0 : 1 });
+      title.dispatchEvent(ev('pointerdown', y));
+      for (let i = 1; i <= 6; i++) {
+        await new Promise((res) => setTimeout(res, 16));
+        title.dispatchEvent(ev('pointermove', y + (dy * i) / 6));
+      }
+      title.dispatchEvent(ev('pointerup', y + dy));
+    }, dy);
+  await swipe(-450);
+  await expect(sheet).toHaveAttribute('data-snap', 'full');
+  await expect.poll(share).toBeCloseTo(0.85, 2);
+  // Swipes down step back: full → 35% → closed.
+  await swipe(400);
+  await expect(sheet).toHaveAttribute('data-snap', 'peek');
+  await expect.poll(share).toBeCloseTo(0.35, 2); // settled, not mid-transition
+  await swipe(300);
+  await expect(sheet).toHaveAttribute('data-snap', 'closed');
+  await expect(page.getByRole('slider', { name: 'Weight' })).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
+test('right-click on a joint opens the menu; an outside tap closes it and returns focus', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'mouse');
+  const errors = await boot(page);
+  const frameBtn = page.getByRole('button', { name: 'Frame character', exact: true });
+  await frameBtn.focus();
+  const p = (await page.evaluate(() => window.__ripple!.jointScreenPoint('char-1', 'head')))!;
+  await dispatchSteps(page, [
+    { type: 'pointerdown', id: 61, pointerType: 'mouse', ...p, buttons: 2 },
+    { type: 'pointerup', id: 61, pointerType: 'mouse', ...p, frames: 1 },
+  ]);
+  const menu = page.getByRole('menu', { name: 'Head joint' });
+  await expect(menu).toBeVisible();
+  // Clamped inside the viewport.
+  const m = (await menu.boundingBox())!;
+  const v = (await page.getByTestId('viewport').boundingBox())!;
+  expect(m.x).toBeGreaterThanOrEqual(v.x);
+  expect(m.y).toBeGreaterThanOrEqual(v.y);
+  expect(m.x + m.width).toBeLessThanOrEqual(v.x + v.width);
+  await page.mouse.click(v.x + 30, v.y + v.height - 30);
+  await expect(menu).toBeHidden();
+  await expect(frameBtn).toBeFocused();
+  // The outside tap only closed the menu: the selection stays.
+  expect(await page.evaluate(() => window.__ripple!.getSelection())).toEqual({ objectId: 'char-1', bone: 'head' });
+  expect(errors).toEqual([]);
+});

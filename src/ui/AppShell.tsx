@@ -1,0 +1,75 @@
+import { useEffect } from 'react';
+import { useScene } from '../store/sceneStore';
+import { Viewport } from '../viewport/Viewport';
+import { getViewportBridge, onViewportContextMenu } from '../viewport/viewportBridge';
+import { BodyControls, BodyPanel } from './BodyPanel';
+import { BottomSheet } from './BottomSheet';
+import { ContextMenu } from './ContextMenu';
+import { IconExitFocus } from './icons';
+import { BottomToolbar, IconButton, ToolRail } from './ToolRail';
+import { useLayout } from './useLayout';
+import { useShortcuts } from './useShortcuts';
+import { useUi } from './uiStore';
+import './tokens.css';
+import './shell.css';
+
+/** Long-press / right-click on the canvas: a joint there gets selected and its menu opens. */
+function useJointMenu() {
+  useEffect(
+    () =>
+      onViewportContextMenu(({ x, y, type }) => {
+        const vp = getViewportBridge();
+        const hit = vp?.pickJointAt(x, y, type);
+        // Phase 1 has nothing to offer on empty space.
+        if (!vp || !hit) return;
+        useScene.getState().select({ objectId: hit.objectId, bone: hit.bone });
+        const r = vp.getRect();
+        useUi.getState().openMenu({ x: r.left + x, y: r.top + y, objectId: hit.objectId, bone: hit.bone });
+      }),
+    [],
+  );
+}
+
+/**
+ * The app frame. One stable tree for every layout, so the canvas (and its WebGL context) is never
+ * remounted on rotation: wide = rail | canvas | panel; compact = full canvas, bottom toolbar and
+ * sheet; focus mode = canvas and one exit button.
+ */
+export function AppShell() {
+  useShortcuts();
+  useJointMenu();
+  const layout = useLayout();
+  const focus = useUi((s) => s.focusMode);
+  const setFocus = useUi((s) => s.setFocusMode);
+  const panelOpen = useUi((s) => s.panelOpen);
+  const wide = layout === 'wide';
+
+  return (
+    <main
+      data-testid="app-shell"
+      className="app-shell"
+      data-layout={layout}
+      data-focus={focus || undefined}
+      data-panel={wide && panelOpen && !focus ? 'open' : 'closed'}
+    >
+      {wide && !focus && <ToolRail />}
+      <div className="stage">
+        <Viewport />
+        {!focus && <h1 className="app-title">RipplePose</h1>}
+      </div>
+      {wide && !focus && <BodyPanel />}
+      {!wide && !focus && (
+        <BottomSheet title="Body">
+          <BodyControls />
+        </BottomSheet>
+      )}
+      {!wide && !focus && <BottomToolbar />}
+      {focus && (
+        <IconButton label="Exit focus mode" tip="Exit focus mode (Esc)" className="focus-exit" onClick={() => setFocus(false)}>
+          <IconExitFocus />
+        </IconButton>
+      )}
+      <ContextMenu />
+    </main>
+  );
+}

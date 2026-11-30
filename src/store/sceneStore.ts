@@ -13,6 +13,9 @@ interface SceneState {
   tool: Tool;
   /** Increments on every doc change; autosave watches it. */
   revision: number;
+  /** Whether undo / redo would do anything right now (false while a transaction is open). */
+  canUndo: boolean;
+  canRedo: boolean;
   edit: (recipe: (draft: SceneDoc) => void) => void;
   beginEdit: () => void;
   commitEdit: (label: string) => void;
@@ -28,35 +31,50 @@ interface SceneState {
 
 const history = createHistory();
 
+/** History availability, recomputed after every history operation. */
+const avail = () => {
+  const open = history.isOpen();
+  return { canUndo: !open && history.canUndo(), canRedo: !open && history.canRedo() };
+};
+
 export const useScene = create<SceneState>((set, get) => ({
   doc: createDefaultDoc(),
   selection: null,
   tool: 'select',
   revision: 0,
+  canUndo: false,
+  canRedo: false,
   edit: (recipe) => {
     const prev = get().doc;
     const next = history.apply(prev, recipe);
-    if (next !== prev) set((s) => ({ doc: next, revision: s.revision + 1 }));
+    if (next !== prev) set((s) => ({ doc: next, revision: s.revision + 1, ...avail() }));
   },
-  beginEdit: () => history.begin(get().doc),
-  commitEdit: (label) => history.commit(label),
+  beginEdit: () => {
+    history.begin(get().doc);
+    set(avail());
+  },
+  commitEdit: (label) => {
+    history.commit(label);
+    set(avail());
+  },
   cancelEdit: () => {
     const start = history.cancel();
-    if (start) set((s) => ({ doc: start, revision: s.revision + 1 }));
+    if (start) set((s) => ({ doc: start, revision: s.revision + 1, ...avail() }));
+    else set(avail());
   },
   undo: () => {
     const next = history.undo(get().doc);
-    if (next) set((s) => ({ doc: next, revision: s.revision + 1 }));
+    if (next) set((s) => ({ doc: next, revision: s.revision + 1, ...avail() }));
   },
   redo: () => {
     const next = history.redo(get().doc);
-    if (next) set((s) => ({ doc: next, revision: s.revision + 1 }));
+    if (next) set((s) => ({ doc: next, revision: s.revision + 1, ...avail() }));
   },
   select: (selection) => set({ selection }),
   setTool: (tool) => set({ tool }),
   replaceDoc: (doc) => {
     history.clear();
-    set((s) => ({ doc, selection: null, revision: s.revision + 1 }));
+    set((s) => ({ doc, selection: null, revision: s.revision + 1, ...avail() }));
   },
   setCamera: (camera) =>
     set((s) => ({

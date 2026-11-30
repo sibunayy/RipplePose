@@ -1,0 +1,103 @@
+/*
+ * RipplePose design tokens. Dark first; `[data-theme="light"]` on <html> switches to light.
+ * Text pairs are chosen for ≥ 4.5:1 contrast on their surfaces in both themes.
+ */
+:root {
+  color-scheme: dark;
+
+  /* Surfaces */
+  --bg: #111214;
+  --surface: #16171a;
+  --surface-raised: #1e1f23;
+  --surface-hover: #24262b;
+  --surface-active: #2c2e34;
+  --canvas: #1e1f23;
+  --scrim: rgba(22, 23, 26, 0.82);
+  --border: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.14);
+
+  /* Text */
+  --text: #e8e8ea;
+  --text-muted: #a3a6ae;
+  --text-disabled: #5d6068;
+
+  /* Accent */
+  --accent: #7aa2ff;
+  --accent-tint: rgba(122, 162, 255, 0.16);
+  --accent-tint-strong: rgba(122, 162, 255, 0.24);
+  --accent-text: #8fb2ff;
+  --on-accent: #0c1222;
+  --focus-ring: #7aa2ff;
+
+  /* Slider */
+  --track: #33353c;
+  --thumb: #e8e8ea;
+  --thumb-border: rgba(0, 0, 0, 0.35);
+
+  --shadow-pop: 0 12px 32px rgba(0, 0, 0, 0.45), 0 2px 6px rgba(0, 0, 0, 0.3);
+  --shadow-sheet: 0 -8px 32px rgba(0, 0, 0, 0.35);
+
+  /* Shape and rhythm (4px grid) */
+  --radius-s: 8px;
+  --radius-m: 10px;
+  --radius-l: 16px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --hit: 44px;
+  --rail-w: 64px;
+  --panel-w: 320px;
+  --toolbar-h: 60px;
+
+  /* Type */
+  --font: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', system-ui, sans-serif;
+  --fs-xs: 11px;
+  --fs-s: 13px;
+  --fs-m: 15px;
+
+  /* Motion: every transition uses --dur. */
+  --dur: 160ms;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  /* Safe areas */
+  --safe-t: env(safe-area-inset-top, 0px);
+  --safe-r: env(safe-area-inset-right, 0px);
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --safe-l: env(safe-area-inset-left, 0px);
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+  --bg: #e4e5e9;
+  --surface: #f6f6f8;
+  --surface-raised: #ffffff;
+  --surface-hover: #e9eaee;
+  --surface-active: #dcdee4;
+  --canvas: #d3d5db;
+  --scrim: rgba(246, 246, 248, 0.86);
+  --border: rgba(0, 0, 0, 0.08);
+  --border-strong: rgba(0, 0, 0, 0.16);
+  --text: #1b1c1f;
+  --text-muted: #555962;
+  --text-disabled: #a3a6ad;
+  --accent: #2f5fd0;
+  --accent-tint: rgba(47, 95, 208, 0.12);
+  --accent-tint-strong: rgba(47, 95, 208, 0.2);
+  --accent-text: #1e469f;
+  --on-accent: #ffffff;
+  --focus-ring: #2f5fd0;
+  --track: #c9ccd3;
+  --thumb: #ffffff;
+  --thumb-border: rgba(0, 0, 0, 0.22);
+  --shadow-pop: 0 12px 32px rgba(20, 24, 40, 0.18), 0 2px 6px rgba(20, 24, 40, 0.12);
+  --shadow-sheet: 0 -8px 32px rgba(20, 24, 40, 0.14);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur: 0ms;
+  }
+}

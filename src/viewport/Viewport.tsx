@@ -12,17 +12,18 @@ import { hitGizmo } from './gizmoMath';
 import { JointHandles } from './JointHandles';
 import { pickJoint, resolveHit } from './pickJoint';
 import { RotateGizmo, beginGizmoDrag, computeGizmoLayout, gizmoUi, type GizmoDrag } from './RotateGizmo';
-import { runViewportFrame, setViewportBridge } from './viewportBridge';
+import { emitViewportContextMenu, runViewportFrame, setViewportBridge } from './viewportBridge';
 
 export type ShadowQuality = 'high' | 'medium';
 export const SHADOW_MAP_SIZE: Record<ShadowQuality, number> = { high: 2048, medium: 1024 };
 
 type Size = { width: number; height: number };
+type JointTarget = Extract<HitTarget, { kind: 'joint' }>;
 
 /** The joint under (x, y) for this pointer type, across characters (front-most, shown joints only). */
-function pickJointAt(camera: THREE.Camera, size: Size, x: number, y: number, type: PointerSample['type']): HitTarget | null {
+function pickJointAt(camera: THREE.Camera, size: Size, x: number, y: number, type: PointerSample['type']): JointTarget | null {
   const { doc, selection } = useScene.getState();
-  let best: { target: HitTarget; d: number } | null = null;
+  let best: { target: JointTarget; d: number } | null = null;
   for (const objectId of doc.order) {
     const points = getJointScreenPoints(objectId, camera, size);
     const bone = pickJoint(points, x, y, HIT_RADIUS[type], selection?.objectId === objectId ? selection.bone : null);
@@ -46,9 +47,6 @@ function sameCamera(a: CameraState, b: CameraState, eps = 1e-5) {
   const close = (u: readonly number[], v: readonly number[]) => u.every((x, i) => Math.abs(x - v[i]!) < eps);
   return close(a.position, b.position) && close(a.target, b.target) && Math.abs(a.fovDeg - b.fovDeg) < eps;
 }
-
-const isEditable = (t: EventTarget | null) =>
-  t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
 
 /** Owns the camera rig, the gesture arbiter and the canvas input wiring. */
 function Controller() {
@@ -159,8 +157,8 @@ function Controller() {
     },
     undo: () => useScene.getState().undo(),
     redo: () => useScene.getState().redo(),
-    // Task 8 (radial / context menu) fills this in.
-    contextMenu: () => {},
+    // The UI resolves the joint and opens the menu (AppShell).
+    contextMenu: (i) => emitViewportContextMenu({ x: i.x, y: i.y, type: i.type }),
     gestureEnd: saveCamera,
   };
   useCanvasInput(canvas, arbiter, handlers);
@@ -186,31 +184,44 @@ function Controller() {
     };
   }, [canvas, get]);
 
-  // F frames the selected joint's character, or the first character.
   useEffect(() => {
-    if (!rig) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'f' && e.key !== 'F') return;
-      if (e.metaKey || e.ctrlKey || e.altKey || isEditable(e.target)) return;
-      const { selection, doc } = useScene.getState();
-      const id = selection?.objectId ?? doc.order[0];
-      const box = new THREE.Box3();
-      if (!id || !getCharacterBounds(id, box)) return;
-      e.preventDefault();
-      rig.frame(box);
-      // Save once the transition target is set; frame() works on end values.
-      saveCamera();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [rig, saveCamera]);
-
-  useEffect(() => {
-    setViewportBridge({ getCamera: () => get().camera, getSize: () => get().size });
+    setViewportBridge({
+      getCamera: () => get().camera,
+      getSize: () => get().size,
+      getRect: () => canvas.getBoundingClientRect(),
+      pickJointAt: (x, y, type) => pickJointAt(get().camera, get().size, x, y, type),
+      // Frames the selected joint's character, or the first character.
+      frame: () => {
+        if (!rig) return false;
+        const { selection, doc } = useScene.getState();
+        const id = selection?.objectId ?? doc.order[0];
+        const box = new THREE.Box3();
+        if (!id || !getCharacterBounds(id, box)) return false;
+        rig.frame(box);
+        // Save once the transition target is set; frame() works on end values.
+        saveCamera();
+        return true;
+      },
+    });
     return () => setViewportBridge(null);
-  }, [get]);
+  }, [get, canvas, rig, saveCamera]);
 
   return null;
+}
+
+/** The canvas clear colour follows the `--canvas` theme token (dark default, light via data-theme). */
+function CanvasBackground() {
+  const [color, setColor] = useState(readCanvasToken);
+  useEffect(() => {
+    const mo = new MutationObserver(() => setColor(readCanvasToken()));
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+    return () => mo.disconnect();
+  }, []);
+  return <color attach="background" args={[color]} />;
+}
+
+function readCanvasToken(): string {
+  return getComputedStyle(document.documentElement).getPropertyValue('--canvas').trim() || '#1e1f23';
 }
 
 function Lights({ quality }: { quality: ShadowQuality }) {
@@ -286,7 +297,7 @@ export function Viewport({ quality = 'high' }: { quality?: ShadowQuality }) {
         shadows="percentage"
         camera={{ fov, near: 0.05, far: 200 }}
       >
-        <color attach="background" args={['#1a1d22']} />
+        <CanvasBackground />
         <Lights quality={quality} />
         <Ground />
         <Characters />
