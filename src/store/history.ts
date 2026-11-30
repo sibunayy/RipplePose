@@ -34,6 +34,7 @@ export function createHistory(limit = 500) {
       return next;
     },
     begin(doc: SceneDoc): void {
+      if (tx) return; // nested begin keeps the outer transaction
       tx = { start: doc, patches: [], inverse: [] };
     },
     commit(label: string): void {
@@ -47,12 +48,14 @@ export function createHistory(limit = 500) {
       return t ? t.start : null;
     },
     undo(doc: SceneDoc): SceneDoc | null {
+      if (tx) return null; // undo/redo are no-ops while a transaction is open
       const e = undoStack.pop();
       if (!e) return null;
       redoStack.push(e);
       return applyPatches(doc, e.inverse);
     },
     redo(doc: SceneDoc): SceneDoc | null {
+      if (tx) return null;
       const e = redoStack.pop();
       if (!e) return null;
       undoStack.push(e);

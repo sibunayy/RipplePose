@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, beforeEach } from 'vitest';
 import { createHistory } from '../../src/store/history';
 import { createDefaultDoc } from '../../src/doc/defaults';
 import { useScene } from '../../src/store/sceneStore';
@@ -79,7 +79,45 @@ describe('history', () => {
   });
 });
 
+describe('history transaction guards', () => {
+  it('undo/redo are no-ops while a transaction is open', () => {
+    const h = createHistory();
+    let d = createDefaultDoc();
+    d = h.apply(d, move(1));
+    h.begin(d);
+    d = h.apply(d, move(2));
+    expect(h.undo(d)).toBeNull();
+    expect(h.redo(d)).toBeNull();
+    h.commit('drag');
+    d = h.undo(d)!;
+    expect(d.objects['char-1'].position[0]).toBe(1);
+    d = h.undo(d)!;
+    expect(d.objects['char-1'].position[0]).toBe(0);
+  });
+
+  it('nested begin keeps the outer transaction', () => {
+    const h = createHistory();
+    let d = createDefaultDoc();
+    h.begin(d);
+    d = h.apply(d, move(1));
+    h.begin(d);
+    d = h.apply(d, move(2));
+    const back = h.cancel()!;
+    expect(back.objects['char-1'].position[0]).toBe(0);
+    h.begin(d);
+    h.apply(d, move(9));
+    h.begin(d);
+    h.commit('x');
+    expect(h.canUndo()).toBe(true);
+  });
+});
+
 describe('sceneStore', () => {
+  beforeEach(() => {
+    useScene.getState().cancelEdit();
+    useScene.getState().replaceDoc(createDefaultDoc());
+  });
+
   it('edit is one undo step, bumps revision on edit/undo/redo', () => {
     const s = useScene.getState();
     const r0 = s.revision;
@@ -93,7 +131,20 @@ describe('sceneStore', () => {
     expect(useScene.getState().revision).toBe(r0 + 3);
   });
 
+  it('undo mid-transaction does not change doc or revision', () => {
+    useScene.getState().edit(move(1));
+    useScene.getState().beginEdit();
+    useScene.getState().edit(move(2));
+    const r = useScene.getState().revision;
+    useScene.getState().undo();
+    useScene.getState().redo();
+    expect(useScene.getState().revision).toBe(r);
+    expect(useScene.getState().doc.objects['char-1'].position[0]).toBe(2);
+    useScene.getState().commitEdit('drag');
+  });
+
   it('transaction accumulates into one step', () => {
+    useScene.getState().edit(move(3));
     const s = useScene.getState();
     s.beginEdit();
     s.edit(move(7));
