@@ -9,7 +9,7 @@ it is only run at build time and none of it ships in the app.
 
 | File | Role |
 | ---- | ---- |
-| `build-mannequin.sh` | One-shot rebuild: venv + `bpy`, download + checksum MPFB, build, compress, validate. |
+| `build-mannequin.sh` | One-shot rebuild: venv + `bpy`, download + checksum MPFB, build, compress and validate in a temp dir, then move both outputs into `public/models`. |
 | `build_mannequin.py` | Runs inside PyPI `bpy`. Makes the neutral human and the 8 morph states, removes helper geometry, writes shape keys and `jointOffsets`, exports an uncompressed GLB. |
 | `validate-mannequin.ts` | Contract check (`npm run validate:mannequin`). |
 
@@ -44,13 +44,14 @@ python3 -m venv $W/venv && $W/venv/bin/pip install bpy==5.3.0
 curl -fsSL -o $W/download/add-on-mpfb-v2.0.18.zip '<MPFB URL above>'
 echo "c075b3e9b94b8e5556a5f03f4653602d02ea306de08126e8f55ed6dee28a2dad  $W/download/add-on-mpfb-v2.0.18.zip" | sha256sum -c -
 BLENDER_USER_RESOURCES=$W/blender-user $W/venv/bin/python -I scripts/assets/build_mannequin.py \
-  $W/download/add-on-mpfb-v2.0.18.zip $W/out/mannequin.raw.glb public/models/mannequin.rig.json
-npx gltf-transform meshopt $W/out/mannequin.raw.glb public/models/mannequin.glb --level high
-npm run validate:mannequin
+  $W/download/add-on-mpfb-v2.0.18.zip $W/out/mannequin.raw.glb $W/out/mannequin.rig.json
+npx gltf-transform meshopt $W/out/mannequin.raw.glb $W/out/mannequin.glb --level high
+node scripts/assets/validate-mannequin.ts $W/out/mannequin.glb $W/out/mannequin.rig.json
+mv $W/out/mannequin.glb $W/out/mannequin.rig.json public/models/
 ```
 
 The build is deterministic: rebuilding gives byte-identical outputs
-(`mannequin.glb` sha256 `7c8745c5…8348`, `mannequin.rig.json` sha256 `62dee942…1451`).
+(`mannequin.glb` sha256 `5d05c382…bdcd`, `mannequin.rig.json` sha256 `62dee942…1451`).
 
 ## What the build does
 
@@ -64,7 +65,13 @@ The build is deterministic: rebuilding gives byte-identical outputs
    (`HumanService.add_builtin_rig`). It records the body vertex positions and bone heads.
 4. On the neutral human it bakes the macro shape into the mesh, deletes every vertex
    outside the `body` vertex group (eyes, eyelashes, teeth, tongue, tights, skirt, hair,
-   joint cubes, ground helper), keeps only bone vertex groups, adds one shape key per
+   joint cubes, ground helper). Without eyeballs the eye sockets are deep dark cavities, so
+   it also removes the socket faces (body faces within 1.4x the helper eyeball radius of
+   its centre, facing it) and closes each 36-vertex lid rim with a gently domed cap
+   (3 inner rings + centre, rising 0.22x the rim radius) that reads as a closed eyelid.
+   Cap vertices are rebuilt from each morph state's own rim and eyeball, so the vertex
+   order is identical in every state; they take the averaged skin weights of their rim.
+   The result is a closed surface. The script then keeps only bone vertex groups, adds one shape key per
    morph state, shades smooth, sets one plain material, and exports the GLB (Y-up,
    skinned, morph positions and normals, no textures or UVs).
 5. `jointOffsets[morph][bone]` is the bone-head delta, morph state minus neutral, in glTF

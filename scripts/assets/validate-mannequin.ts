@@ -27,6 +27,7 @@ const MAX_TRIANGLES = 30000;
 const MAX_BYTES = 3 * 1024 * 1024;
 const MIN_HEIGHT = 1.55;
 const MAX_HEIGHT = 1.95;
+const MIN_MORPH_DELTA = 1e-4;
 
 const here = dirname(fileURLToPath(import.meta.url));
 const modelsDir = resolve(here, '../../public/models');
@@ -137,6 +138,54 @@ async function main(): Promise<void> {
     if (!(height >= MIN_HEIGHT && height <= MAX_HEIGHT)) {
       fail(`bbox height ${height.toFixed(4)} not in [${MIN_HEIGHT}, ${MAX_HEIGHT}]`);
     }
+
+    // --- morph targets: each must move something, and no two may be identical. Deltas are
+    // in quantized units; at the bind pose every bone matrix is the same dequantization
+    // transform, so its linear part converts a delta to metres.
+    const m0 = boneMats[0];
+    const targets = prim0.listTargets();
+    const arrays = targets.map((t) => t.getAttribute('POSITION')?.getArray() ?? null);
+    targets.forEach((t, ti) => {
+      const name = targetNames[ti] ?? `#${ti}`;
+      const acc = t.getAttribute('POSITION');
+      if (!acc) return fail(`morph ${name} has no POSITION`);
+      let maxDelta = 0;
+      for (let i = 0; i < acc.getCount(); i++) {
+        acc.getElement(i, v);
+        const dx = m0[0] * v[0] + m0[4] * v[1] + m0[8] * v[2];
+        const dy = m0[1] * v[0] + m0[5] * v[1] + m0[9] * v[2];
+        const dz = m0[2] * v[0] + m0[6] * v[1] + m0[10] * v[2];
+        maxDelta = Math.max(maxDelta, Math.hypot(dx, dy, dz));
+      }
+      info.push(`morph ${name}: max |delta| ${maxDelta.toFixed(4)} m`);
+      if (!(maxDelta > MIN_MORPH_DELTA)) fail(`morph ${name} max |delta| ${maxDelta} <= ${MIN_MORPH_DELTA} m`);
+      for (let tj = 0; tj < ti; tj++) {
+        const a = arrays[ti];
+        const b = arrays[tj];
+        if (a && b && a.length === b.length && a.every((x, k) => x === b[k])) {
+          fail(`morphs ${targetNames[tj] ?? tj} and ${name} are identical`);
+        }
+      }
+    });
+
+    // --- closed surface: every triangle edge is shared by exactly two triangles.
+    const idx = prim0.getIndices()?.getArray();
+    if (idx) {
+      const edgeUse = new Map<number, number>();
+      const n = pos.getCount();
+      for (let t = 0; t < idx.length; t += 3) {
+        for (let k = 0; k < 3; k++) {
+          const a = idx[t + k];
+          const b = idx[t + ((k + 1) % 3)];
+          const key = Math.min(a, b) * n + Math.max(a, b);
+          edgeUse.set(key, (edgeUse.get(key) ?? 0) + 1);
+        }
+      }
+      let open = 0;
+      for (const c of edgeUse.values()) if (c !== 2) open++;
+      info.push(`open/non-manifold edges: ${open}`);
+      if (open) fail(`mesh is not closed: ${open} edges are not shared by exactly 2 triangles`);
+    }
   } else {
     fail('cannot compute skinned bbox (missing skin or POSITION/JOINTS_0/WEIGHTS_0)');
   }
@@ -165,6 +214,19 @@ async function main(): Promise<void> {
       fail(`bone "${bone}" maps to "${String(node)}", which is not a joint of the skin`);
     }
   }
+  const nodeNames = Object.values(bones);
+  if (new Set(nodeNames).size !== nodeNames.length) fail('bones map two HumanBones to the same node');
+
+  // --- handedness: VRM left is the character's left, i.e. +X when facing +Z.
+  const jointByName = new Map(skins.flatMap((s) => s.listJoints().map((j) => [j.getName(), j] as const)));
+  const handX = (b: string) => {
+    const joint = jointByName.get(String(bones[b]));
+    return joint ? joint.getWorldMatrix()[12] : NaN;
+  };
+  const lx = handX('leftHand');
+  const rx = handX('rightHand');
+  info.push(`hand x: left=${lx.toFixed(4)} right=${rx.toFixed(4)}`);
+  if (!(lx > rx)) fail(`handedness: leftHand x (${lx}) must be > rightHand x (${rx})`);
 
   const morphs = Array.isArray(rig.morphs) ? (rig.morphs as string[]) : [];
   if (JSON.stringify(morphs) !== JSON.stringify(MORPH_NAMES)) {

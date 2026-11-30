@@ -22,7 +22,13 @@ ZIP="$WORK/download/add-on-mpfb-v2.0.18.zip"
 echo "$MPFB_SHA256  $ZIP" | sha256sum -c -
 
 cd "$REPO"
+# Build into a fresh temp dir; public/models is only touched once everything validated.
+TMP="$(mktemp -d "$WORK/out/build.XXXXXX")"
 BLENDER_USER_RESOURCES="$WORK/blender-user" "$WORK/venv/bin/python" -I scripts/assets/build_mannequin.py \
-  "$ZIP" "$WORK/out/mannequin.raw.glb" public/models/mannequin.rig.json
-npx gltf-transform meshopt "$WORK/out/mannequin.raw.glb" public/models/mannequin.glb --level high
-npm run validate:mannequin
+  "$ZIP" "$TMP/mannequin.raw.glb" "$TMP/mannequin.rig.json"
+npx gltf-transform meshopt "$TMP/mannequin.raw.glb" "$TMP/mannequin.glb" --level high
+node scripts/assets/validate-mannequin.ts "$TMP/mannequin.glb" "$TMP/mannequin.rig.json"
+mkdir -p public/models
+mv "$TMP/mannequin.glb" "$TMP/mannequin.rig.json" public/models/
+rm -rf "$TMP"
+echo "updated public/models/mannequin.glb and mannequin.rig.json"
