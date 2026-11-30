@@ -1,10 +1,9 @@
 import { use, useEffect, useLayoutEffect, useState } from 'react';
 import * as THREE from 'three';
-import { useGLTF } from '@react-three/drei';
 import { useScene } from '../store/sceneStore';
 import type { HumanBone } from '../rig/humanBones';
 import { applyBody } from './applyBody';
-import { MANNEQUIN_URL, createMannequinInstance, loadRigManifest, type MannequinInstance } from './mannequinAsset';
+import { createMannequinInstance, loadMannequinGltf, loadRigManifest, type MannequinInstance } from './mannequinAsset';
 
 interface RegistryEntry {
   mesh: THREE.SkinnedMesh;
@@ -83,7 +82,7 @@ export function getCharacterBounds(objectId: string, out: THREE.Box3): boolean {
 
 /** The skinned mannequin for one character object, driven by its body sliders and pose. */
 export function Mannequin({ objectId }: { objectId: string }) {
-  const gltf = useGLTF(MANNEQUIN_URL, false, true);
+  const gltf = use(loadMannequinGltf());
   const manifest = use(loadRigManifest());
   // Created (and disposed) in an effect so StrictMode's double mount never shares or leaks an instance.
   const [inst, setInst] = useState<MannequinInstance | null>(null);

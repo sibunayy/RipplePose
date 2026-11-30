@@ -136,6 +136,12 @@ export function hitGizmo(layout: GizmoHitLayout, x: number, y: number): GizmoAxi
   return r < GIZMO_RADIUS_PX ? 'free' : null;
 }
 
+/** Screen distance (px) from (x, y) to one ring of the gizmo: an axis ring's polyline or the view ring. */
+export function gizmoRingDistance(layout: GizmoHitLayout, x: number, y: number, ring: 'x' | 'y' | 'z' | 'view'): number {
+  if (ring !== 'view') return distanceToPolyline(layout.axes[ring], x, y);
+  return Math.abs(Math.hypot(x - layout.center[0], y - layout.center[1]) - GIZMO_RADIUS_PX);
+}
+
 /** Pen/mouse gizmo drags apply no rotation until the pointer is this far (px) from the down point. */
 export const DRAG_GATE_PX = 3;
 

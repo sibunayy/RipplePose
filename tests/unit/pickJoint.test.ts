@@ -76,8 +76,26 @@ describe('resolveHit (gizmo vs joints)', () => {
   it('the selected joint itself does not beat the disc', () => {
     expect(resolveHit('free', hand, sel)).toEqual({ kind: 'gizmo', axis: 'free' });
   });
+  it("the selected joint's own centre beats every ring: it resolves to the free disc", () => {
+    // Edge-on axis rings draw straight through the joint, so without this the selected joint
+    // could never be long-pressed (context menu) or trackball-dragged from its centre.
+    for (const axis of ['x', 'y', 'z', 'view', 'free'] as const) {
+      expect(resolveHit(axis, hand, sel)).toEqual({ kind: 'gizmo', axis: 'free' });
+    }
+  });
+  it('without a gizmo under the pointer the selected joint is just a joint', () => {
+    expect(resolveHit(null, hand, sel)).toEqual(hand);
+  });
   it('axis rings and the view ring beat joints', () => {
     for (const axis of ['x', 'y', 'z', 'view'] as const) expect(resolveHit(axis, finger, sel)).toEqual({ kind: 'gizmo', axis });
+  });
+  it('a ring beats a joint unless the pointer is strictly nearer the joint centre', () => {
+    expect(resolveHit('x', finger, sel, { ringPx: 0.5, jointPx: 9 })).toEqual({ kind: 'gizmo', axis: 'x' });
+    expect(resolveHit('view', finger, sel, { ringPx: 4, jointPx: 4 })).toEqual({ kind: 'gizmo', axis: 'view' });
+    expect(resolveHit('x', finger, sel, { ringPx: 6, jointPx: 1 })).toEqual(finger);
+  });
+  it('the selected centre still wins when it is nearer nothing else', () => {
+    expect(resolveHit('x', hand, sel, { ringPx: 0, jointPx: 10 })).toEqual({ kind: 'gizmo', axis: 'free' });
   });
   it('falls back to the joint, or nothing', () => {
     expect(resolveHit(null, finger, sel)).toEqual(finger);

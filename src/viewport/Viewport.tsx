@@ -1,4 +1,4 @@
-import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Component, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import * as THREE from 'three';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { ContactShadows, Grid } from '@react-three/drei';
@@ -8,7 +8,7 @@ import { useCanvasInput, type IntentHandlers } from '../input/useCanvasInput';
 import { useScene } from '../store/sceneStore';
 import type { CameraState } from '../doc/types';
 import { createCameraRig, type CameraRig } from './cameraRig';
-import { hitGizmo } from './gizmoMath';
+import { gizmoRingDistance, hitGizmo } from './gizmoMath';
 import { JointHandles } from './JointHandles';
 import { pickJoint, resolveHit } from './pickJoint';
 import { RotateGizmo, beginGizmoDrag, computeGizmoLayout, gizmoUi, type GizmoDrag } from './RotateGizmo';
@@ -22,6 +22,17 @@ type JointTarget = Extract<HitTarget, { kind: 'joint' }>;
 
 /** The joint under (x, y) for this pointer type, across characters (front-most, shown joints only). */
 function pickJointAt(camera: THREE.Camera, size: Size, x: number, y: number, type: PointerSample['type']): JointTarget | null {
+  return pickJointNear(camera, size, x, y, type)?.target ?? null;
+}
+
+/** pickJointAt with the pointer's distance (px) to the picked joint. */
+function pickJointNear(
+  camera: THREE.Camera,
+  size: Size,
+  x: number,
+  y: number,
+  type: PointerSample['type'],
+): { target: JointTarget; d: number } | null {
   const { doc, selection } = useScene.getState();
   let best: { target: JointTarget; d: number } | null = null;
   for (const objectId of doc.order) {
@@ -32,15 +43,17 @@ function pickJointAt(camera: THREE.Camera, size: Size, x: number, y: number, typ
     const d = Math.hypot(p.x - x, p.y - y);
     if (!best || d < best.d) best = { target: { kind: 'joint', bone, objectId }, d };
   }
-  return best?.target ?? null;
+  return best;
 }
 
-/** Axis/view rings, then shown joints other than the selected one, then the free disc (resolveHit). */
+/** What a pointer at (x, y) would act on, in resolveHit's single hit order (taps and drags alike). */
 function hitTestAt(camera: THREE.Camera, size: Size, x: number, y: number, type: PointerSample['type']): HitTarget | null {
   const layout = computeGizmoLayout(camera, size);
-  const axis = layout ? hitGizmo(layout, x, y) : null;
-  if (axis && axis !== 'free') return { kind: 'gizmo', axis };
-  return resolveHit(axis, pickJointAt(camera, size, x, y, type), useScene.getState().selection);
+  const gizmo = layout ? hitGizmo(layout, x, y) : null;
+  const joint = pickJointNear(camera, size, x, y, type);
+  const near =
+    layout && gizmo && gizmo !== 'free' && joint ? { ringPx: gizmoRingDistance(layout, x, y, gizmo), jointPx: joint.d } : undefined;
+  return resolveHit(gizmo, joint?.target ?? null, useScene.getState().selection, near);
 }
 
 function sameCamera(a: CameraState, b: CameraState, eps = 1e-5) {
@@ -123,14 +136,12 @@ function Controller() {
     panZoom: (i) => rig?.panZoom(i.dx, i.dy, i.scale),
     wheelZoom: (i) => rig?.wheelZoom(i.delta),
     tap: (i) => {
+      // Same hit order as drags: a tap on a ring (or the selected joint's disc) keeps the
+      // selection, a joint selects it, empty space clears it.
       const { camera, size } = get();
-      const hit = pickJointAt(camera, size, i.x, i.y, i.type);
+      const hit = hitTestAt(camera, size, i.x, i.y, i.type);
       if (hit?.kind === 'joint') useScene.getState().select({ objectId: hit.objectId, bone: hit.bone });
-      else {
-        // A tap on the gizmo itself keeps the selection; anywhere else clears it.
-        const layout = computeGizmoLayout(camera, size);
-        if (!layout || !hitGizmo(layout, i.x, i.y)) useScene.getState().select(null);
-      }
+      else if (!hit) useScene.getState().select(null);
     },
     handleDragStart: startDrag,
     handleDrag: (i) => {
@@ -273,14 +284,30 @@ function Ground() {
   );
 }
 
+/**
+ * Keeps a failed mannequin load from taking the whole canvas (and app) down. The failure has
+ * already been logged and toasted by the loader (mannequinAsset); this just renders nothing.
+ */
+class CharacterBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  render() {
+    return this.state.failed ? null : this.props.children;
+  }
+}
+
 function Characters() {
   const order = useScene((s) => s.doc.order);
   return (
     <>
       {order.map((id) => (
-        <Suspense key={id} fallback={null}>
-          <Mannequin objectId={id} />
-        </Suspense>
+        <CharacterBoundary key={id}>
+          <Suspense fallback={null}>
+            <Mannequin objectId={id} />
+          </Suspense>
+        </CharacterBoundary>
       ))}
     </>
   );

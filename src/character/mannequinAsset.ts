@@ -1,6 +1,10 @@
 import * as THREE from 'three';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { quietOnUnload } from '../lifecycle';
 import type { HumanBone } from '../rig/humanBones';
+import { notify } from '../ui/notify';
 import { captureBindData, type BindData, type RigManifest } from './applyBody';
 
 export const MANNEQUIN_URL = `${import.meta.env.BASE_URL}models/mannequin.glb`;
@@ -118,13 +122,49 @@ export function createMannequinInstance(source: THREE.Object3D, manifest: RigMan
   return { root, mesh, skeleton, bind, boneByHuman };
 }
 
+export const MANNEQUIN_LOAD_ERROR = "Couldn't load the mannequin — check your connection and reload.";
+
+function reportLoadFailure(what: string) {
+  return (err: unknown) => {
+    console.error(`RipplePose: the mannequin ${what} failed to load.`, err);
+    notify(MANNEQUIN_LOAD_ERROR);
+  };
+}
+
 let manifestPromise: Promise<RigManifest> | undefined;
 
-/** Fetches (once) the rig manifest that sits next to the GLB. */
+/**
+ * Fetches (once) the rig manifest that sits next to the GLB. A failed fetch is not cached: the
+ * next call tries again. A fetch aborted by the page unloading never settles and reports nothing.
+ */
 export function loadRigManifest(): Promise<RigManifest> {
-  manifestPromise ??= fetch(MANNEQUIN_RIG_URL).then((r) => {
-    if (!r.ok) throw new Error(`mannequin rig: HTTP ${r.status}`);
-    return r.json() as Promise<RigManifest>;
-  });
+  if (!manifestPromise) {
+    const p = quietOnUnload(
+      fetch(MANNEQUIN_RIG_URL).then((r) => {
+        if (!r.ok) throw new Error(`mannequin rig: HTTP ${r.status}`);
+        return r.json() as Promise<RigManifest>;
+      }),
+      reportLoadFailure('rig manifest'),
+    );
+    manifestPromise = p;
+    p.catch(() => {
+      if (manifestPromise === p) manifestPromise = undefined;
+    });
+  }
   return manifestPromise;
+}
+
+let gltfPromise: Promise<GLTF> | undefined;
+
+/** Loads (once) the mannequin GLB (meshopt + quantized). Same failure rules as loadRigManifest. */
+export function loadMannequinGltf(): Promise<GLTF> {
+  if (!gltfPromise) {
+    const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+    const p = quietOnUnload(loader.loadAsync(MANNEQUIN_URL), reportLoadFailure('model'));
+    gltfPromise = p;
+    p.catch(() => {
+      if (gltfPromise === p) gltfPromise = undefined;
+    });
+  }
+  return gltfPromise;
 }

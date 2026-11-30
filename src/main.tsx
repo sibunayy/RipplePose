@@ -1,4 +1,4 @@
-import { StrictMode, useCallback, useState } from 'react';
+import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { createDefaultDoc } from './doc/defaults';
@@ -6,6 +6,7 @@ import { loadAutosave, startAutosave } from './persist/autosave';
 import { useScene } from './store/sceneStore';
 import { installTestHooks } from './testHooks';
 import { Toast } from './ui/Toast';
+import { notify, useNotice } from './ui/notify';
 
 async function boot() {
   let notice: string | undefined;
@@ -22,19 +23,20 @@ async function boot() {
 
   if (import.meta.env.DEV || new URLSearchParams(location.search).has('e2e')) installTestHooks();
 
+  if (notice) notify(notice);
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
       <App />
-      <Notice initial={notice} />
+      <Notice />
     </StrictMode>,
   );
 
   if (canSave) startAutosave(useScene);
 }
 
-function Notice({ initial }: { initial?: string }) {
-  const [msg, setMsg] = useState(initial);
-  const dismiss = useCallback(() => setMsg(undefined), []);
+function Notice() {
+  const msg = useNotice((s) => s.message);
+  const dismiss = useNotice((s) => s.dismiss);
   return msg ? <Toast message={msg} onDismiss={dismiss} /> : null;
 }
 

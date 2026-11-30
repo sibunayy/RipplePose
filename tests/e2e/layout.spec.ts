@@ -27,6 +27,12 @@ async function openBody(page: Page) {
   if (await slider.isVisible()) return;
   await page.getByRole('button', { name: 'Body', exact: true }).click();
   await expect(slider).toBeVisible();
+  await settled(page);
+}
+
+/** Waits until no CSS transition or animation is running (the sheet / panel has arrived). */
+async function settled(page: Page) {
+  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {}))));
 }
 
 test('Ctrl+Z / Ctrl+Shift+Z undo and redo a slider change', async ({ page, isMobile }) => {
@@ -115,6 +121,20 @@ test('long-press on a joint opens menu and Reset joint is one undo step', async 
   expect(errors).toEqual([]);
 });
 
+test('select a joint, long-press it: the Reset joint menu opens (touch)', async ({ page }) => {
+  const errors = await boot(page);
+  await page.evaluate(() => window.__ripple!.select({ objectId: 'char-1', bone: 'leftUpperArm' }));
+  await page.waitForFunction(() => !!window.__ripple!.getGizmoScreen());
+  // The gizmo's edge-on rings cross the joint centre; the centre still belongs to the joint.
+  const p = (await page.evaluate(() => window.__ripple!.jointScreenPoint('char-1', 'leftUpperArm')))!;
+  await longPress(page, p);
+  const menu = page.getByRole('menu', { name: 'Left upper arm joint' });
+  await expect(menu).toBeVisible();
+  await expect(menu.getByRole('menuitem', { name: 'Reset joint' })).toBeEnabled();
+  expect(await page.evaluate(() => window.__ripple!.getSelection())).toEqual({ objectId: 'char-1', bone: 'leftUpperArm' });
+  expect(errors).toEqual([]);
+});
+
 test('long-press on empty space opens no menu', async ({ page }) => {
   const errors = await boot(page);
   await longPress(page, { x: 20, y: 20 });
@@ -127,6 +147,7 @@ test('all interactive controls are ≥44×44', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'touch layouts only');
   const errors = await boot(page);
   const check = async () => {
+    await settled(page);
     // Every visible control, measured in one pass.
     const small = await page.evaluate(() =>
       [...document.querySelectorAll<HTMLElement>('button, [role=slider], input[type=range], [role=menuitem], [role=radio]')]
@@ -270,18 +291,20 @@ test('Frame button frames the character and saves the view', async ({ page }) =>
 });
 
 test('bottom sheet: drag up to 85%, swipe down steps back to 35% then closes', async ({ page }) => {
+  // React renders the snap on its own schedule; a busy software-WebGL page can take seconds.
+  const SLOW = { timeout: 15_000 };
   await page.setViewportSize(PORTRAIT);
   const errors = await boot(page);
   await page.getByRole('button', { name: 'Body', exact: true }).click();
   const sheet = page.getByTestId('bottom-sheet');
-  await expect(sheet).toHaveAttribute('data-snap', 'peek');
+  await expect(sheet).toHaveAttribute('data-snap', 'peek', SLOW);
   // Sheet height as a share of the space above the toolbar, measured in one round trip.
   const share = () =>
     page.evaluate(() => {
       const s = document.querySelector('[data-testid="bottom-sheet"]')!.getBoundingClientRect();
       return s.height / document.querySelector('[data-testid="bottom-toolbar"]')!.getBoundingClientRect().top;
     });
-  await expect.poll(share).toBeCloseTo(0.35, 2);
+  await expect.poll(share, SLOW).toBeCloseTo(0.35, 2);
 
   // Synthetic pointer events in one round trip: real input waits on frames, which a loaded
   // machine with software WebGL delivers seconds apart.
@@ -301,14 +324,14 @@ test('bottom sheet: drag up to 85%, swipe down steps back to 35% then closes', a
       title.dispatchEvent(ev('pointerup', y + dy));
     }, dy);
   await swipe(-450);
-  await expect(sheet).toHaveAttribute('data-snap', 'full');
-  await expect.poll(share).toBeCloseTo(0.85, 2);
+  await expect(sheet).toHaveAttribute('data-snap', 'full', SLOW);
+  await expect.poll(share, SLOW).toBeCloseTo(0.85, 2);
   // Swipes down step back: full → 35% → closed.
   await swipe(400);
-  await expect(sheet).toHaveAttribute('data-snap', 'peek');
-  await expect.poll(share).toBeCloseTo(0.35, 2); // settled, not mid-transition
+  await expect(sheet).toHaveAttribute('data-snap', 'peek', SLOW);
+  await expect.poll(share, SLOW).toBeCloseTo(0.35, 2); // settled, not mid-transition
   await swipe(300);
-  await expect(sheet).toHaveAttribute('data-snap', 'closed');
+  await expect(sheet).toHaveAttribute('data-snap', 'closed', SLOW);
   await expect(page.getByRole('slider', { name: 'Weight' })).toBeHidden();
   expect(errors).toEqual([]);
 });
