@@ -231,4 +231,116 @@ describe('gesture arbiter', () => {
     const a = createGestureArbiter(hitTest);
     expect(a.wheel(120)).toEqual([{ kind: 'wheelZoom', delta: 120 }]);
   });
+
+  it('mouse: a missed pointerup does not wedge the next gesture', () => {
+    const a = createGestureArbiter(hitTest);
+    a.down(s(1, 'mouse', 300, 300, 0));
+    expect(kinds(a.move(s(1, 'mouse', 340, 300, 16)))).toEqual(['orbit']);
+    // pointerup lost; the same mouse id goes down again
+    expect(a.down(s(1, 'mouse', 300, 300, 1000))).toEqual([]);
+    expect(a.move(s(1, 'mouse', 330, 300, 1016))).toEqual([{ kind: 'orbit', dx: 30, dy: 0 }]);
+    a.up(s(1, 'mouse', 330, 300, 1032, { buttons: 0 }));
+    // and a touch afterwards works too
+    a.down(touch(5, 300, 300, 2000));
+    expect(kinds(a.move(touch(5, 340, 300, 2016)))).toEqual(['orbit']);
+  });
+
+  it('mouse: a missed up during a handle drag cancels it before the next gesture', () => {
+    const a = createGestureArbiter(hitTest);
+    a.down(s(1, 'mouse', 50, 50, 0));
+    expect(a.down(s(1, 'mouse', 300, 300, 1000))).toEqual([{ kind: 'handleDragCancel', target: JOINT }]);
+    expect(kinds(a.move(s(1, 'mouse', 340, 300, 1016)))).toEqual(['orbit']);
+  });
+
+  it('pen: a second pen id means the first lost its up', () => {
+    const a = createGestureArbiter(hitTest);
+    a.down(pen(10, 300, 300, 0));
+    a.move(pen(10, 340, 300, 16));
+    a.down(pen(11, 300, 300, 1000));
+    expect(kinds(a.move(pen(11, 340, 300, 1016)))).toEqual(['orbit']);
+  });
+
+  it('touch: a primary touch down purges touches whose up was lost', () => {
+    const a = createGestureArbiter(hitTest);
+    a.down({ ...touch(1, 300, 300, 0), isPrimary: true });
+    a.move(touch(1, 340, 300, 16)); // orbit, then the up is lost
+    a.down({ ...touch(2, 600, 300, 1000), isPrimary: true });
+    expect(a.move(touch(2, 640, 300, 1016))).toEqual([{ kind: 'orbit', dx: 40, dy: 0 }]);
+    expect(a.up(touch(2, 640, 300, 1032))).toEqual([]);
+    // fresh one-finger tap still works: nothing stale left behind
+    a.down({ ...touch(3, 300, 300, 2000), isPrimary: true });
+    expect(a.up(touch(3, 300, 300, 2050))).toEqual([{ kind: 'tap', x: 300, y: 300, type: 'touch' }]);
+  });
+
+  it('touch: a non-primary second finger does not purge the first', () => {
+    const a = createGestureArbiter(hitTest);
+    a.down({ ...touch(1, 300, 300, 0), isPrimary: true });
+    a.move(touch(1, 340, 300, 300));
+    expect(a.down({ ...touch(2, 500, 300, 320), isPrimary: false })).toEqual([]);
+    expect(kinds(a.move(touch(1, 330, 300, 336)))).toEqual(['panZoom']);
+  });
+
+  it('touch: ignored pointers lifting still return the arbiter to idle', () => {
+    const a = createGestureArbiter(hitTest);
+    a.down(pen(10, 300, 300, 0));
+    a.down(touch(1, 600, 600, 10)); // palm, ignored
+    a.cancel(10);
+    a.up(touch(1, 600, 600, 30));
+    a.down(touch(2, 300, 300, 100));
+    expect(kinds(a.move(touch(2, 340, 300, 116)))).toEqual(['orbit']);
+  });
+
+  it('re-pinch: a finger landing again after 2→1 anchors a fresh panZoom without a jump', () => {
+    const a = createGestureArbiter(hitTest);
+    a.down(touch(1, 300, 300, 0));
+    a.down(touch(2, 500, 300, 10));
+    a.move(touch(2, 540, 300, 300));
+    a.up(touch(2, 540, 300, 320));
+    expect(a.move(touch(1, 310, 300, 336))).toEqual([]);
+    expect(a.down(touch(3, 610, 300, 400))).toEqual([]);
+    // Baseline is the current positions: first move is a pure, small delta.
+    expect(a.move(touch(3, 630, 300, 416))).toEqual([{ kind: 'panZoom', dx: 10, dy: 0, scale: 320 / 300 }]);
+  });
+
+  it('3→2 pinch re-forms from the remaining fingers without a jump', () => {
+    const a = createGestureArbiter(hitTest);
+    a.down(touch(1, 300, 300, 0));
+    a.down(touch(2, 400, 300, 10));
+    a.down(touch(3, 600, 300, 20));
+    a.move(touch(1, 260, 300, 300)); // past slop and window: pinch live on fingers 1 & 2
+    a.up(touch(1, 260, 300, 320));
+    // Now fingers 2 & 3 (gap 200, centre 500); moving 3 by +20 → centre +10, scale 220/200.
+    const out = a.move(touch(3, 620, 300, 336));
+    expect(out).toEqual([{ kind: 'panZoom', dx: 10, dy: 0, scale: 220 / 200 }]);
+  });
+
+  it('staggered landing within TAP_MAX_MS still taps', () => {
+    const a = createGestureArbiter(hitTest);
+    a.down(touch(1, 300, 300, 0));
+    a.down(touch(2, 400, 300, 150));
+    a.up(touch(1, 300, 300, 200));
+    expect(a.up(touch(2, 400, 300, 240))).toEqual([{ kind: 'undo' }]);
+  });
+
+  it('four-finger tap emits nothing', () => {
+    const a = createGestureArbiter(hitTest);
+    for (let i = 0; i < 4; i++) a.down(touch(i + 1, 300 + i * 60, 300, i * 10));
+    const out: Intent[] = [];
+    for (let i = 0; i < 4; i++) out.push(...a.up(touch(i + 1, 300 + i * 60, 300, 100 + i * 10)));
+    expect(out).toEqual([]);
+  });
+
+  it('long press is cancelled by a second finger', () => {
+    const a = createGestureArbiter(hitTest);
+    a.down(touch(1, 300, 300, 0));
+    a.down(touch(2, 400, 300, 200));
+    expect(a.tick(LONG_PRESS_MS + 50)).toEqual([]);
+  });
+
+  it('long press is cancelled by lifting the finger', () => {
+    const a = createGestureArbiter(hitTest);
+    a.down(touch(1, 300, 300, 0));
+    a.up(touch(1, 300, 300, 400));
+    expect(a.tick(LONG_PRESS_MS + 50)).toEqual([]);
+  });
 });

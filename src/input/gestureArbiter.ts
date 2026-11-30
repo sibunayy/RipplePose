@@ -12,7 +12,10 @@
  *   secondary ──move > TAP_SLOP──▶ pan (panZoom with scale 1); up inside slop (right) ▶ contextMenu
  *   panZoom ──one of its fingers up──▶ panZoom (re-formed from two remaining) | done
  *   any ──cancel / pen lands on touches──▶ done (handleDragCancel when a handle was dragging)
- *   done ──all active pointers up──▶ idle
+ *   done ──touch down while only touches remain──▶ panZoom (re-pinch, anchored on current positions)
+ *   done ──all pointers up (ignored ones included)──▶ idle
+ * Lost ups are recovered on the next down: a re-used id, a primary touch while touches are still
+ * tracked, or a second pen / mouse cancels the stale pointers first.
  * A touch "tap session" runs alongside: all fingers up within TAP_MAX_MS of the first down,
  * none moved past TAP_SLOP_PX → 1 tap, 2 undo, 3 redo. Touches are palm-rejected while a pen
  * is down; touches already down when the pen lands are cancelled and stay ignored until lifted.
@@ -33,6 +36,11 @@ export type PointerSample = {
   t: number;
   buttons: number;
   pressure: number;
+  /**
+   * PointerEvent.isPrimary. A primary touch down means no other finger is really down, so any
+   * touch still tracked lost its up/cancel and is purged. Optional for synthetic samples.
+   */
+  isPrimary?: boolean;
 };
 
 export type HitTarget =
@@ -128,14 +136,31 @@ export function createGestureArbiter(hitTest: HitTestFn): GestureArbiter {
 
   function down(s: PointerSample): Intent[] {
     const p: Ptr = { type: s.type, sx: s.x, sy: s.y, st: s.t, x: s.x, y: s.y, maxD: 0, ignored: false };
-    if (ptrs.has(s.id)) ptrs.delete(s.id); // a stale id (missed up) restarts cleanly
     const out: Intent[] = [];
+    // Recover from lost pointerup/pointercancel events: a re-used id, a primary touch while
+    // touches are still tracked, or a second pen/mouse (there is only one of each) means the
+    // tracked pointers are stale. Cancel them so the arbiter can never wedge.
+    for (const [id, q] of [...ptrs.entries()]) {
+      const stale =
+        id === s.id ||
+        (s.type === 'touch' ? s.isPrimary === true && q.type === 'touch' : q.type === s.type);
+      if (stale) out.push(...cancel(id));
+    }
 
     if (s.type === 'touch') {
       // Palm rejection, and touches never join a pen / mouse gesture.
       const other = modeType();
       if (penDown() || (other !== null && other !== 'touch')) {
         ptrs.set(s.id, { ...p, ignored: true });
+        return out;
+      }
+      const others = activeTouches();
+      if (mode.k === 'done' && others.length > 0 && active().length === others.length) {
+        // Re-pinch: a finger lands again after a pinch dropped to one finger (or after a
+        // long-press). Anchor a fresh panZoom on the current positions, so nothing jumps.
+        ptrs.set(s.id, p);
+        if (taps) taps.valid = false;
+        startPanZoom(others[0]![0], s.id, false);
         return out;
       }
       if (mode.k === 'handle' || mode.k === 'done') {
@@ -249,7 +274,10 @@ export function createGestureArbiter(hitTest: HitTestFn): GestureArbiter {
     const p = ptrs.get(s.id);
     if (!p) return [];
     ptrs.delete(s.id);
-    if (p.ignored) return [];
+    if (p.ignored) {
+      settle();
+      return [];
+    }
     p.x = s.x;
     p.y = s.y;
     const d = Math.hypot(s.x - p.sx, s.y - p.sy);
@@ -308,7 +336,10 @@ export function createGestureArbiter(hitTest: HitTestFn): GestureArbiter {
     const p = ptrs.get(id);
     if (!p) return [];
     ptrs.delete(id);
-    if (p.ignored) return [];
+    if (p.ignored) {
+      settle();
+      return [];
+    }
     if (p.type === 'touch') taps = null;
     let out: Intent[] = [];
     const involved = modeId() === id || (mode.k === 'panZoom' && (mode.a === id || mode.b === id));

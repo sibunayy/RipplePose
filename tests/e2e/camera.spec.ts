@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import type { CameraState } from '../../src/doc/types';
-import { canvasCenter, multiTap, pinch, tap, touchDrag } from './helpers/pointers';
+import { canvasCenter, dispatchSteps, multiTap, pinch, tap, touchDrag } from './helpers/pointers';
 
 function azimuth(c: CameraState) {
   return Math.atan2(c.position[0] - c.target[0], c.position[2] - c.target[2]);
@@ -115,5 +115,35 @@ test('camera survives reload', async ({ page }) => {
   await page.waitForFunction(() => !!window.__ripple?.jointScreenPoint('char-1', 'hips'));
   const after = await cam(page);
   expect(azimuth(after)).toBeCloseTo(azimuth(saved), 5);
+  expect(errors).toEqual([]);
+});
+
+test('a lost touch pointerup does not wedge input or camera saving', async ({ page }) => {
+  const errors = await boot(page);
+  const before = await cam(page);
+  const c = await canvasCenter(page);
+  const from = { x: c.x * 0.25, y: c.y * 0.5 };
+  // A finger goes down and moves, and its pointerup/pointercancel never arrives.
+  await dispatchSteps(page, [
+    { type: 'pointerdown', id: 5, pointerType: 'touch', ...from, frames: 1 },
+    { type: 'pointermove', id: 5, pointerType: 'touch', x: from.x + 15, y: from.y, frames: 1 },
+  ]);
+  // The next (primary) touch drag must still orbit and the view must still be saved on its end.
+  await touchDrag(page, from, { x: from.x + 200, y: from.y });
+  await expect.poll(async () => Math.abs(azimuth(await cam(page)) - azimuth(before))).toBeGreaterThan(0.2);
+  expect(errors).toEqual([]);
+});
+
+test('a lost mouse pointerup does not wedge input or camera saving', async ({ page }) => {
+  const errors = await boot(page);
+  const before = await cam(page);
+  const c = await canvasCenter(page);
+  const from = { x: c.x * 0.25, y: c.y * 0.5 };
+  await dispatchSteps(page, [
+    { type: 'pointerdown', id: 1, pointerType: 'mouse', ...from, frames: 1 },
+    { type: 'pointermove', id: 1, pointerType: 'mouse', x: from.x + 15, y: from.y, frames: 1 },
+  ]);
+  await touchDrag(page, from, { x: from.x + 200, y: from.y }, 'mouse', 12, 1);
+  await expect.poll(async () => Math.abs(azimuth(await cam(page)) - azimuth(before))).toBeGreaterThan(0.2);
   expect(errors).toEqual([]);
 });

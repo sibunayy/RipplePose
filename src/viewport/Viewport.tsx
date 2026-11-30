@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { ContactShadows, Grid } from '@react-three/drei';
@@ -79,6 +79,15 @@ function Controller() {
     [get],
   );
 
+  /** Persist the settled view (no history entry) if it changed. */
+  const saveCamera = useCallback(() => {
+    if (!rig) return;
+    const next = rig.getState();
+    if (synced.current && sameCamera(next, synced.current)) return;
+    useScene.getState().setCamera(next);
+    synced.current = useScene.getState().doc.camera;
+  }, [rig]);
+
   const handlers: IntentHandlers = {
     orbit: (i) => rig?.orbit(i.dx, i.dy),
     panZoom: (i) => rig?.panZoom(i.dx, i.dy, i.scale),
@@ -96,13 +105,7 @@ function Controller() {
     redo: () => useScene.getState().redo(),
     // Task 8 (radial / context menu) fills this in.
     contextMenu: () => {},
-    gestureEnd: () => {
-      if (!rig) return;
-      const next = rig.getState();
-      if (synced.current && sameCamera(next, synced.current)) return;
-      useScene.getState().setCamera(next);
-      synced.current = useScene.getState().doc.camera;
-    },
+    gestureEnd: saveCamera,
   };
   useCanvasInput(canvas, arbiter, handlers);
 
@@ -119,11 +122,11 @@ function Controller() {
       e.preventDefault();
       rig.frame(box);
       // Save once the transition target is set; frame() works on end values.
-      handlers.gestureEnd();
+      saveCamera();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  });
+  }, [rig, saveCamera]);
 
   useEffect(() => {
     setViewportBridge({ getCamera: () => get().camera, getSize: () => get().size });

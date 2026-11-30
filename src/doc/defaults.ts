@@ -41,7 +41,8 @@ export function createDefaultDoc(): SceneDoc {
       },
     },
     order: ['char-1'],
-    // Orbit target at chest height of the 1.66 m default figure.
-    camera: { position: [0, 1.4, 3.6], target: [0, 1.15, 0], fovDeg: 40 },
+    // Orbit about the 1.66 m figure's centre (≈0.88 m) from ≈3.0 m, slightly above: at 40° vfov
+    // the whole figure fills ~75% of the view height with even margins, portrait or landscape.
+    camera: { position: [0, 1.1, 2.99], target: [0, 0.88, 0], fovDeg: 40 },
   };
 }

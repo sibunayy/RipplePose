@@ -64,8 +64,7 @@ export async function canvasCenter(page: Page): Promise<Pt> {
 }
 
 /** One-finger (or pen) drag from → to in `steps` moves, one frame apart. */
-export async function touchDrag(page: Page, from: Pt, to: Pt, pointerType: PType = 'touch', steps = 12) {
-  const id = 11;
+export async function touchDrag(page: Page, from: Pt, to: Pt, pointerType: PType = 'touch', steps = 12, id = 11) {
   const seq: Step[] = [{ type: 'pointerdown', id, pointerType, ...from, frames: 1 }];
   for (let i = 1; i <= steps; i++) seq.push({ type: 'pointermove', id, pointerType, ...lerp(from, to, i / steps), frames: 1 });
   seq.push({ type: 'pointerup', id, pointerType, ...to, frames: 1 });

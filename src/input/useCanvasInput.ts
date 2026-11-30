@@ -19,8 +19,16 @@ const BLOCK_STYLE: Record<string, string> = {
   'overscroll-behavior': 'none',
 };
 
-function applyBlockStyle(el: HTMLElement) {
+/** Applies the blocking styles and returns a function restoring the element's previous inline values. */
+function applyBlockStyle(el: HTMLElement): () => void {
+  const prev = Object.keys(BLOCK_STYLE).map((k) => [k, el.style.getPropertyValue(k), el.style.getPropertyPriority(k)] as const);
   for (const [k, v] of Object.entries(BLOCK_STYLE)) el.style.setProperty(k, v);
+  return () => {
+    for (const [k, v, prio] of prev) {
+      if (v) el.style.setProperty(k, v, prio);
+      else el.style.removeProperty(k);
+    }
+  };
 }
 
 function pointerType(e: PointerEvent): PointerSample['type'] {
@@ -45,8 +53,8 @@ export function useCanvasInput(
     if (!canvasEl) return;
     const canvas = canvasEl;
     const root = document.documentElement;
-    applyBlockStyle(root);
-    applyBlockStyle(canvas);
+    const restoreRoot = applyBlockStyle(root);
+    const restoreCanvas = applyBlockStyle(canvas);
 
     const dispatch = (intents: Intent[]) => {
       const h = handlersRef.current;
@@ -62,23 +70,31 @@ export function useCanvasInput(
         t: performance.now(),
         buttons: e.buttons,
         pressure: e.pressure,
+        isPrimary: e.isPrimary,
       };
     };
 
-    const owned = new Set<number>();
+    /** Pointers we saw go down and haven't seen end, by id. */
+    const owned = new Map<number, PointerSample['type']>();
     const endIfIdle = () => {
       if (owned.size === 0) handlersRef.current.gestureEnd();
     };
 
     const onDown = (e: PointerEvent) => {
       e.preventDefault();
-      owned.add(e.pointerId);
+      const type = pointerType(e);
+      // Mirror the arbiter's lost-up recovery (it cancels the same pointers when it sees this
+      // down), so `owned` can still empty, gestureEnd still fires and the tick loop still stops.
+      for (const [id, t] of [...owned]) {
+        if (id === e.pointerId || (type === 'touch' ? e.isPrimary && t === 'touch' : t === type)) owned.delete(id);
+      }
+      owned.set(e.pointerId, type);
       try {
         canvas.setPointerCapture(e.pointerId);
       } catch {
         // Synthetic or already-ended pointers can't be captured; events still reach the canvas.
       }
-      dispatch(arbiter.down(sample(e)));
+      dispatch(arbiter.down(sample(e, type)));
       ensureTicking();
     };
     const onMove = (e: PointerEvent) => {
@@ -150,8 +166,10 @@ export function useCanvasInput(
       for (const g of ['gesturestart', 'gesturechange', 'gestureend']) document.removeEventListener(g, prevent, opts);
       clearTimeout(wheelTimer);
       if (raf) cancelAnimationFrame(raf);
-      for (const id of owned) dispatch(arbiter.cancel(id));
+      for (const id of owned.keys()) dispatch(arbiter.cancel(id));
       owned.clear();
+      restoreRoot();
+      restoreCanvas();
     };
   }, [canvasEl, arbiter]);
 }
