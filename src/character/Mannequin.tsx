@@ -52,6 +52,11 @@ export function getJointScreenPoints(
   return out;
 }
 
+/** The live bone object for a mapped joint of a mounted mannequin, or null. */
+export function getJointObject(objectId: string, bone: HumanBone): THREE.Bone | null {
+  return registry.get(objectId)?.boneByHuman.get(bone) ?? null;
+}
+
 /** World-space bounds of a mounted mannequin as currently posed; false if it isn't mounted. */
 export function getCharacterBounds(objectId: string, out: THREE.Box3): boolean {
   const entry = registry.get(objectId);

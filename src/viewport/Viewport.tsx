@@ -8,28 +8,38 @@ import { useCanvasInput, type IntentHandlers } from '../input/useCanvasInput';
 import { useScene } from '../store/sceneStore';
 import type { CameraState } from '../doc/types';
 import { createCameraRig, type CameraRig } from './cameraRig';
-import { setViewportBridge } from './viewportBridge';
+import { hitGizmo } from './gizmoMath';
+import { JointHandles } from './JointHandles';
+import { pickJoint } from './pickJoint';
+import { RotateGizmo, beginGizmoDrag, computeGizmoLayout, gizmoUi, type GizmoDrag } from './RotateGizmo';
+import { runViewportFrame, setViewportBridge } from './viewportBridge';
 
 export type ShadowQuality = 'high' | 'medium';
 export const SHADOW_MAP_SIZE: Record<ShadowQuality, number> = { high: 2048, medium: 1024 };
 
-/** Nearest joint of any character within the pointer type's hit radius, in front of the camera. */
-function pickJointInline(camera: THREE.Camera, size: { width: number; height: number }, x: number, y: number, type: PointerSample['type']): HitTarget | null {
-  let best: HitTarget | null = null;
-  let bestD: number = HIT_RADIUS[type];
-  let bestDepth = Infinity;
-  for (const objectId of useScene.getState().doc.order) {
-    for (const p of getJointScreenPoints(objectId, camera, size)) {
-      if (p.depth <= 0) continue;
-      const d = Math.hypot(p.x - x, p.y - y);
-      if (d < bestD || (d === bestD && p.depth < bestDepth)) {
-        best = { kind: 'joint', bone: p.bone, objectId };
-        bestD = d;
-        bestDepth = p.depth;
-      }
-    }
+type Size = { width: number; height: number };
+
+/** The joint under (x, y) for this pointer type, across characters (front-most, shown joints only). */
+function pickJointAt(camera: THREE.Camera, size: Size, x: number, y: number, type: PointerSample['type']): HitTarget | null {
+  const { doc, selection } = useScene.getState();
+  let best: { target: HitTarget; d: number } | null = null;
+  for (const objectId of doc.order) {
+    const points = getJointScreenPoints(objectId, camera, size);
+    const bone = pickJoint(points, x, y, HIT_RADIUS[type], selection?.objectId === objectId ? selection.bone : null);
+    if (!bone) continue;
+    const p = points.find((q) => q.bone === bone)!;
+    const d = Math.hypot(p.x - x, p.y - y);
+    if (!best || d < best.d) best = { target: { kind: 'joint', bone, objectId }, d };
   }
-  return best;
+  return best?.target ?? null;
+}
+
+/** Gizmo rings first (they sit over joints), then joints. */
+function hitTestAt(camera: THREE.Camera, size: Size, x: number, y: number, type: PointerSample['type']): HitTarget | null {
+  const layout = computeGizmoLayout(camera, size);
+  const axis = layout ? hitGizmo(layout, x, y) : null;
+  if (axis) return { kind: 'gizmo', axis };
+  return pickJointAt(camera, size, x, y, type);
 }
 
 function sameCamera(a: CameraState, b: CameraState, eps = 1e-5) {
@@ -69,13 +79,14 @@ function Controller() {
     }
   }, [rig, docCamera]);
 
-  useFrame((_, delta) => {
+  useFrame((state, delta) => {
     rig?.update(delta);
+    runViewportFrame(state.camera, state.size);
   });
 
   // Pure state machine: safe to build during render.
   const arbiter = useMemo(
-    () => createGestureArbiter((x, y, type) => pickJointInline(get().camera, get().size, x, y, type)),
+    () => createGestureArbiter((x, y, type) => hitTestAt(get().camera, get().size, x, y, type)),
     [get],
   );
 
@@ -88,19 +99,64 @@ function Controller() {
     synced.current = useScene.getState().doc.camera;
   }, [rig]);
 
+  /** The rotate drag in progress (gizmo targets only). */
+  const drag = useRef<GizmoDrag | null>(null);
+  const endDrag = () => {
+    drag.current = null;
+    gizmoUi.active = null;
+  };
+  const startDrag: IntentHandlers['handleDragStart'] = (i) => {
+    const s = useScene.getState();
+    if (i.target.kind === 'joint') {
+      // Grabbing a joint selects it (and brings up its gizmo); it doesn't rotate anything itself.
+      s.select({ objectId: i.target.objectId, bone: i.target.bone });
+      return;
+    }
+    const d = beginGizmoDrag(i.target.axis, i.x, i.y, get().camera, get().size);
+    if (!d) return;
+    drag.current = d;
+    gizmoUi.active = d.axis;
+    // An empty transaction records nothing, so a zero-movement drag leaves no history.
+    s.beginEdit();
+  };
+
   const handlers: IntentHandlers = {
     orbit: (i) => rig?.orbit(i.dx, i.dy),
     panZoom: (i) => rig?.panZoom(i.dx, i.dy, i.scale),
     wheelZoom: (i) => rig?.wheelZoom(i.delta),
     tap: (i) => {
-      const hit = pickJointInline(get().camera, get().size, i.x, i.y, i.type);
-      useScene.getState().select(hit?.kind === 'joint' ? { objectId: hit.objectId, bone: hit.bone } : null);
+      const { camera, size } = get();
+      const hit = pickJointAt(camera, size, i.x, i.y, i.type);
+      if (hit?.kind === 'joint') useScene.getState().select({ objectId: hit.objectId, bone: hit.bone });
+      else {
+        // A tap on the gizmo itself keeps the selection; anywhere else clears it.
+        const layout = computeGizmoLayout(camera, size);
+        if (!layout || !hitGizmo(layout, i.x, i.y)) useScene.getState().select(null);
+      }
     },
-    // Task 7 (gizmo + joint dragging) fills these in.
-    handleDragStart: () => {},
-    handleDrag: () => {},
-    handleDragEnd: () => {},
-    handleDragCancel: () => {},
+    handleDragStart: startDrag,
+    handleDrag: (i) => {
+      const d = drag.current;
+      if (!d) return;
+      const q = d.update(i.x, i.y);
+      // No patch until the joint has actually turned.
+      if (!q) return;
+      useScene.getState().edit((doc) => {
+        const o = doc.objects[d.objectId];
+        if (o) o.pose[d.bone] = q;
+      });
+    },
+    handleDragEnd: () => {
+      const d = drag.current;
+      if (!d) return;
+      endDrag();
+      useScene.getState().commitEdit(`Rotate ${d.bone}`);
+    },
+    handleDragCancel: () => {
+      if (!drag.current) return;
+      endDrag();
+      useScene.getState().cancelEdit();
+    },
     undo: () => useScene.getState().undo(),
     redo: () => useScene.getState().redo(),
     // Task 8 (radial / context menu) fills this in.
@@ -108,6 +164,27 @@ function Controller() {
     gestureEnd: saveCamera,
   };
   useCanvasInput(canvas, arbiter, handlers);
+
+  // Hover highlight for pointers that hover (Apple Pencil hover, mouse): no button down.
+  useEffect(() => {
+    const onHover = (e: PointerEvent) => {
+      if (e.pointerType === 'touch') return;
+      if (e.buttons !== 0) return;
+      const r = canvas.getBoundingClientRect();
+      const layout = computeGizmoLayout(get().camera, get().size);
+      gizmoUi.hover = layout ? hitGizmo(layout, e.clientX - r.left, e.clientY - r.top) : null;
+    };
+    const onLeave = () => {
+      gizmoUi.hover = null;
+    };
+    canvas.addEventListener('pointermove', onHover);
+    canvas.addEventListener('pointerleave', onLeave);
+    return () => {
+      canvas.removeEventListener('pointermove', onHover);
+      canvas.removeEventListener('pointerleave', onLeave);
+      gizmoUi.hover = null;
+    };
+  }, [canvas, get]);
 
   // F frames the selected joint's character, or the first character.
   useEffect(() => {
@@ -215,6 +292,10 @@ export function Viewport({ quality = 'high' }: { quality?: ShadowQuality }) {
         <Characters />
         <Controller />
       </Canvas>
+      <svg className="pose-overlay" aria-hidden="true">
+        <JointHandles />
+        <RotateGizmo />
+      </svg>
     </div>
   );
 }

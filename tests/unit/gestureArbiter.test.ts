@@ -132,6 +132,14 @@ describe('gesture arbiter', () => {
     expect(a.up(touch(1, 400, 300, 720))).toEqual([]);
   });
 
+  it('a touch held still on a gizmo ring never long-presses: the later drag still rotates', () => {
+    const ring: HitTarget = { kind: 'gizmo', axis: 'y' };
+    const a = createGestureArbiter((x) => (x < 100 ? ring : null));
+    a.down(touch(1, 50, 50, 0));
+    expect(a.tick(LONG_PRESS_MS + 200)).toEqual([]);
+    expect(kinds(a.move(touch(1, 50, 50 + TAP_SLOP_PX + 2, 800)))).toEqual(['handleDragStart', 'handleDrag']);
+  });
+
   it('long press is cancelled by moving past its slop', () => {
     const a = createGestureArbiter(hitTest);
     a.down(touch(1, 300, 300, 0));

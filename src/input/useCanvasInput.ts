@@ -1,7 +1,14 @@
 import { useEffect, useRef } from 'react';
 import type { GestureArbiter, Intent, PointerSample } from './gestureArbiter';
 
-type IntentOf<K extends Intent['kind']> = Extract<Intent, { kind: K }>;
+/** The intent shape for one kind (members whose `kind` is a union, like the handle drags, included). */
+type IntentOf<K extends Intent['kind']> = Intent extends infer I
+  ? I extends { kind: infer KK }
+    ? K extends KK
+      ? Omit<I, 'kind'> & { kind: K }
+      : never
+    : never
+  : never;
 
 /** One function per intent kind: the single wiring point for everything the arbiter resolves. */
 export type IntentHandlers = { [K in Intent['kind']]: (intent: IntentOf<K>) => void } & {

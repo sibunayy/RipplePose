@@ -16,3 +16,20 @@ export function setViewportBridge(b: ViewportBridge | null): void {
 export function getViewportBridge(): ViewportBridge | null {
   return current;
 }
+
+export type ViewportFrameListener = (camera: THREE.Camera, size: { width: number; height: number }) => void;
+
+const frameListeners = new Set<ViewportFrameListener>();
+
+/**
+ * Screen overlays (joint handles, gizmo) draw from here: called every frame after the camera rig
+ * has moved the camera and before the canvas renders, so the overlay never lags the 3D view.
+ */
+export function onViewportFrame(fn: ViewportFrameListener): () => void {
+  frameListeners.add(fn);
+  return () => frameListeners.delete(fn);
+}
+
+export function runViewportFrame(camera: THREE.Camera, size: { width: number; height: number }): void {
+  for (const fn of frameListeners) fn(camera, size);
+}

@@ -9,7 +9,7 @@ type PType = 'touch' | 'pen' | 'mouse';
  * Coordinates are CSS px relative to the canvas' top-left corner.
  */
 export interface Step {
-  type: 'pointerdown' | 'pointermove' | 'pointerup';
+  type: 'pointerdown' | 'pointermove' | 'pointerup' | 'pointercancel';
   id: number;
   pointerType: PType;
   x: number;
@@ -28,7 +28,7 @@ export async function dispatchSteps(page: Page, steps: Step[]): Promise<void> {
     const primary = new Set<number>();
     for (const s of steps) {
       if (s.type === 'pointerdown' && primary.size === 0) primary.add(s.id);
-      const down = s.type !== 'pointerup';
+      const down = s.type === 'pointerdown' || s.type === 'pointermove';
       canvas.dispatchEvent(
         new PointerEvent(s.type, {
           bubbles: true,
@@ -46,7 +46,7 @@ export async function dispatchSteps(page: Page, steps: Step[]): Promise<void> {
           height: s.pointerType === 'touch' ? 20 : 1,
         }),
       );
-      if (s.type === 'pointerup') primary.delete(s.id);
+      if (s.type === 'pointerup' || s.type === 'pointercancel') primary.delete(s.id);
       for (let i = 0; i < (s.frames ?? 0); i++) await frame();
     }
   }, steps);
