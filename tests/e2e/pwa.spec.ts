@@ -1,7 +1,8 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Browser } from '@playwright/test';
 
-test('app loads offline after first visit', async ({ browser, baseURL }) => {
-  // Only this test's context needs the service worker; others keep the default.
+/** Opens a context with the service worker allowed and waits until it controls the page. */
+async function controlledPage(browser: Browser, baseURL: string | undefined) {
+  // Only these tests' contexts need the service worker; others keep the default.
   const context = await browser.newContext({ serviceWorkers: 'allow' });
   const page = await context.newPage();
   const errors: string[] = [];
@@ -26,6 +27,39 @@ test('app loads offline after first visit', async ({ browser, baseURL }) => {
     }
     return false;
   });
+  return { context, page, errors };
+}
+
+test('the service worker precaches everything an offline launch needs', async ({ browser, baseURL }) => {
+  const { context, page, errors } = await controlledPage(browser, baseURL);
+  const missing = await page.evaluate(async () => {
+    // Workbox keys precache entries with a revision query, so match on the path alone.
+    const cached = async (url: string) => !!(await caches.match(new URL(url, location.href).href, { ignoreSearch: true }));
+    const needed = [
+      // Every navigation (any query, e.g. ?e2e) is answered with the precached index.html.
+      'index.html',
+      'models/mannequin.glb',
+      'models/mannequin.rig.json',
+      'manifest.webmanifest',
+      ...[...document.querySelectorAll<HTMLScriptElement>('script[src]')].map((s) => s.src),
+      ...[...document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"], link[rel="modulepreload"]')].map((l) => l.href),
+    ];
+    const out: string[] = [];
+    for (const url of needed) if (!(await cached(url))) out.push(url);
+    return out;
+  });
+  expect(missing).toEqual([]);
+  expect(errors).toEqual([]);
+  await context.close();
+});
+
+test('app loads offline after first visit', async ({ browser, baseURL, browserName }) => {
+  // Playwright 1.63's WebKit fails every service-worker-served request once context.setOffline(true)
+  // is set ("WebKit encountered an internal error"), even a literal Response from the worker:
+  // https://github.com/microsoft/playwright/issues/42775 (fixed in Playwright 1.64). The precache
+  // test above still runs on WebKit; this one runs on Chromium until the upgrade.
+  test.fixme(browserName === 'webkit', 'Playwright 1.63 WebKit offline emulation breaks SW-served navigation (#42775)');
+  const { context, page, errors } = await controlledPage(browser, baseURL);
 
   await context.setOffline(true);
   await page.reload();
