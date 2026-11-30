@@ -619,3 +619,55 @@ h2 {
 .toast .icon-btn {
   color: var(--text-muted);
 }
+
+/* ---------- 3D view recovery ---------- */
+
+.view-overlay {
+  position: absolute;
+  left: 50%;
+  top: max(16px, var(--safe-t, 0px));
+  transform: translateX(-50%);
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-4);
+  min-height: var(--hit);
+  border-radius: 12px;
+  background: var(--surface-raised);
+  color: var(--text);
+  font-size: var(--fs-m);
+  box-shadow:
+    var(--shadow-pop),
+    inset 0 0 0 1px var(--border-strong);
+  /* Non-blocking: only the reload button takes pointer events. */
+  pointer-events: none;
+}
+.view-reload {
+  pointer-events: auto;
+  min-width: var(--hit);
+  min-height: var(--hit);
+  padding: 0 var(--space-4);
+  border: 0;
+  border-radius: var(--radius-m);
+  background: var(--accent);
+  color: var(--on-accent);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* Toast action (e.g. "Reload" for a new version). */
+.toast .toast-action {
+  flex: none;
+  min-width: var(--hit);
+  min-height: var(--hit);
+  padding: 0 var(--space-4);
+  border: 0;
+  border-radius: var(--radius-m);
+  background: var(--accent-tint-strong);
+  color: var(--accent-text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}

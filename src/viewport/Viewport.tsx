@@ -2,9 +2,19 @@ import { Component, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, 
 import * as THREE from 'three';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { ContactShadows, Grid } from '@react-three/drei';
-import { Mannequin, getCharacterBounds, getJointScreenPoints } from '../character/Mannequin';
+import { Mannequin, getCharacterBounds, getJointScreenPoints, getSkeletonVersion } from '../character/Mannequin';
 import { HIT_RADIUS, createGestureArbiter, type HitTarget, type PointerSample } from '../input/gestureArbiter';
 import { useCanvasInput, type IntentHandlers } from '../input/useCanvasInput';
+import { watchContextLoss } from '../platform/contextLoss';
+import {
+  CONTACT_SHADOW_MIN_FRAMES,
+  CONTACT_SHADOW_RESOLUTION,
+  QUALITY,
+  createMotionGate,
+  detectDevice,
+  pickQuality,
+  useQuality,
+} from '../platform/quality';
 import { useScene } from '../store/sceneStore';
 import type { CameraState } from '../doc/types';
 import { createCameraRig, type CameraRig } from './cameraRig';
@@ -12,10 +22,12 @@ import { gizmoRingDistance, hitGizmo } from './gizmoMath';
 import { JointHandles } from './JointHandles';
 import { pickJoint, resolveHit } from './pickJoint';
 import { RotateGizmo, beginGizmoDrag, computeGizmoLayout, gizmoUi, type GizmoDrag } from './RotateGizmo';
-import { emitViewportContextMenu, runViewportFrame, setViewportBridge } from './viewportBridge';
+import { emitViewportContextMenu, emitViewportMotion, onViewportMotion, runViewportFrame, setViewportBridge } from './viewportBridge';
 
-export type ShadowQuality = 'high' | 'medium';
-export const SHADOW_MAP_SIZE: Record<ShadowQuality, number> = { high: 2048, medium: 1024 };
+/** Soft, blurred edges (VSM filters and blurs the map) instead of PCF's per-pixel-noisy taps. */
+const SHADOW_TYPE = 'variance';
+const SHADOW_RADIUS = 12;
+const SHADOW_BLUR_SAMPLES = 16;
 
 type Size = { width: number; height: number };
 type JointTarget = Extract<HitTarget, { kind: 'joint' }>;
@@ -117,6 +129,7 @@ function Controller() {
     gizmoUi.active = null;
   };
   const startDrag: IntentHandlers['handleDragStart'] = (i) => {
+    emitViewportMotion(true);
     const s = useScene.getState();
     if (i.target.kind === 'joint') {
       // Grabbing a joint selects it (and brings up its gizmo); it doesn't rotate anything itself.
@@ -132,9 +145,18 @@ function Controller() {
   };
 
   const handlers: IntentHandlers = {
-    orbit: (i) => rig?.orbit(i.dx, i.dy),
-    panZoom: (i) => rig?.panZoom(i.dx, i.dy, i.scale),
-    wheelZoom: (i) => rig?.wheelZoom(i.delta),
+    orbit: (i) => {
+      emitViewportMotion(true);
+      rig?.orbit(i.dx, i.dy);
+    },
+    panZoom: (i) => {
+      emitViewportMotion(true);
+      rig?.panZoom(i.dx, i.dy, i.scale);
+    },
+    wheelZoom: (i) => {
+      emitViewportMotion(true);
+      rig?.wheelZoom(i.delta);
+    },
     tap: (i) => {
       // Same hit order as drags: a tap on a ring (or the selected joint's disc) keeps the
       // selection, a joint selects it, empty space clears it.
@@ -170,7 +192,10 @@ function Controller() {
     redo: () => useScene.getState().redo(),
     // The UI resolves the joint and opens the menu (AppShell).
     contextMenu: (i) => emitViewportContextMenu({ x: i.x, y: i.y, type: i.type }),
-    gestureEnd: saveCamera,
+    gestureEnd: () => {
+      saveCamera();
+      emitViewportMotion(false);
+    },
   };
   useCanvasInput(canvas, arbiter, handlers);
 
@@ -213,6 +238,25 @@ function Controller() {
         saveCamera();
         return true;
       },
+      getRendererInfo: () => {
+        const { render, memory, programs } = get().gl.info;
+        return { geometries: memory.geometries, textures: memory.textures, programs: programs?.length ?? 0, calls: render.calls };
+      },
+      countPaintedPixels: () => {
+        const { gl, scene, camera } = get();
+        // Draw and read in one task: the drawing buffer is only guaranteed until the frame is presented.
+        gl.render(scene, camera);
+        const ctx = gl.getContext();
+        const w = ctx.drawingBufferWidth;
+        const h = ctx.drawingBufferHeight;
+        const px = new Uint8Array(w * h * 4);
+        ctx.readPixels(0, 0, w, h, ctx.RGBA, ctx.UNSIGNED_BYTE, px);
+        let n = 0;
+        for (let i = 4; i < px.length; i += 4) {
+          if (Math.abs(px[i]! - px[0]!) + Math.abs(px[i + 1]! - px[1]!) + Math.abs(px[i + 2]! - px[2]!) > 12) n++;
+        }
+        return n;
+      },
     });
     return () => setViewportBridge(null);
   }, [get, canvas, rig, saveCamera]);
@@ -235,28 +279,136 @@ function readCanvasToken(): string {
   return getComputedStyle(document.documentElement).getPropertyValue('--canvas').trim() || '#1e1f23';
 }
 
-function Lights({ quality }: { quality: ShadowQuality }) {
-  const size = SHADOW_MAP_SIZE[quality];
+/** Where the key light sits relative to the point it looks at (unit direction x distance). */
+const KEY_DIR = new THREE.Vector3(2.5, 5, 3).normalize();
+const KEY_DISTANCE = 10;
+/** A character fits in a sphere of this radius around its (x, 1, z); the margin keeps penumbra and reach inside the shadow frustum. */
+const CHARACTER_RADIUS = 1.45;
+const SHADOW_MARGIN = 0.25;
+
+/** Bounding sphere of every character's reach, from the doc's placements (not the live pose, so it never jitters). */
+function useStageSphere(): { center: [number, number, number]; radius: number } {
+  const key = useScene((s) => s.doc.order.map((id) => (s.doc.objects[id]?.position ?? [0, 0, 0]).join(',')).join('|'));
+  return useMemo(() => {
+    const pts = key
+      .split('|')
+      .filter(Boolean)
+      .map((p) => p.split(',').map(Number) as [number, number, number]);
+    if (pts.length === 0) pts.push([0, 0, 0]);
+    const c = [0, 1, 0] as [number, number, number];
+    c[0] = (Math.min(...pts.map((p) => p[0])) + Math.max(...pts.map((p) => p[0]))) / 2;
+    c[2] = (Math.min(...pts.map((p) => p[2])) + Math.max(...pts.map((p) => p[2]))) / 2;
+    const reach = Math.max(...pts.map((p) => Math.hypot(p[0] - c[0], p[2] - c[2])));
+    return { center: c, radius: reach + CHARACTER_RADIUS + SHADOW_MARGIN };
+  }, [key]);
+}
+
+function Lights() {
+  const size = QUALITY[useQuality((s) => s.level)].shadowMap;
+  const { center, radius } = useStageSphere();
+  const light = useRef<THREE.DirectionalLight>(null);
+  const gl = useThree((st) => st.gl);
+  const target = useMemo(() => new THREE.Object3D(), []);
+
+  // The key light follows the characters and its shadow frustum hugs them: the same texels cover
+  // less ground, so edges stay crisp and fewer stray caster samples reach the figure's own skin.
+  useLayoutEffect(() => {
+    const l = light.current;
+    if (!l) return;
+    target.position.set(...center);
+    target.updateMatrixWorld();
+    l.position.copy(KEY_DIR).multiplyScalar(KEY_DISTANCE).add(target.position);
+    const cam = l.shadow.camera;
+    cam.left = -radius;
+    cam.right = radius;
+    cam.top = radius;
+    cam.bottom = -radius;
+    cam.near = KEY_DISTANCE - radius;
+    cam.far = KEY_DISTANCE + radius;
+    cam.updateProjectionMatrix();
+    gl.shadowMap.needsUpdate = true;
+  }, [center, radius, target, gl]);
+
+  // three sizes the shadow map once; a new size needs the old target dropped so it is rebuilt.
+  useLayoutEffect(() => {
+    const sh = light.current?.shadow;
+    if (!sh) return;
+    sh.mapSize.set(size, size);
+    sh.map?.dispose();
+    sh.map = null;
+    sh.mapPass?.dispose();
+    sh.mapPass = null;
+    gl.shadowMap.needsUpdate = true;
+  }, [size, gl]);
+
   return (
     <>
       <hemisphereLight args={['#dfe6f0', '#3b352e', 1.4]} />
       <directionalLight
-        position={[2.5, 5, 3]}
+        ref={light}
+        target={target}
         intensity={2.4}
         castShadow
         shadow-mapSize={[size, size]}
-        shadow-bias={-0.0004}
-        shadow-normalBias={0.02}
-        shadow-radius={4}
-        shadow-camera-near={0.5}
-        shadow-camera-far={15}
-        shadow-camera-left={-2.5}
-        shadow-camera-right={2.5}
-        shadow-camera-top={2.5}
-        shadow-camera-bottom={-2.5}
+        shadow-bias={-0.0006}
+        shadow-normalBias={0.03}
+        shadow-radius={SHADOW_RADIUS}
+        shadow-blurSamples={SHADOW_BLUR_SAMPLES}
       />
+      <primitive object={target} />
       <directionalLight position={[-3, 2.5, -2]} intensity={0.5} />
     </>
+  );
+}
+
+/**
+ * Both shadows are redrawn only after the pose or body has changed (the scene's skeleton version
+ * moves), at most every few frames; the camera never invalidates them. The key light's map is
+ * refreshed through `shadowMap.needsUpdate`; the contact shadow through a re-render of this
+ * component (drei counts frames from each render).
+ */
+function GroundShadows() {
+  const level = useQuality((s) => s.level);
+  const gl = useThree((st) => st.gl);
+  useEffect(() => {
+    gl.shadowMap.autoUpdate = false;
+    gl.shadowMap.needsUpdate = true;
+    return () => {
+      gl.shadowMap.autoUpdate = true;
+    };
+  }, [gl]);
+  const [, setTick] = useState(0);
+  const frame = useRef(0);
+  const last = useRef(0);
+  const seen = useRef(-1);
+  const dirty = useRef(false);
+
+  useFrame(() => {
+    frame.current++;
+    const v = getSkeletonVersion();
+    if (v !== seen.current) {
+      seen.current = v;
+      dirty.current = true;
+    }
+    if (dirty.current && frame.current - last.current >= CONTACT_SHADOW_MIN_FRAMES[level]) {
+      dirty.current = false;
+      last.current = frame.current;
+      gl.shadowMap.needsUpdate = true;
+      setTick((t) => t + 1);
+    }
+  });
+
+  return (
+    <ContactShadows
+      key={level}
+      position={[0, 0.001, 0]}
+      scale={5}
+      opacity={0.55}
+      blur={2.4}
+      far={1.6}
+      frames={1}
+      resolution={CONTACT_SHADOW_RESOLUTION[level]}
+    />
   );
 }
 
@@ -279,9 +431,52 @@ function Ground() {
         fadeDistance={22}
         fadeStrength={1.5}
       />
-      <ContactShadows position={[0, 0.001, 0]} scale={5} opacity={0.55} blur={2.4} far={1.6} resolution={512} />
+      <GroundShadows />
     </>
   );
+}
+
+/** Picks the render level once the real GL limits are known; a level the user chose is left alone. */
+function QualityProbe() {
+  const max = useThree((s) => s.gl.capabilities.maxTextureSize);
+  useEffect(() => {
+    useQuality.getState().setAuto(pickQuality(detectDevice(max)));
+  }, [max]);
+  return null;
+}
+
+/** Drops the pixel ratio to the level's lower bound while the view moves; restores it once settled. */
+function DprGovernor() {
+  const setDpr = useThree((s) => s.setDpr);
+  const level = useQuality((s) => s.level);
+  useEffect(() => {
+    const [lo, hi] = QUALITY[level].dpr;
+    const gate = createMotionGate((moving) => setDpr(moving ? lo : [lo, hi]));
+    const off = onViewportMotion((moving) => (moving ? gate.start() : gate.stop()));
+    return () => {
+      off();
+      gate.dispose();
+    };
+  }, [level, setDpr]);
+  return null;
+}
+
+/** Reports this canvas' WebGL context loss and restore. */
+function ContextWatcher(props: { onLost: () => void; onRestored: () => void; onStuck: () => void }) {
+  const canvas = useThree((s) => s.gl.domElement);
+  const handlers = useRef(props);
+  handlers.current = props;
+  useEffect(
+    () =>
+      watchContextLoss(
+        canvas,
+        () => handlers.current.onLost(),
+        () => handlers.current.onRestored(),
+        () => handlers.current.onStuck(),
+      ),
+    [canvas],
+  );
+  return null;
 }
 
 /**
@@ -313,27 +508,57 @@ function Characters() {
   );
 }
 
+type ViewStatus = 'ok' | 'restoring' | 'stuck';
+
 /** The 3D viewport: lit stage, characters and the touch-first camera. */
-export function Viewport({ quality = 'high' }: { quality?: ShadowQuality }) {
+export function Viewport() {
   const fov = useScene.getState().doc.camera.fovDeg;
+  const level = useQuality((s) => s.level);
+  const [status, setStatus] = useState<ViewStatus>('ok');
+  // A new key builds a new canvas, renderer and GL context; the scene rebuilds from the doc.
+  const [canvasKey, setCanvasKey] = useState(0);
+  const onLost = useCallback(() => setStatus('restoring'), []);
+  const onStuck = useCallback(() => setStatus('stuck'), []);
+  const onRestored = useCallback(() => {
+    setCanvasKey((k) => k + 1);
+    setStatus('ok');
+  }, []);
+
   return (
     <div data-testid="viewport" className="viewport">
       <Canvas
+        key={canvasKey}
         gl={{ antialias: true, powerPreference: 'high-performance' }}
-        dpr={[1, 2]}
-        shadows="percentage"
+        dpr={QUALITY[level].dpr}
+        shadows={SHADOW_TYPE}
         camera={{ fov, near: 0.05, far: 200 }}
       >
         <CanvasBackground />
-        <Lights quality={quality} />
+        <Lights />
         <Ground />
         <Characters />
         <Controller />
+        <QualityProbe />
+        <DprGovernor />
+        <ContextWatcher onLost={onLost} onRestored={onRestored} onStuck={onStuck} />
       </Canvas>
       <svg className="pose-overlay" aria-hidden="true">
         <JointHandles />
         <RotateGizmo />
       </svg>
+      {status === 'restoring' && (
+        <div role="status" className="view-overlay">
+          <span>Restoring view…</span>
+        </div>
+      )}
+      {status === 'stuck' && (
+        <div role="alert" className="view-overlay view-overlay-stuck">
+          <span>Reload to restore the 3D view</span>
+          <button type="button" className="view-reload" onClick={() => location.reload()}>
+            Reload
+          </button>
+        </div>
+      )}
     </div>
   );
 }

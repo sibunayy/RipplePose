@@ -2,7 +2,8 @@ import type { Quat, SceneDoc, CameraState } from './doc/types';
 import type { HumanBone } from './rig/humanBones';
 import { useScene, type Selection } from './store/sceneStore';
 import { getJointScreenPoints } from './character/Mannequin';
-import { getViewportBridge } from './viewport/viewportBridge';
+import { getQuality, getViewportBridge, setQuality, type RendererInfo } from './viewport/viewportBridge';
+import type { Level } from './platform/quality';
 import { computeGizmoLayout } from './viewport/RotateGizmo';
 import { GIZMO_RADIUS_PX } from './viewport/gizmoMath';
 
@@ -19,6 +20,15 @@ export interface RippleHooks {
   /** Same as jointScreenPoint. */
   getJointScreenPoint(objectId: string, bone: HumanBone): { x: number; y: number } | null;
   /** The selected joint's rotate gizmo in canvas CSS px (ring samples to aim at), or null. */
+  getQuality(): Level;
+  setQuality(level: Level): void;
+  getRendererInfo(): RendererInfo;
+  /** Draws a frame and counts the pixels that aren't the clear colour. */
+  countPaintedPixels(): number;
+  /** Loses the viewport's GL context through WEBGL_lose_context. */
+  loseContext(): void;
+  /** Gives the context back (only after loseContext). */
+  restoreContext(): void;
   getGizmoScreen(): {
     center: [number, number];
     radius: number;
@@ -39,6 +49,8 @@ function jointScreenPoint(objectId: string, bone: HumanBone): { x: number; y: nu
   return p ? { x: p.x, y: p.y } : null;
 }
 
+let loseExt: WEBGL_lose_context | null = null;
+
 export function installTestHooks(): void {
   window.__ripple = {
     getDoc: () => useScene.getState().doc,
@@ -54,6 +66,17 @@ export function installTestHooks(): void {
     getSelection: () => useScene.getState().selection,
     jointScreenPoint,
     getJointScreenPoint: jointScreenPoint,
+    getQuality,
+    setQuality,
+    getRendererInfo: () => getViewportBridge()?.getRendererInfo() ?? { geometries: 0, textures: 0, programs: 0, calls: 0 },
+    countPaintedPixels: () => getViewportBridge()?.countPaintedPixels() ?? 0,
+    loseContext: () => {
+      const canvas = document.querySelector<HTMLCanvasElement>('[data-testid="viewport"] canvas');
+      const gl = (canvas?.getContext('webgl2') ?? canvas?.getContext('webgl')) as WebGL2RenderingContext | null | undefined;
+      loseExt = gl?.getExtension('WEBGL_lose_context') ?? null;
+      loseExt?.loseContext();
+    },
+    restoreContext: () => loseExt?.restoreContext(),
     getGizmoScreen: () => {
       const vp = getViewportBridge();
       const g = vp && computeGizmoLayout(vp.getCamera(), vp.getSize());

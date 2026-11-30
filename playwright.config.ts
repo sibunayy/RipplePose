@@ -11,6 +11,8 @@ export default defineConfig({
   use: {
     baseURL: 'http://localhost:4173/RipplePose/',
     trace: 'off',
+    // A service worker would answer requests before page.route sees them; only the PWA spec opts in.
+    serviceWorkers: 'block',
   },
   webServer: {
     command: 'npm run build && npm run preview -- --port 4173 --strictPort',

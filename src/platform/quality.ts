@@ -1,0 +1,140 @@
+import { create } from 'zustand';
+
+export type Level = 'low' | 'medium' | 'high' | 'ultra';
+
+export const QUALITY: Record<Level, { dpr: [number, number]; shadowMap: number; maxTexture: number }> = {
+  low: { dpr: [1, 1], shadowMap: 512, maxTexture: 1024 },
+  medium: { dpr: [1, 1.5], shadowMap: 1024, maxTexture: 2048 },
+  high: { dpr: [1, 2], shadowMap: 2048, maxTexture: 2048 },
+  ultra: { dpr: [1, 2], shadowMap: 4096, maxTexture: 4096 },
+};
+
+/** Contact-shadow render target size per level (separate from QUALITY, whose values are fixed). */
+export const CONTACT_SHADOW_RESOLUTION: Record<Level, number> = { low: 256, medium: 512, high: 512, ultra: 1024 };
+
+/** Frames that must pass between two contact-shadow re-renders while the pose is changing. */
+export const CONTACT_SHADOW_MIN_FRAMES: Record<Level, number> = { low: 4, medium: 3, high: 2, ultra: 2 };
+
+const ORDER: Level[] = ['low', 'medium', 'high', 'ultra'];
+const cap = (a: Level, max: Level): Level => (ORDER.indexOf(a) > ORDER.indexOf(max) ? max : a);
+
+export const isQualityLevel = (v: unknown): v is Level => typeof v === 'string' && (ORDER as string[]).includes(v);
+
+export interface DeviceInfo {
+  dpr: number;
+  /** From the live WebGL context (`gl.capabilities.maxTextureSize`). */
+  maxTextureSize: number;
+  isMobileUA: boolean;
+  /** `navigator.deviceMemory` (Chromium only), in GB. */
+  memoryGB?: number;
+}
+
+/**
+ * The level a device should start at. Desktop defaults to high; phones and tablets never exceed
+ * high; a small texture limit or little memory pulls it down. `ultra` is a manual choice only.
+ */
+export function pickQuality(info: DeviceInfo): Level {
+  let level: Level = 'high';
+  if (info.maxTextureSize < 8192) level = cap(level, 'medium');
+  if (info.maxTextureSize < 4096) level = cap(level, 'low');
+  if (info.memoryGB !== undefined) {
+    if (info.memoryGB <= 1) level = cap(level, 'low');
+    else if (info.memoryGB <= 2) level = cap(level, 'medium');
+  }
+  return level;
+}
+
+/** iPhone, iPad, Android, and iPadOS in desktop mode (a "Macintosh" UA with a touchscreen). */
+export function isMobileUA(ua: string, maxTouchPoints: number): boolean {
+  if (/iPad|iPhone|iPod|Android/i.test(ua)) return true;
+  return /Macintosh/.test(ua) && maxTouchPoints > 1;
+}
+
+export function detectDevice(maxTextureSize: number): DeviceInfo {
+  const nav = navigator as Navigator & { deviceMemory?: number };
+  return {
+    dpr: window.devicePixelRatio || 1,
+    maxTextureSize,
+    isMobileUA: isMobileUA(nav.userAgent, nav.maxTouchPoints ?? 0),
+    memoryGB: nav.deviceMemory,
+  };
+}
+
+export const QUALITY_STORAGE_KEY = 'ripplepose:quality';
+
+/** The user's saved override, or null (also when storage is unavailable). A per-viewer convenience. */
+export function readStoredQuality(): Level | null {
+  try {
+    const v = localStorage.getItem(QUALITY_STORAGE_KEY);
+    return isQualityLevel(v) ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+export function writeStoredQuality(level: Level): void {
+  try {
+    localStorage.setItem(QUALITY_STORAGE_KEY, level);
+  } catch {
+    // Private mode or blocked storage: the choice just lasts for this session.
+  }
+}
+
+interface QualityState {
+  level: Level;
+  /** 'auto' once the device has been probed, 'user' for a stored or chosen level, 'default' before. */
+  source: 'default' | 'auto' | 'user';
+  /** The user's choice: kept across visits. */
+  choose: (level: Level) => void;
+  /** The device probe's result; ignored when the user has chosen. */
+  setAuto: (level: Level) => void;
+}
+
+const stored = typeof localStorage === 'undefined' ? null : readStoredQuality();
+
+export const useQuality = create<QualityState>((set, get) => ({
+  level: stored ?? 'medium',
+  source: stored ? 'user' : 'default',
+  choose: (level) => {
+    writeStoredQuality(level);
+    set({ level, source: 'user' });
+  },
+  setAuto: (level) => {
+    if (get().source === 'user') return;
+    set({ level, source: 'auto' });
+  },
+}));
+
+export const MOTION_SETTLE_MS = 150;
+
+/**
+ * Tells when the view is in motion (a camera gesture or a handle drag). `start` reports moving
+ * at once; `stop` reports settled once MOTION_SETTLE_MS pass without another `start`.
+ */
+export function createMotionGate(onChange: (moving: boolean) => void, settleMs = MOTION_SETTLE_MS) {
+  let moving = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return {
+    start() {
+      clearTimeout(timer);
+      timer = undefined;
+      if (!moving) {
+        moving = true;
+        onChange(true);
+      }
+    },
+    stop() {
+      if (!moving) return;
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        timer = undefined;
+        moving = false;
+        onChange(false);
+      }, settleMs);
+    },
+    dispose() {
+      clearTimeout(timer);
+      timer = undefined;
+    },
+  };
+}

@@ -4,6 +4,7 @@ import { App } from './App';
 import { createDefaultDoc } from './doc/defaults';
 import { loadAutosave, startAutosave } from './persist/autosave';
 import { useScene } from './store/sceneStore';
+import { registerPwa } from './platform/pwa';
 import { installTestHooks } from './testHooks';
 import { Toast } from './ui/Toast';
 import { notify, useNotice } from './ui/notify';
@@ -32,12 +33,15 @@ async function boot() {
   );
 
   if (canSave) startAutosave(useScene);
+  registerPwa();
 }
 
 function Notice() {
   const msg = useNotice((s) => s.message);
+  const action = useNotice((s) => s.action);
+  const sticky = useNotice((s) => s.sticky);
   const dismiss = useNotice((s) => s.dismiss);
-  return msg ? <Toast message={msg} onDismiss={dismiss} /> : null;
+  return msg ? <Toast message={msg} onDismiss={dismiss} action={action} sticky={sticky} /> : null;
 }
 
 void boot();

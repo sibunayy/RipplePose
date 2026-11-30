@@ -1,4 +1,5 @@
 import type * as THREE from 'three';
+import { useQuality, type Level } from '../platform/quality';
 import type { HitTarget, PointerSample } from '../input/gestureArbiter';
 
 /** Access to the live viewport for code outside the R3F tree (UI, test hooks, later tools). */
@@ -12,6 +13,17 @@ export interface ViewportBridge {
   pickJointAt(x: number, y: number, type: PointerSample['type']): Extract<HitTarget, { kind: 'joint' }> | null;
   /** Frames the selected joint's character (or the first one) and saves the view. False if nothing to frame. */
   frame(): boolean;
+  /** Live renderer counters (R7: leaks show up as counts that only grow). */
+  getRendererInfo(): RendererInfo;
+  /** Draws one frame and counts the framebuffer pixels that differ from its corner (the clear colour). Test aid. */
+  countPaintedPixels(): number;
+}
+
+export interface RendererInfo {
+  geometries: number;
+  textures: number;
+  programs: number;
+  calls: number;
 }
 
 let current: ViewportBridge | null = null;
@@ -80,3 +92,25 @@ export function onViewportContextMenu(fn: (r: ContextMenuRequest) => void): () =
 export function emitViewportContextMenu(r: ContextMenuRequest): void {
   for (const fn of menuListeners) fn(r);
 }
+
+type MotionListener = (moving: boolean) => void;
+const motionListeners = new Set<MotionListener>();
+
+/**
+ * Camera gestures and handle drags report here: true when one starts, false when every pointer
+ * is up. The renderer lowers its pixel ratio while this is true.
+ */
+export function onViewportMotion(fn: MotionListener): () => void {
+  motionListeners.add(fn);
+  return () => motionListeners.delete(fn);
+}
+
+export function emitViewportMotion(moving: boolean): void {
+  for (const fn of motionListeners) fn(moving);
+}
+
+/** The render quality level in effect. */
+export const getQuality = (): Level => useQuality.getState().level;
+
+/** Picks a level for good (remembered in this browser); the viewport adapts without remounting. */
+export const setQuality = (level: Level): void => useQuality.getState().choose(level);

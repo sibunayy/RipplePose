@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <title>RipplePose</title>
+  <rect width="512" height="512" fill="#16171a"/>
+  <g transform="translate(256 256) scale(0.84)" stroke="#7aa2ff">
+    <circle r="108" stroke-width="30" stroke-dasharray="470 209" transform="rotate(-70)"/>
+    <circle r="184" stroke-width="30" stroke-dasharray="760 396" transform="rotate(130)" opacity="0.5"/>
+    <circle r="30" fill="#7aa2ff" stroke="none"/>
+  </g>
+</svg>
