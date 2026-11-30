@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CONTEXT_RESTORE_TIMEOUT_MS, watchContextLoss } from '../../src/platform/contextLoss';
+import {
+  CONTEXT_RESTORE_TIMEOUT_MS,
+  guardContextLoss,
+  retireRestoredRenderer,
+  watchContextLoss,
+} from '../../src/platform/contextLoss';
 
 function fire(target: EventTarget, type: string) {
   const e = new Event(type, { cancelable: true });
@@ -57,5 +62,57 @@ describe('watchContextLoss', () => {
     expect(cb.stuck).not.toHaveBeenCalled();
     expect(cb.restored).not.toHaveBeenCalled();
     expect(cb.lost).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('watchContextLoss after a restore', () => {
+  it('stops watching: a loss forced while retiring the old canvas is not a new loss', () => {
+    const canvas = new EventTarget() as unknown as HTMLCanvasElement;
+    const cb = { lost: vi.fn(), restored: vi.fn(), stuck: vi.fn() };
+    watchContextLoss(canvas, cb.lost, cb.restored, cb.stuck);
+    fire(canvas, 'webglcontextlost');
+    fire(canvas, 'webglcontextrestored');
+    fire(canvas, 'webglcontextlost');
+    expect(cb.lost).toHaveBeenCalledTimes(1);
+    expect(cb.restored).toHaveBeenCalledTimes(1);
+  });
+});
+
+function fakeRenderer(lost = false) {
+  const ctx = { lost, isContextLost: () => ctx.lost };
+  const force = vi.fn(() => {
+    if (ctx.lost) throw new Error('INVALID_OPERATION: loseContext: context already lost');
+    ctx.lost = true;
+  });
+  return { ctx, force, renderer: { getContext: () => ctx, forceContextLoss: force } };
+}
+
+describe('guardContextLoss', () => {
+  it('loses a live context', () => {
+    const { ctx, force, renderer } = fakeRenderer();
+    guardContextLoss(renderer).forceContextLoss();
+    expect(force).toHaveBeenCalledTimes(1);
+    expect(ctx.lost).toBe(true);
+  });
+
+  it('never loses a context that is already lost', () => {
+    const { force, renderer } = fakeRenderer(true);
+    expect(() => guardContextLoss(renderer).forceContextLoss()).not.toThrow();
+    expect(force).not.toHaveBeenCalled();
+  });
+});
+
+describe('retireRestoredRenderer', () => {
+  it('loses the restored context so disposing pre-loss objects deletes nothing on it', () => {
+    const { ctx, force, renderer } = fakeRenderer(false);
+    retireRestoredRenderer(renderer);
+    expect(force).toHaveBeenCalledTimes(1);
+    expect(ctx.lost).toBe(true);
+  });
+
+  it('leaves an already lost context alone', () => {
+    const { force, renderer } = fakeRenderer(true);
+    retireRestoredRenderer(renderer);
+    expect(force).not.toHaveBeenCalled();
   });
 });

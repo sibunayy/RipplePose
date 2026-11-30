@@ -3,7 +3,11 @@ import { dispatchSteps, type Step } from './helpers/pointers';
 
 async function boot(page: Page) {
   const errors: string[] = [];
-  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  // WebKit logs WebGL errors (e.g. deleting another context's object) as console errors, Chromium
+  // as warnings: count both, so a GL misuse after a restore fails on every engine.
+  page.on('console', (m) => {
+    if (m.type() === 'error' || (m.type() === 'warning' && m.text().startsWith('WebGL:'))) errors.push(m.text());
+  });
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('./?e2e');
   await expect(page.getByTestId('viewport')).toBeVisible();

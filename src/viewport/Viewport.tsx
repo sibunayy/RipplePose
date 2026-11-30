@@ -5,7 +5,7 @@ import { ContactShadows, Grid } from '@react-three/drei';
 import { Mannequin, getCharacterBounds, getJointScreenPoints, getSkeletonVersion } from '../character/Mannequin';
 import { HIT_RADIUS, createGestureArbiter, type HitTarget, type PointerSample } from '../input/gestureArbiter';
 import { useCanvasInput, type IntentHandlers } from '../input/useCanvasInput';
-import { watchContextLoss } from '../platform/contextLoss';
+import { guardContextLoss, retireRestoredRenderer, watchContextLoss } from '../platform/contextLoss';
 import {
   CONTACT_SHADOW_MIN_FRAMES,
   CONTACT_SHADOW_RESOLUTION,
@@ -473,22 +473,34 @@ function DprGovernor() {
   return null;
 }
 
-/** Reports this canvas' WebGL context loss and restore. */
+/**
+ * Reports this canvas' WebGL context loss and restore. On restore the old renderer is retired
+ * (its context lost again) before `onRestored` replaces the canvas, so the unmount's disposals
+ * never delete pre-loss GL objects on the restored context.
+ */
 function ContextWatcher(props: { onLost: () => void; onRestored: () => void; onStuck: () => void }) {
-  const canvas = useThree((s) => s.gl.domElement);
+  const gl = useThree((s) => s.gl);
   const handlers = useRef(props);
   handlers.current = props;
   useEffect(
     () =>
       watchContextLoss(
-        canvas,
+        gl.domElement,
         () => handlers.current.onLost(),
-        () => handlers.current.onRestored(),
+        () => {
+          retireRestoredRenderer(gl);
+          handlers.current.onRestored();
+        },
         () => handlers.current.onStuck(),
       ),
-    [canvas],
+    [gl],
   );
   return null;
+}
+
+/** R3F's renderer, with forceContextLoss safe on a context that is already lost (see ContextWatcher). */
+function createRenderer(defaults: THREE.WebGLRendererParameters): THREE.WebGLRenderer {
+  return guardContextLoss(new THREE.WebGLRenderer({ ...defaults, antialias: true, powerPreference: 'high-performance' }));
 }
 
 /**
@@ -545,7 +557,7 @@ export function Viewport() {
     >
       <Canvas
         key={canvasKey}
-        gl={{ antialias: true, powerPreference: 'high-performance' }}
+        gl={createRenderer}
         dpr={QUALITY[level].dpr}
         shadows={SHADOW_TYPE}
         camera={{ fov, near: 0.05, far: 200 }}
