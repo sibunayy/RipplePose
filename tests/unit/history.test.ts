@@ -153,4 +153,20 @@ describe('sceneStore', () => {
     useScene.getState().undo();
     expect(useScene.getState().doc.objects['char-1'].position[0]).toBe(3);
   });
+
+  it('setCamera saves the view without a history entry', () => {
+    useScene.getState().edit(move(4));
+    const r = useScene.getState().revision;
+    const cam = { position: [1, 2, 3] as [number, number, number], target: [0, 1, 0] as [number, number, number], fovDeg: 35 };
+    useScene.getState().setCamera(cam);
+    expect(useScene.getState().revision).toBe(r + 1);
+    expect(useScene.getState().doc.camera).toEqual(cam);
+    // Undo reverts the pose edit only; the camera stays where it was put.
+    useScene.getState().undo();
+    expect(useScene.getState().doc.objects['char-1'].position[0]).toBe(0);
+    expect(useScene.getState().doc.camera).toEqual(cam);
+    useScene.getState().redo();
+    expect(useScene.getState().doc.objects['char-1'].position[0]).toBe(4);
+    expect(useScene.getState().doc.camera).toEqual(cam);
+  });
 });

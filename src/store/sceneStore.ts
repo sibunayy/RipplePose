@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { createDefaultDoc } from '../doc/defaults';
-import type { SceneDoc } from '../doc/types';
+import type { CameraState, SceneDoc } from '../doc/types';
 import type { HumanBone } from '../rig/humanBones';
 import { createHistory } from './history';
 
@@ -22,6 +22,8 @@ interface SceneState {
   select: (sel: Selection) => void;
   setTool: (t: Tool) => void;
   replaceDoc: (doc: SceneDoc) => void;
+  /** Saves the view: bumps `revision` for autosave but records no history entry. */
+  setCamera: (cam: CameraState) => void;
 }
 
 const history = createHistory();
@@ -56,4 +58,9 @@ export const useScene = create<SceneState>((set, get) => ({
     history.clear();
     set((s) => ({ doc, selection: null, revision: s.revision + 1 }));
   },
+  setCamera: (camera) =>
+    set((s) => ({
+      doc: { ...s.doc, camera: { position: [...camera.position], target: [...camera.target], fovDeg: camera.fovDeg } },
+      revision: s.revision + 1,
+    })),
 }));

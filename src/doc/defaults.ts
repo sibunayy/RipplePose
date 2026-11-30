@@ -41,6 +41,7 @@ export function createDefaultDoc(): SceneDoc {
       },
     },
     order: ['char-1'],
-    camera: { position: [0, 1.4, 3.5], target: [0, 1, 0], fovDeg: 40 },
+    // Orbit target at chest height of the 1.66 m default figure.
+    camera: { position: [0, 1.4, 3.6], target: [0, 1.15, 0], fovDeg: 40 },
   };
 }

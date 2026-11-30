@@ -1,12 +1,13 @@
-import { use, useEffect, useLayoutEffect, useMemo } from 'react';
+import { use, useEffect, useLayoutEffect, useState } from 'react';
 import * as THREE from 'three';
 import { useGLTF } from '@react-three/drei';
 import { useScene } from '../store/sceneStore';
 import type { HumanBone } from '../rig/humanBones';
 import { applyBody } from './applyBody';
-import { MANNEQUIN_URL, createMannequinInstance, loadRigManifest } from './mannequinAsset';
+import { MANNEQUIN_URL, createMannequinInstance, loadRigManifest, type MannequinInstance } from './mannequinAsset';
 
 interface RegistryEntry {
+  mesh: THREE.SkinnedMesh;
   skeleton: THREE.Skeleton;
   boneByHuman: Map<HumanBone, THREE.Bone>;
 }
@@ -51,36 +52,50 @@ export function getJointScreenPoints(
   return out;
 }
 
+/** World-space bounds of a mounted mannequin as currently posed; false if it isn't mounted. */
+export function getCharacterBounds(objectId: string, out: THREE.Box3): boolean {
+  const entry = registry.get(objectId);
+  if (!entry) return false;
+  const { mesh } = entry;
+  mesh.updateWorldMatrix(true, false);
+  mesh.computeBoundingBox(); // skinned + morphed vertices, in mesh space
+  out.copy(mesh.boundingBox!).applyMatrix4(mesh.matrixWorld);
+  return true;
+}
+
 /** The skinned mannequin for one character object, driven by its body sliders and pose. */
 export function Mannequin({ objectId }: { objectId: string }) {
   const gltf = useGLTF(MANNEQUIN_URL, false, true);
   const manifest = use(loadRigManifest());
-  const inst = useMemo(() => createMannequinInstance(gltf.scene, manifest), [gltf.scene, manifest]);
+  // Created (and disposed) in an effect so StrictMode's double mount never shares or leaks an instance.
+  const [inst, setInst] = useState<MannequinInstance | null>(null);
+  useLayoutEffect(() => {
+    const created = createMannequinInstance(gltf.scene, manifest);
+    setInst(created);
+    return () => {
+      (created.mesh.material as THREE.Material).dispose();
+      created.mesh.geometry.dispose();
+      created.skeleton.dispose();
+      setInst((cur) => (cur === created ? null : cur));
+    };
+  }, [gltf.scene, manifest]);
   const obj = useScene((s) => s.doc.objects[objectId]);
   const body = obj?.body;
   const pose = obj?.pose;
 
   useLayoutEffect(() => {
-    if (body && pose) applyBody(inst.skeleton, inst.bind, manifest, body, pose);
+    if (inst && body && pose) applyBody(inst.skeleton, inst.bind, manifest, body, pose);
   }, [inst, manifest, body, pose]);
 
   useEffect(() => {
-    registry.set(objectId, { skeleton: inst.skeleton, boneByHuman: inst.boneByHuman });
+    if (!inst) return;
+    registry.set(objectId, { mesh: inst.mesh, skeleton: inst.skeleton, boneByHuman: inst.boneByHuman });
     return () => {
       if (registry.get(objectId)?.skeleton === inst.skeleton) registry.delete(objectId);
     };
   }, [objectId, inst]);
 
-  // Per-instance resources: the material and the CPU-baked render geometry.
-  useEffect(
-    () => () => {
-      (inst.mesh.material as THREE.Material).dispose();
-      inst.mesh.geometry.dispose();
-    },
-    [inst],
-  );
-
-  if (!obj) return null;
+  if (!obj || !inst) return null;
   return (
     <group position={obj.position} rotation-y={obj.rotationY}>
       <primitive object={inst.root} />
