@@ -50,10 +50,11 @@ export function BottomSheet({ title, children }: { title: string; children: Reac
   const onDown = (e: ReactPointerEvent) => {
     if (e.button !== 0 || drag.current || (e.target as HTMLElement).closest('[data-no-drag]')) return;
     const el = ref.current;
-    const parent = el?.offsetParent as HTMLElement | null;
-    if (!el || !parent) return;
-    // The sheet's bottom edge is the toolbar's top: everything above it is available.
-    const avail = el.getBoundingClientRect().bottom - parent.getBoundingClientRect().top;
+    if (!el?.offsetParent) return;
+    // The sheet's bottom edge is the toolbar's top: everything above it is available. Layout
+    // offsets, not the client rect, so a grab during the open/close slide (a transform) measures
+    // the same space.
+    const avail = el.offsetTop + el.offsetHeight;
     const d: Drag = { id: e.pointerId, startY: e.clientY, startH: el.offsetHeight, avail, lastY: e.clientY, lastT: e.timeStamp, v: 0 };
     drag.current = d;
 
