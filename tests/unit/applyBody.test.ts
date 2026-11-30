@@ -74,7 +74,11 @@ describe('applyBody', () => {
   it('applyBody re-binds: bind-pose vertex of left wrist moves with leftHand joint offset', () => {
     const r = makeRig({ leftHand: [0.3, 0, 0] });
     applyBody(r.skel, r.bind, r.manifest, { ...DEFAULT_BODY, age: 0 }, {});
-    expect(r.mesh.morphTargetInfluences![0]).toBe(1);
+    // Morphs are baked on the CPU: no GPU morph attributes, the bind geometry holds the morphed vertex.
+    expect(r.mesh.morphTargetInfluences).toBeUndefined();
+    expect(r.mesh.geometry.morphAttributes.position).toBeUndefined();
+    const baked = new THREE.Vector3().fromBufferAttribute(r.mesh.geometry.getAttribute('position'), 0);
+    expect(baked.distanceTo(new THREE.Vector3(-0.6, 1, 0))).toBeLessThan(1e-6);
     const joint = modelPos(r.root, r.c);
     expect(joint.distanceTo(new THREE.Vector3(-0.7, 1, 0))).toBeLessThan(1e-5);
     // Morphed bind position is (−0.9 + 0.3, 1, 0); without a re-bind it would be dragged
@@ -113,29 +117,44 @@ describe('applyBody', () => {
     expect(spy).toHaveBeenCalledTimes(1);
     spy.mockClear();
     applyBody(r.skel, r.bind, r.manifest, { ...body }, { leftHand: zQuat(0.4) });
-    applyBody(r.skel, r.bind, r.manifest, { ...body, height: 0.5, style: 'chibi', styleAmount: 1 }, {
-      leftHand: zQuat(0.8),
-    });
+    // Height is a root scale only, so it does not re-bind either.
+    applyBody(r.skel, r.bind, r.manifest, { ...body, height: 0.5 }, { leftHand: zQuat(0.8) });
     expect(spy).toHaveBeenCalledTimes(0);
     applyBody(r.skel, r.bind, r.manifest, { ...body, age: 0.3 }, {});
     expect(spy).toHaveBeenCalledTimes(1);
+    applyBody(r.skel, r.bind, r.manifest, { ...body, age: 0.3, style: 'chibi', styleAmount: 1 }, {});
+    expect(spy).toHaveBeenCalledTimes(2);
   });
 
-  it('proportions scale limb/torso local positions, head and root without re-binding', () => {
+  it('proportions bake into the bind geometry: lengths along bone axes, children at the scaled end', () => {
     const r = makeRig({ leftHand: [0.3, 0, 0] });
-    applyBody(r.skel, r.bind, r.manifest, { ...DEFAULT_BODY, age: 0 }, {});
-    applyBody(r.skel, r.bind, r.manifest, { ...DEFAULT_BODY, age: 0, style: 'chibi', styleAmount: 1, height: 1 }, {});
-    // spine (torso) × 0.8, leftHand (limb) × 0.72 of its rebound local position (0, 0.7, 0).
-    expect(r.b.position.distanceTo(new THREE.Vector3(0, 0.8, 0))).toBeLessThan(1e-6);
-    expect(r.c.position.distanceTo(new THREE.Vector3(0, 0.7 * 0.72, 0))).toBeLessThan(1e-6);
+    const chibi = { ...DEFAULT_BODY, age: 0, style: 'chibi' as const, styleAmount: 1, height: 1 };
+    applyBody(r.skel, r.bind, r.manifest, chibi, {});
+    // hips (A) is not scaled, so spine (B) stays put; spine is torso (×0.8 along its +Y), so the
+    // leftHand head (C) lands at 0.8 of its rebound offset (0, 0.7, 0).
+    expect(r.b.position.distanceTo(new THREE.Vector3(0, 1, 0))).toBeLessThan(1e-6);
+    expect(r.c.position.distanceTo(new THREE.Vector3(0, 0.7 * 0.8, 0))).toBeLessThan(1e-6);
+    for (const bone of r.skel.bones) expect(bone.scale.toArray()).toEqual([1, 1, 1]);
     expect(r.root.scale.x).toBeCloseTo(1.15);
-    // Repeating the call must not compound the scaling.
-    applyBody(r.skel, r.bind, r.manifest, { ...DEFAULT_BODY, age: 0, style: 'chibi', styleAmount: 1, height: 1 }, {});
-    expect(r.c.position.distanceTo(new THREE.Vector3(0, 0.7 * 0.72, 0))).toBeLessThan(1e-6);
-    // Back to realistic restores the rebound positions.
+    // Joint C at (−0.56, 1, 0). The vertex sits 0.1 along world +X = C's local −Y (its length axis),
+    // which leftHand (limb) shortens to 0.072.
+    expect(modelPos(r.root, r.c).distanceTo(new THREE.Vector3(-0.56, 1, 0))).toBeLessThan(1e-5);
+    expect(vertex(r.mesh).distanceTo(new THREE.Vector3(-0.488, 1, 0))).toBeLessThan(1e-5);
+    // Repeating the call must not compound anything.
+    applyBody(r.skel, r.bind, r.manifest, chibi, {});
+    expect(vertex(r.mesh).distanceTo(new THREE.Vector3(-0.488, 1, 0))).toBeLessThan(1e-5);
+    // Back to realistic restores the morph-only bake.
     applyBody(r.skel, r.bind, r.manifest, { ...DEFAULT_BODY, age: 0 }, {});
     expect(r.c.position.distanceTo(new THREE.Vector3(0, 0.7, 0))).toBeLessThan(1e-6);
     expect(r.root.scale.x).toBe(1);
     expect(vertex(r.mesh).distanceTo(new THREE.Vector3(-0.6, 1, 0))).toBeLessThan(1e-5);
+  });
+
+  it('bake is a no-op on neutral body (synthetic)', () => {
+    const r = makeRig({ leftHand: [0.3, 0, 0] });
+    applyBody(r.skel, r.bind, r.manifest, DEFAULT_BODY, {});
+    const p = new THREE.Vector3().fromBufferAttribute(r.mesh.geometry.getAttribute('position'), 0);
+    expect(p.distanceTo(new THREE.Vector3(-0.9, 1, 0))).toBeLessThan(1e-6);
+    expect(modelPos(r.root, r.c).distanceTo(new THREE.Vector3(-1, 1, 0))).toBeLessThan(1e-6);
   });
 });

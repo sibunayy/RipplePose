@@ -71,7 +71,14 @@ export function Mannequin({ objectId }: { objectId: string }) {
     };
   }, [objectId, inst]);
 
-  useEffect(() => () => (inst.mesh.material as THREE.Material).dispose(), [inst]);
+  // Per-instance resources: the material and the CPU-baked render geometry.
+  useEffect(
+    () => () => {
+      (inst.mesh.material as THREE.Material).dispose();
+      inst.mesh.geometry.dispose();
+    },
+    [inst],
+  );
 
   if (!obj) return null;
   return (

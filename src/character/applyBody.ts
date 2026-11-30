@@ -13,19 +13,46 @@ export interface RigManifest {
   jointOffsets: Partial<Record<MorphName, Partial<Record<HumanBone, Vec3>>>>;
 }
 
+/** Read-only float copy of a skinned mesh's bind geometry and morphs; shared by every instance of it. */
+export interface BakeSource {
+  count: number;
+  basePos: Float32Array;
+  baseNrm: Float32Array | null;
+  /** Indexed like MORPH_NAMES; null when the mesh lacks that morph. */
+  morphPos: (Float32Array | null)[];
+  morphNrm: (Float32Array | null)[];
+  skinIndex: Uint16Array;
+  skinWeight: Float32Array;
+}
+
+interface MeshBake {
+  mesh: THREE.SkinnedMesh;
+  src: BakeSource;
+  /** Mesh-space ↔ root-space at capture (identity for the mannequin). */
+  meshToRoot: THREE.Matrix4;
+  rootToMesh: THREE.Matrix4;
+}
+
 /** Captured once per instance, before any body or pose is applied. */
 export interface BindData {
   restPositions: Map<THREE.Bone, THREE.Vector3>;
   restQuats: Map<THREE.Bone, THREE.Quaternion>;
   /** Model root (the GLB scene root): `rootScale` is set here; jointOffsets are in its space. */
   root: THREE.Object3D;
-  /** Skinned meshes bound to the skeleton; their morph weights and bind matrices are updated. */
+  /** Skinned meshes bound to the skeleton; their bind geometry is baked on the CPU. */
   meshes: THREE.SkinnedMesh[];
-  /** Maps a model-space delta into each bone's parent's local space (inverse of the parent's rest linear part). */
+  /** Maps a root-space delta into each bone's parent's local space (inverse of the parent's rest linear part). */
   toParentLocal: Map<THREE.Bone, THREE.Matrix3>;
+  /** Rest bone frames in root space, indexed like `skel.bones`. */
+  restModel: THREE.Matrix4[];
+  /** Index of each bone's parent in `skel.bones`, or −1. */
+  parentIndex: Int32Array;
+  /** Bone indices, parents before children. */
+  order: Int32Array;
+  bakes: MeshBake[];
 }
 
-/** Their local positions are scaled by `limbLength`. */
+/** Scaled by `limbLength` along their own length axis (local +Y). */
 export const LIMB_BONES: readonly HumanBone[] = [
   'leftUpperArm', 'leftLowerArm', 'leftHand',
   'rightUpperArm', 'rightLowerArm', 'rightHand',
@@ -33,11 +60,78 @@ export const LIMB_BONES: readonly HumanBone[] = [
   'rightUpperLeg', 'rightLowerLeg', 'rightFoot',
 ];
 
-/** Their local positions are scaled by `torsoLength`. */
+/** Scaled by `torsoLength` along their own length axis (local +Y). */
 export const TORSO_BONES: readonly HumanBone[] = ['spine', 'chest', 'upperChest', 'neck'];
 
-const LEG_CHAIN_FEET: readonly HumanBone[] = ['leftFoot', 'rightFoot'];
+const FEET: readonly HumanBone[] = ['leftFoot', 'rightFoot'];
 
+const bakeSources = new WeakMap<THREE.BufferGeometry, BakeSource>();
+
+function floatCopy(attr: THREE.BufferAttribute | THREE.InterleavedBufferAttribute): Float32Array {
+  const out = new Float32Array(attr.count * attr.itemSize);
+  for (let i = 0; i < attr.count; i++) {
+    for (let c = 0; c < attr.itemSize; c++) out[i * attr.itemSize + c] = attr.getComponent(i, c);
+  }
+  return out;
+}
+
+function bakeSourceOf(mesh: THREE.SkinnedMesh): BakeSource {
+  const geo = mesh.geometry;
+  let src = bakeSources.get(geo);
+  if (src) return src;
+  const pos = geo.getAttribute('position');
+  const nrm = geo.getAttribute('normal');
+  const dict = mesh.morphTargetDictionary ?? {};
+  const morph = (kind: 'position' | 'normal') =>
+    MORPH_NAMES.map((m) => {
+      const a = dict[m] !== undefined ? geo.morphAttributes[kind]?.[dict[m]] : undefined;
+      return a ? floatCopy(a) : null;
+    });
+  if (!geo.morphTargetsRelative && geo.morphAttributes.position?.length) {
+    throw new Error('applyBody: absolute morph targets are not supported');
+  }
+  const si = geo.getAttribute('skinIndex');
+  const skinIndex = new Uint16Array(si.count * 4);
+  for (let i = 0; i < si.count * 4; i++) skinIndex[i] = si.getComponent(i >> 2, i & 3);
+  src = {
+    count: pos.count,
+    basePos: floatCopy(pos),
+    baseNrm: nrm ? floatCopy(nrm) : null,
+    morphPos: morph('position'),
+    morphNrm: morph('normal'),
+    skinIndex,
+    skinWeight: floatCopy(geo.getAttribute('skinWeight')),
+  };
+  bakeSources.set(geo, src);
+  return src;
+}
+
+/**
+ * Gives the mesh its own render geometry: position + normal written by the CPU bake, its own copy
+ * of the index and skin attributes (so disposing one instance never frees another's GPU buffers),
+ * and no GPU morph attributes, since morphs are baked.
+ */
+function takeOverGeometry(mesh: THREE.SkinnedMesh, src: BakeSource): void {
+  const old = mesh.geometry;
+  const g = new THREE.BufferGeometry();
+  if (old.index) g.setIndex(old.index.clone());
+  g.setAttribute('position', new THREE.BufferAttribute(src.basePos.slice(), 3));
+  if (src.baseNrm) g.setAttribute('normal', new THREE.BufferAttribute(src.baseNrm.slice(), 3));
+  g.setAttribute('skinIndex', old.getAttribute('skinIndex').clone());
+  g.setAttribute('skinWeight', old.getAttribute('skinWeight').clone());
+  for (const gr of old.groups) g.addGroup(gr.start, gr.count, gr.materialIndex);
+  g.setDrawRange(old.drawRange.start, old.drawRange.count);
+  g.computeBoundingBox();
+  g.computeBoundingSphere();
+  mesh.geometry = g;
+  mesh.morphTargetInfluences = undefined;
+  mesh.morphTargetDictionary = undefined;
+}
+
+/**
+ * Captures rest frames and takes over each mesh's geometry for CPU baking. Call once per
+ * instance, before any body or pose is applied.
+ */
 export function captureBindData(
   root: THREE.Object3D,
   skel: THREE.Skeleton,
@@ -48,115 +142,294 @@ export function captureBindData(
   const restPositions = new Map<THREE.Bone, THREE.Vector3>();
   const restQuats = new Map<THREE.Bone, THREE.Quaternion>();
   const toParentLocal = new Map<THREE.Bone, THREE.Matrix3>();
+  const index = new Map(skel.bones.map((b, i) => [b, i]));
+  const n = skel.bones.length;
+  const parentIndex = new Int32Array(n);
+  const depth = new Int32Array(n);
+  const restModel: THREE.Matrix4[] = [];
   const m = new THREE.Matrix4();
-  for (const bone of skel.bones) {
+  skel.bones.forEach((bone, i) => {
     restPositions.set(bone, bone.position.clone());
     restQuats.set(bone, bone.quaternion.clone());
     if (bone.parent) m.multiplyMatrices(rootInv, bone.parent.matrixWorld);
     else m.identity();
     toParentLocal.set(bone, new THREE.Matrix3().setFromMatrix4(m).invert());
-  }
-  return { restPositions, restQuats, root, meshes, toParentLocal };
+    restModel.push(new THREE.Matrix4().multiplyMatrices(rootInv, bone.matrixWorld));
+    parentIndex[i] = bone.parent ? (index.get(bone.parent as THREE.Bone) ?? -1) : -1;
+    for (let p: THREE.Object3D | null = bone.parent; p && index.has(p as THREE.Bone); p = p.parent) depth[i]!++;
+  });
+  const order = Int32Array.from([...Array(n).keys()].sort((a, b) => depth[a]! - depth[b]!));
+
+  const bakes = meshes.map((mesh) => {
+    const src = bakeSourceOf(mesh);
+    takeOverGeometry(mesh, src);
+    const meshToRoot = new THREE.Matrix4().multiplyMatrices(rootInv, mesh.matrixWorld);
+    return { mesh, src, meshToRoot, rootToMesh: meshToRoot.clone().invert() };
+  });
+  return { restPositions, restQuats, root, meshes, toParentLocal, restModel, parentIndex, order, bakes };
 }
 
+/** Per-instance scratch state; every array is allocated once and reused by each bake. */
 interface BodyState {
   manifest: RigManifest;
-  /** Morph-weight key of the last re-bind. */
+  /** Key of the last bake (morph weights + proportions). */
   key: string;
   humans: Map<HumanBone, THREE.Bone>;
-  /** Local positions after joint offsets (steps 1–2), the base for proportions. */
-  rebound: Map<THREE.Bone, THREE.Vector3>;
-  /** Hips height above the ankles in model space at the last re-bind, for re-grounding. */
-  legSpan: number;
+  /** HumanBone of each bone index (null if unmapped), for jointOffsets lookups. */
+  humanOfIndex: (HumanBone | null)[];
+  /** Per-bone (sx, sy, sz) proportion scale. */
+  scaleOf: Float64Array;
+  inHipsTree: Uint8Array;
+  feet: number[];
+  /** Root-space: morph delta, morph-offset joint J and proportioned joint P (xyz per bone). */
+  delta: Float64Array;
+  joint: Float64Array;
+  prop: Float64Array;
+  /** Per-bone mesh-space skin matrix and normal matrix of the proportion pose. */
+  skin: THREE.Matrix4[];
+  normal: THREE.Matrix3[];
+  rebound: THREE.Vector3[];
 }
 
 const states = new WeakMap<BindData, BodyState>();
 const tmpQ = new THREE.Quaternion();
-const tmpV = new THREE.Vector3();
-const tmpM = new THREE.Matrix4();
 
-function resolveBones(skel: THREE.Skeleton, manifest: RigManifest): Map<HumanBone, THREE.Bone> {
+function makeState(skel: THREE.Skeleton, manifest: RigManifest): BodyState {
+  const n = skel.bones.length;
   const byName = new Map(skel.bones.map((b) => [b.name, b]));
-  const out = new Map<HumanBone, THREE.Bone>();
+  const humans = new Map<HumanBone, THREE.Bone>();
   for (const [human, node] of Object.entries(manifest.bones) as [HumanBone, string][]) {
     const bone = byName.get(node);
-    if (bone) out.set(human, bone);
+    if (bone) humans.set(human, bone);
   }
-  return out;
+  const humanOfIndex: (HumanBone | null)[] = skel.bones.map(() => null);
+  for (const [h, b] of humans) humanOfIndex[skel.bones.indexOf(b)] = h;
+  const hips = humans.get('hips');
+  const inHipsTree = new Uint8Array(n);
+  skel.bones.forEach((b, i) => {
+    for (let p: THREE.Object3D | null = b; p; p = p.parent) if (p === hips) inHipsTree[i] = 1;
+  });
+  return {
+    manifest,
+    key: '',
+    humans,
+    humanOfIndex,
+    scaleOf: new Float64Array(n * 3),
+    inHipsTree,
+    feet: FEET.map((f) => humans.get(f)).filter((b): b is THREE.Bone => !!b).map((b) => skel.bones.indexOf(b)),
+    delta: new Float64Array(n * 3),
+    joint: new Float64Array(n * 3),
+    prop: new Float64Array(n * 3),
+    skin: skel.bones.map(() => new THREE.Matrix4()),
+    normal: skel.bones.map(() => new THREE.Matrix3()),
+    rebound: skel.bones.map(() => new THREE.Vector3()),
+  };
 }
 
-function rebind(
+/** Vertex loop: morphs, then linear-blend skinning under the proportion pose. Allocation-free. */
+function bakeMesh(b: MeshBake, st: BodyState, weights: Record<MorphName, number>): void {
+  const { src } = b;
+  const posAttr = b.mesh.geometry.getAttribute('position') as THREE.BufferAttribute;
+  const nrmAttr = b.mesh.geometry.getAttribute('normal') as THREE.BufferAttribute | undefined;
+  const out = posAttr.array as Float32Array;
+  const outN = nrmAttr ? (nrmAttr.array as Float32Array) : null;
+  const { basePos, baseNrm, skinIndex, skinWeight } = src;
+  // Active morphs only.
+  let mc = 0;
+  for (let k = 0; k < MORPH_NAMES.length; k++) {
+    const w = weights[MORPH_NAMES[k]!];
+    if (w && src.morphPos[k]) {
+      activeW[mc] = w;
+      activeP[mc] = src.morphPos[k]!;
+      activeN[mc] = src.morphNrm[k] ?? null;
+      mc++;
+    }
+  }
+  const skin = st.skin;
+  const nm = st.normal;
+  for (let v = 0, o = 0; v < src.count; v++, o += 3) {
+    let x = basePos[o]!, y = basePos[o + 1]!, z = basePos[o + 2]!;
+    let nx = 0, ny = 0, nz = 0;
+    if (baseNrm) (nx = baseNrm[o]!), (ny = baseNrm[o + 1]!), (nz = baseNrm[o + 2]!);
+    for (let k = 0; k < mc; k++) {
+      const w = activeW[k]!;
+      const d = activeP[k]!;
+      x += w * d[o]!;
+      y += w * d[o + 1]!;
+      z += w * d[o + 2]!;
+      const dn = activeN[k];
+      if (dn) (nx += w * dn[o]!), (ny += w * dn[o + 1]!), (nz += w * dn[o + 2]!);
+    }
+    let sx = 0, sy = 0, sz = 0, tx = 0, ty = 0, tz = 0;
+    for (let j = v * 4, je = j + 4; j < je; j++) {
+      const w = skinWeight[j]!;
+      if (!w) continue;
+      const bi = skinIndex[j]!;
+      const e = skin[bi]!.elements;
+      sx += w * (e[0]! * x + e[4]! * y + e[8]! * z + e[12]!);
+      sy += w * (e[1]! * x + e[5]! * y + e[9]! * z + e[13]!);
+      sz += w * (e[2]! * x + e[6]! * y + e[10]! * z + e[14]!);
+      const q = nm[bi]!.elements;
+      tx += w * (q[0]! * nx + q[3]! * ny + q[6]! * nz);
+      ty += w * (q[1]! * nx + q[4]! * ny + q[7]! * nz);
+      tz += w * (q[2]! * nx + q[5]! * ny + q[8]! * nz);
+    }
+    out[o] = sx;
+    out[o + 1] = sy;
+    out[o + 2] = sz;
+    if (outN) {
+      const len = Math.hypot(tx, ty, tz) || 1;
+      outN[o] = tx / len;
+      outN[o + 1] = ty / len;
+      outN[o + 2] = tz / len;
+    }
+  }
+  posAttr.needsUpdate = true;
+  if (nrmAttr) nrmAttr.needsUpdate = true;
+}
+const activeW = new Float64Array(MORPH_NAMES.length);
+const activeP: Float32Array[] = [];
+const activeN: (Float32Array | null)[] = [];
+
+/**
+ * Bakes the body into the bind geometry and re-binds:
+ * 1. morphed vertices; morph-offset joints J (parent-relative jointOffsets),
+ * 2. proportion pose in bind orientation: limb/torso bones scaled along their own +Y about their
+ *    head, head uniformly; child heads placed at the parent's scaled end (no inherited scale);
+ *    feet re-grounded; vertices linear-blend skinned under it,
+ * 3. bones moved to the proportioned joints (scale 1), world update, `calculateInverses()`.
+ */
+function bake(
   skel: THREE.Skeleton,
   bind: BindData,
   st: BodyState,
   weights: Record<MorphName, number>,
+  limb: number,
+  torso: number,
+  head: number,
 ): void {
-  const humanOf = new Map<THREE.Bone, HumanBone>();
-  for (const [h, b] of st.humans) humanOf.set(b, h);
+  const { restModel, parentIndex, order } = bind;
+  const { delta, joint, prop, scaleOf } = st;
+  const n = skel.bones.length;
 
-  // Model-space delta of every bone head. Unmapped bones ride rigidly with their parent.
-  const deltas = new Map<THREE.Bone, THREE.Vector3>();
-  const deltaOf = (bone: THREE.Bone): THREE.Vector3 => {
-    let d = deltas.get(bone);
-    if (d) return d;
-    const human = humanOf.get(bone);
+  // Morph deltas (root space): mapped bones from jointOffsets, unmapped ones ride with the parent.
+  for (let oi = 0; oi < n; oi++) {
+    const i = order[oi]!;
+    const human = st.humanOfIndex[i];
+    const p = parentIndex[i]!;
+    let dx = 0, dy = 0, dz = 0;
     if (human) {
-      d = new THREE.Vector3();
       for (const morph of MORPH_NAMES) {
         const w = weights[morph];
         const off = w ? st.manifest.jointOffsets[morph]?.[human] : undefined;
-        if (off) d.add(tmpV.set(off[0], off[1], off[2]).multiplyScalar(w));
+        if (off) (dx += w * off[0]), (dy += w * off[1]), (dz += w * off[2]);
       }
-    } else {
-      const parent = bone.parent as THREE.Bone | null;
-      d = parent && bind.restPositions.has(parent) ? deltaOf(parent).clone() : new THREE.Vector3();
-    }
-    deltas.set(bone, d);
-    return d;
+    } else if (p >= 0) (dx = delta[p * 3]!), (dy = delta[p * 3 + 1]!), (dz = delta[p * 3 + 2]!);
+    delta[i * 3] = dx;
+    delta[i * 3 + 1] = dy;
+    delta[i * 3 + 2] = dz;
+    const e = restModel[i]!.elements;
+    joint[i * 3] = e[12]! + dx;
+    joint[i * 3 + 1] = e[13]! + dy;
+    joint[i * 3 + 2] = e[14]! + dz;
+    scaleOf[i * 3] = scaleOf[i * 3 + 1] = scaleOf[i * 3 + 2] = 1;
+  }
+  const setScale = (h: HumanBone, sx: number, sy: number, sz: number) => {
+    const b = st.humans.get(h);
+    if (!b) return;
+    const i = skel.bones.indexOf(b);
+    scaleOf[i * 3] = sx;
+    scaleOf[i * 3 + 1] = sy;
+    scaleOf[i * 3 + 2] = sz;
   };
+  for (const h of LIMB_BONES) setScale(h, 1, limb, 1);
+  for (const h of TORSO_BONES) setScale(h, 1, torso, 1);
+  setScale('head', head, head, head);
 
-  // Step 1: rest pose + joint offsets, each relative to its parent's own offset.
-  for (const bone of skel.bones) {
-    const parent = bone.parent as THREE.Bone | null;
-    const rel = deltaOf(bone).clone();
-    if (parent && bind.restPositions.has(parent)) rel.sub(deltaOf(parent));
-    rel.applyMatrix3(bind.toParentLocal.get(bone)!);
-    const pos = bind.restPositions.get(bone)!.clone().add(rel);
-    st.rebound.set(bone, pos);
-    bone.position.copy(pos);
+  // Proportioned joints: child head = parent head + R_p · (s_p ⊙ R_pᵀ · (J − J_p)).
+  for (let oi = 0; oi < n; oi++) {
+    const i = order[oi]!;
+    const p = parentIndex[i]!;
+    if (p < 0) {
+      prop[i * 3] = joint[i * 3]!;
+      prop[i * 3 + 1] = joint[i * 3 + 1]!;
+      prop[i * 3 + 2] = joint[i * 3 + 2]!;
+      continue;
+    }
+    const r = restModel[p]!.elements;
+    const ox = joint[i * 3]! - joint[p * 3]!, oy = joint[i * 3 + 1]! - joint[p * 3 + 1]!, oz = joint[i * 3 + 2]! - joint[p * 3 + 2]!;
+    // Rᵀ·o (columns of R are e[0..2], e[4..6], e[8..10]), scaled, then R·.
+    const lx = (r[0]! * ox + r[1]! * oy + r[2]! * oz) * scaleOf[p * 3]!;
+    const ly = (r[4]! * ox + r[5]! * oy + r[6]! * oz) * scaleOf[p * 3 + 1]!;
+    const lz = (r[8]! * ox + r[9]! * oy + r[10]! * oz) * scaleOf[p * 3 + 2]!;
+    prop[i * 3] = prop[p * 3]! + r[0]! * lx + r[4]! * ly + r[8]! * lz;
+    prop[i * 3 + 1] = prop[p * 3 + 1]! + r[1]! * lx + r[5]! * ly + r[9]! * lz;
+    prop[i * 3 + 2] = prop[p * 3 + 2]! + r[2]! * lx + r[6]! * ly + r[10]! * lz;
   }
 
-  // Step 2: re-bind so the morphed skin and the moved joints agree.
+  // Keep the feet on the ground: lower the hips subtree by what the legs lost.
+  if (st.feet.length) {
+    let shift = 0;
+    for (const f of st.feet) shift += joint[f * 3 + 1]! - prop[f * 3 + 1]!;
+    shift /= st.feet.length;
+    for (let i = 0; i < n; i++) if (st.inHipsTree[i]) prop[i * 3 + 1]! += shift;
+  }
+
+  // Skin matrices K = T(P) · R·S·Rᵀ · T(−J), in mesh space; normal matrix = R·S⁻¹·Rᵀ.
+  for (const mb of bind.bakes) {
+    for (let i = 0; i < n; i++) {
+      const r = restModel[i]!.elements;
+      const sx = scaleOf[i * 3]!, sy = scaleOf[i * 3 + 1]!, sz = scaleOf[i * 3 + 2]!;
+      const k = st.skin[i]!;
+      const e = k.elements;
+      // A = R · diag(s) · Rᵀ, column-major.
+      for (let c = 0; c < 3; c++) {
+        for (let rI = 0; rI < 3; rI++) {
+          e[c * 4 + rI] = r[rI]! * sx * r[c]! + r[4 + rI]! * sy * r[4 + c]! + r[8 + rI]! * sz * r[8 + c]!;
+        }
+        e[c * 4 + 3] = 0;
+      }
+      const jx = joint[i * 3]!, jy = joint[i * 3 + 1]!, jz = joint[i * 3 + 2]!;
+      e[12] = prop[i * 3]! - (e[0]! * jx + e[4]! * jy + e[8]! * jz);
+      e[13] = prop[i * 3 + 1]! - (e[1]! * jx + e[5]! * jy + e[9]! * jz);
+      e[14] = prop[i * 3 + 2]! - (e[2]! * jx + e[6]! * jy + e[10]! * jz);
+      e[15] = 1;
+      k.premultiply(mb.rootToMesh).multiply(mb.meshToRoot);
+      st.normal[i]!.getNormalMatrix(k);
+    }
+    bakeMesh(mb, st, weights);
+  }
+
+  // Bones at the proportioned joints, rest orientation, unit scale.
+  for (let i = 0; i < n; i++) {
+    const bone = skel.bones[i]!;
+    const p = parentIndex[i]!;
+    const v = st.rebound[i]!;
+    if (p >= 0) {
+      v.set(prop[i * 3]! - prop[p * 3]!, prop[i * 3 + 1]! - prop[p * 3 + 1]!, prop[i * 3 + 2]! - prop[p * 3 + 2]!);
+      v.applyMatrix3(bind.toParentLocal.get(bone)!);
+    } else {
+      const e = restModel[i]!.elements;
+      v.set(prop[i * 3]! - e[12]!, prop[i * 3 + 1]! - e[13]!, prop[i * 3 + 2]! - e[14]!);
+      v.applyMatrix3(bind.toParentLocal.get(bone)!).add(bind.restPositions.get(bone)!);
+    }
+    bone.position.copy(v);
+  }
+
+  // Re-bind so the baked skin and the moved joints agree.
   bind.root.updateWorldMatrix(true, true);
   skel.calculateInverses();
   for (const mesh of bind.meshes) {
     mesh.updateWorldMatrix(false, false);
     mesh.bindMatrix.copy(mesh.matrixWorld);
     mesh.bindMatrixInverse.copy(mesh.matrixWorld).invert();
-    const dict = mesh.morphTargetDictionary;
-    const infl = mesh.morphTargetInfluences;
-    if (dict && infl) for (const morph of MORPH_NAMES) if (dict[morph] !== undefined) infl[dict[morph]] = weights[morph];
-  }
-
-  // Hips-to-ankle height, used to keep the feet on the ground when legs shrink or grow.
-  const hips = st.humans.get('hips');
-  const feet = LEG_CHAIN_FEET.map((f) => st.humans.get(f)).filter((b): b is THREE.Bone => !!b);
-  st.legSpan = 0;
-  if (hips && feet.length) {
-    const rootInv = tmpM.copy(bind.root.matrixWorld).invert();
-    const hipsY = tmpV.setFromMatrixPosition(hips.matrixWorld).applyMatrix4(rootInv).y;
-    let footY = 0;
-    for (const f of feet) footY += tmpV.setFromMatrixPosition(f.matrixWorld).applyMatrix4(rootInv).y;
-    st.legSpan = hipsY - footY / feet.length;
   }
 }
 
 /**
- * Applies body sliders and a pose to a skeleton. Order:
- * 1. rest quats + rest positions + joint offsets (parent space),
- * 2. world update + re-bind (only when the morph weights change),
- * 3. limb/torso local-position scaling, head and root scale (stretches the skin, no re-bind),
- * 4. pose quats: `bone.quaternion = restQuat * poseQuat`.
+ * Applies body sliders and a pose. When the morph weights or proportions change, the body is
+ * baked into the bind geometry and the skeleton re-bound; `rootScale` (height) is a root scale;
+ * the pose is rotations only (`bone.quaternion = restQuat * poseQuat`), never a re-bind.
  */
 export function applyBody(
   skel: THREE.Skeleton,
@@ -167,7 +440,7 @@ export function applyBody(
 ): void {
   let st = states.get(bind);
   if (!st || st.manifest !== manifest) {
-    st = { manifest, key: '', humans: resolveBones(skel, manifest), rebound: new Map(), legSpan: 0 };
+    st = makeState(skel, manifest);
     states.set(bind, st);
   }
 
@@ -177,28 +450,18 @@ export function applyBody(
   }
 
   const weights = bodyToMorphWeights(b);
-  const key = MORPH_NAMES.map((m) => weights[m]).join(',');
+  const p = bodyToProportions(b);
+  let key = `${p.limbLength},${p.torsoLength},${p.headScale}`;
+  for (const m of MORPH_NAMES) key += `,${weights[m]}`;
   if (key !== st.key) {
-    rebind(skel, bind, st, weights);
+    bake(skel, bind, st, weights, p.limbLength, p.torsoLength, p.headScale);
     st.key = key;
   } else {
-    for (const bone of skel.bones) bone.position.copy(st.rebound.get(bone)!);
+    skel.bones.forEach((bone, i) => bone.position.copy(st.rebound[i]!));
   }
 
-  // Step 3: stylised proportions.
-  const p = bodyToProportions(b);
-  for (const name of LIMB_BONES) st.humans.get(name)?.position.multiplyScalar(p.limbLength);
-  for (const name of TORSO_BONES) st.humans.get(name)?.position.multiplyScalar(p.torsoLength);
-  st.humans.get('head')?.scale.setScalar(p.headScale);
-  const hips = st.humans.get('hips');
-  if (hips && st.legSpan && p.limbLength !== 1) {
-    // The whole hips→ankle chain scaled by limbLength, so lower the hips by what the legs lost.
-    tmpV.set(0, -(1 - p.limbLength) * st.legSpan, 0).applyMatrix3(bind.toParentLocal.get(hips)!);
-    hips.position.add(tmpV);
-  }
   bind.root.scale.setScalar(p.rootScale);
 
-  // Step 4: pose.
   for (const [human, q] of Object.entries(pose) as [HumanBone, Quat | undefined][]) {
     const bone = q && st.humans.get(human);
     if (bone) bone.quaternion.multiply(tmpQ.set(q[0], q[1], q[2], q[3]).normalize());
