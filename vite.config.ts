@@ -5,6 +5,6 @@ export default defineConfig({
   base: '/RipplePose/',
   plugins: [react()],
   test: {
-    include: ['src/**/*.test.{ts,tsx}'],
+    include: ['src/**/*.test.{ts,tsx}', 'tests/unit/**/*.test.ts'],
   },
 });

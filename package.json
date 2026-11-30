@@ -7,13 +7,15 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "vitest run --passWithNoTests",
+    "test": "vitest run",
     "e2e": "playwright test --trace off",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "immer": "~11.2",
     "react": "~19.3.1",
-    "react-dom": "~19.3.1"
+    "react-dom": "~19.3.1",
+    "zustand": "~5.1"
   },
   "devDependencies": {
     "@playwright/test": "1.63.0",
