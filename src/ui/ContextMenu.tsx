@@ -1,4 +1,5 @@
-import { useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { poseIsDefault, RELAXED_POSE } from '../doc/defaults';
 import { useScene } from '../store/sceneStore';
 import { IconReset } from './icons';
 import { useUi } from './uiStore';
@@ -36,7 +37,9 @@ function safeInsets() {
 export function ContextMenu() {
   const menu = useUi((s) => s.menu);
   const close = useUi((s) => s.closeMenu);
-  const hasPose = useScene((s) => (menu ? s.doc.objects[menu.objectId]?.pose[menu.bone] !== undefined : false));
+  const canReset = useScene((s) =>
+    menu ? !poseIsDefault(menu.bone, s.doc.objects[menu.objectId]?.pose[menu.bone]) : false,
+  );
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
 
@@ -50,6 +53,18 @@ export function ContextMenu() {
       if (el instanceof HTMLElement && el.isConnected) el.focus();
     };
   }, [menu]);
+
+  // The menu is anchored to a screen point: any layout change (rotation, resize) closes it.
+  useEffect(() => {
+    if (!menu) return;
+    const onLayout = () => close();
+    window.addEventListener('resize', onLayout);
+    window.addEventListener('orientationchange', onLayout);
+    return () => {
+      window.removeEventListener('resize', onLayout);
+      window.removeEventListener('orientationchange', onLayout);
+    };
+  }, [menu, close]);
 
   // Place beside the point (above it first: a finger covers what is below), clamped.
   useLayoutEffect(() => {
@@ -82,7 +97,10 @@ export function ContextMenu() {
     const { objectId, bone } = menu;
     useScene.getState().edit((d) => {
       const o = d.objects[objectId];
-      if (o) delete o.pose[bone];
+      if (!o) return;
+      const start = RELAXED_POSE[bone];
+      if (start) o.pose[bone] = [...start];
+      else delete o.pose[bone];
     });
     close();
   };
@@ -133,7 +151,7 @@ export function ContextMenu() {
         <div className="menu-heading" aria-hidden="true">
           {boneLabel(menu.bone)}
         </div>
-        <button type="button" role="menuitem" className="menu-item" disabled={!hasPose} onClick={resetJoint}>
+        <button type="button" role="menuitem" className="menu-item" disabled={!canReset} onClick={resetJoint}>
           <IconReset />
           <span>Reset joint</span>
         </button>

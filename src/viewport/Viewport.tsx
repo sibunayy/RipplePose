@@ -537,7 +537,12 @@ export function Viewport() {
   }, []);
 
   return (
-    <div data-testid="viewport" className="viewport">
+    <div
+      data-testid="viewport"
+      className="viewport"
+      role="application"
+      aria-label="3D view — drag to orbit, pinch to zoom, tap a joint to select it"
+    >
       <Canvas
         key={canvasKey}
         gl={{ antialias: true, powerPreference: 'high-performance' }}

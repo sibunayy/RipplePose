@@ -71,12 +71,15 @@ function BodySlider({ id, spec }: { id: string; spec: SliderSpec }) {
   // A drag still open at unmount (layout change mid-drag) is committed, never left dangling.
   useEffect(() => endDrag, []);
 
-  const onPointerDown = () => {
+  const onPointerDown = (e: ReactPointerEvent) => {
     if (dragging.current) return;
     dragging.current = true;
     useScene.getState().beginEdit();
-    // The release can land anywhere (or be lost); finish on whichever comes first.
-    const done = () => {
+    const pointerId = e.pointerId;
+    // The release can land anywhere (or be lost); finish on whichever comes first, but only
+    // for this drag's own pointer: a palm or second finger lifting must not end it.
+    const done = (ev: PointerEvent) => {
+      if (ev.pointerId !== pointerId) return;
       window.removeEventListener('pointerup', done, true);
       window.removeEventListener('pointercancel', done, true);
       endDrag();

@@ -21,7 +21,7 @@ function ownedByControl(e: KeyboardEvent): boolean {
 
 /**
  * The one app-wide keyboard listener: Ctrl/⌘+Z undo, Ctrl/⌘+Shift+Z or Ctrl+Y redo, F frame,
- * Esc deselect (then leave focus mode), R rotate tool, V select tool.
+ * Esc deselect (then leave focus mode).
  */
 export function useShortcuts(): void {
   useEffect(() => {
@@ -53,12 +53,6 @@ export function useShortcuts(): void {
           else if (ui.focusMode) ui.setFocusMode(false);
           break;
         }
-        case 'r':
-          s.setTool('rotate');
-          break;
-        case 'v':
-          s.setTool('select');
-          break;
         default:
           break;
       }

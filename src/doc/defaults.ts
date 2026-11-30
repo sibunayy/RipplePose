@@ -26,6 +26,22 @@ export const RELAXED_POSE: Partial<Record<HumanBone, Quat>> = {
   rightLowerArm: [-0.2675, 0, 0.0076, 0.9635],
 };
 
+const POSE_TOLERANCE = 1e-3;
+
+/**
+ * Whether a joint's stored rotation equals its starting pose (RELAXED_POSE, else the bind pose).
+ * `undefined` means "no entry": at rest only for joints whose default is also none.
+ */
+export function poseIsDefault(bone: HumanBone, q: Quat | undefined): boolean {
+  const target: Quat = RELAXED_POSE[bone] ?? [0, 0, 0, 1];
+  const cur: Quat = q ?? [0, 0, 0, 1];
+  if (q === undefined && RELAXED_POSE[bone]) return false;
+  const dot = cur[0] * target[0] + cur[1] * target[1] + cur[2] * target[2] + cur[3] * target[3];
+  const n = Math.hypot(...cur) * Math.hypot(...target);
+  // |dot| = 1 for the same rotation (q and -q included).
+  return n > 0 && Math.abs(dot) / n >= 1 - POSE_TOLERANCE * POSE_TOLERANCE;
+}
+
 export function createDefaultDoc(): SceneDoc {
   return {
     schemaVersion: 1,

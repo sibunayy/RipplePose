@@ -25,6 +25,8 @@ Known limits for now:
 - Pencil hover isn't used on the iPad Air (it needs a newer iPad Pro).
 - The app works best added to the home screen, where your saved work is kept more safely.
 - There is only one character for now.
+- In Chibi style the hands and feet look large — that's a known limitation for now.
+- If you used RipplePose in Safari before adding it to your Home Screen, that work won't appear in the Home Screen app — iPad keeps them separate.
 
 ### Try this on your iPad
 
@@ -34,11 +36,13 @@ Known limits for now:
 4. Tap the dot on the left elbow, then drag a coloured ring with the Pencil. The elbow should bend.
 5. Tap with two fingers to undo the bend, then tap with three fingers to redo it.
 6. Long-press a joint dot and choose Reset joint. That joint should go back to its starting angle.
-7. Open Body and set Age to Child. The figure shrinks to a child, and the elbows and knees should still bend in the right place.
-8. Try the Chibi style. The figure should turn big-headed and cute.
-9. Tap Focus mode. The tools should hide. Then exit Focus mode and they should come back.
-10. Force-quit the app and reopen it. Your pose should still be there.
-11. Turn on Airplane Mode and reopen the app. It should still load.
-12. Rotate the iPad between portrait and landscape. The layout should adjust and nothing should get cut off.
+7. Rest your palm on the screen while posing with the Pencil — nothing should undo, deselect or move.
+8. Open Body and set Age to Child. The figure shrinks to a child, and the elbows and knees should still bend in the right place.
+9. Drag a Body slider, then two-finger tap — the whole drag should undo in one step.
+10. Try the Chibi style. The figure should turn big-headed and cute.
+11. Tap Focus mode. The tools should hide. Then exit Focus mode and they should come back.
+12. Force-quit the app and reopen it. Your pose should still be there.
+13. Turn on Airplane Mode and reopen the app. It should still load.
+14. Rotate the iPad between portrait and landscape. The layout should adjust and nothing should get cut off.
 
 Found a problem? Just describe what you did and what you saw. A screenshot helps.

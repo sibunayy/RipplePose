@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
-import { useScene, type Tool } from '../store/sceneStore';
+import { useScene } from '../store/sceneStore';
 import { frameCharacter, mod, redo, undo } from './actions';
-import { IconBody, IconFocus, IconFrame, IconRedo, IconRotate, IconSelect, IconUndo } from './icons';
+import { IconBody, IconFocus, IconFrame, IconRedo, IconUndo } from './icons';
 import { useUi } from './uiStore';
 
 interface IconButtonProps {
@@ -34,34 +34,13 @@ export function IconButton({ label, tip, onClick, children, pressed, expanded, d
   );
 }
 
-const TOOLS: { tool: Tool; label: string; key: string; icon: ReactNode }[] = [
-  { tool: 'select', label: 'Select tool', key: 'V', icon: <IconSelect /> },
-  { tool: 'rotate', label: 'Rotate tool', key: 'R', icon: <IconRotate /> },
-];
-
-/** The shared action set: tools, history, view. */
+/** The shared action set: history, view. (Select / Rotate tool buttons return in Phase 2.) */
 function ToolGroups() {
-  const tool = useScene((s) => s.tool);
-  const setTool = useScene((s) => s.setTool);
   const canUndo = useScene((s) => s.canUndo);
   const canRedo = useScene((s) => s.canRedo);
   const setFocusMode = useUi((s) => s.setFocusMode);
   return (
     <>
-      <div className="tool-group" role="group" aria-label="Tool">
-        {TOOLS.map((t) => (
-          <IconButton
-            key={t.tool}
-            label={t.label}
-            tip={`${t.label.replace(' tool', '')} (${t.key})`}
-            pressed={tool === t.tool}
-            onClick={() => setTool(t.tool)}
-          >
-            {t.icon}
-          </IconButton>
-        ))}
-      </div>
-      <div className="tool-sep" aria-hidden="true" />
       <div className="tool-group" role="group" aria-label="History">
         <IconButton label="Undo" tip={`Undo (${mod('Z')})`} disabled={!canUndo} onClick={undo}>
           <IconUndo />

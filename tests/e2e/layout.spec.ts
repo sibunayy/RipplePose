@@ -57,16 +57,17 @@ test('Ctrl+Z / Ctrl+Shift+Z undo and redo a slider change', async ({ page, isMob
   expect(errors).toEqual([]);
 });
 
-test('keyboard: Esc deselects, R picks the rotate tool, V the select tool', async ({ page, isMobile }) => {
+test('keyboard: Esc deselects', async ({ page, isMobile }) => {
   test.skip(isMobile, 'desktop keyboard');
   const errors = await boot(page);
   await page.evaluate(() => window.__ripple!.select({ objectId: 'char-1', bone: 'head' }));
   await page.keyboard.press('Escape');
   await expect.poll(() => page.evaluate(() => window.__ripple!.getSelection())).toBeNull();
+  // R and V no longer pick tools in Phase 1: they do nothing.
   await page.keyboard.press('r');
-  await expect(page.getByRole('button', { name: 'Rotate tool' })).toHaveAttribute('aria-pressed', 'true');
   await page.keyboard.press('v');
-  await expect(page.getByRole('button', { name: 'Select tool' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: /Select tool|Rotate tool/ })).toHaveCount(0);
+  expect(await page.evaluate(() => window.__ripple!.getSelection())).toBeNull();
   expect(errors).toEqual([]);
 });
 
@@ -83,46 +84,51 @@ async function longPress(page: Page, at: { x: number; y: number }) {
   await dispatchSteps(page, [{ type: 'pointerup', id: 51, pointerType: 'touch', ...at, frames: 1 }]);
 }
 
-test('long-press on a joint opens menu and Reset joint is one undo step', async ({ page }) => {
+test('long-press on a joint opens menu and Reset joint returns it to its starting angle in one undo step', async ({ page }) => {
   const errors = await boot(page);
   const arm = () => page.evaluate(() => window.__ripple!.getDoc().objects['char-1']!.pose.leftUpperArm ?? null);
-  const before = await arm();
-  expect(before).not.toBeNull();
+  const start = await arm();
+  expect(start).not.toBeNull();
   const p = (await page.evaluate(() => window.__ripple!.jointScreenPoint('char-1', 'leftUpperArm')))!;
-  await longPress(page, p);
-
   const menu = page.getByRole('menu');
+  const reset = menu.getByRole('menuitem', { name: 'Reset joint' });
+
+  // At its starting angle already: the item is disabled. Esc closes the menu.
+  await longPress(page, p);
   await expect(menu).toBeVisible();
   await expect.poll(() => page.evaluate(() => window.__ripple!.getSelection())).toEqual({
     objectId: 'char-1',
     bone: 'leftUpperArm',
   });
-  const reset = menu.getByRole('menuitem', { name: 'Reset joint' });
+  await expect(reset).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+
+  // Bend the arm, then reset it.
+  const bent: [number, number, number, number] = [0, 0, 0.5, 0.866];
+  await page.evaluate((q) => window.__ripple!.rotateBone('char-1', 'leftUpperArm', q), bent);
+  expect(await arm()).toEqual(bent);
+  await longPress(page, p);
+  await expect(menu).toBeVisible();
+  await expect(reset).toBeEnabled();
   await expect(reset).toBeFocused();
   const box = (await reset.boundingBox())!;
   expect(box.height).toBeGreaterThanOrEqual(44);
   await reset.click();
   await expect(menu).toBeHidden();
-  expect(await arm()).toBeNull();
+  // Back at the starting pose (the arm hangs where it began), not the stiff A-pose.
+  expect(await arm()).toEqual(start);
 
-  // Already at rest: the item is disabled. Esc closes the menu. (The arm moved: aim again.)
-  // Deselect first: the selected joint's gizmo rings may cross its centre, and a ring never long-presses.
-  await page.evaluate(() => window.__ripple!.select(null));
-  // Let the deselection reach the screen before pressing again.
-  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
-  const p2 = (await page.evaluate(() => window.__ripple!.jointScreenPoint('char-1', 'leftUpperArm')))!;
-  await longPress(page, p2);
-  await expect(menu.getByRole('menuitem', { name: 'Reset joint' })).toBeDisabled();
-  await page.keyboard.press('Escape');
-  await expect(menu).toBeHidden();
-
+  // One undo step brings the bend back.
   await page.evaluate(() => window.__ripple!.undo());
-  expect(await arm()).toEqual(before);
+  expect(await arm()).toEqual(bent);
   expect(errors).toEqual([]);
 });
 
 test('select a joint, long-press it: the Reset joint menu opens (touch)', async ({ page }) => {
   const errors = await boot(page);
+  // Move the arm off its starting angle so Reset joint has something to do.
+  await page.evaluate(() => window.__ripple!.rotateBone('char-1', 'leftUpperArm', [0, 0, 0.5, 0.866]));
   await page.evaluate(() => window.__ripple!.select({ objectId: 'char-1', bone: 'leftUpperArm' }));
   await page.waitForFunction(() => !!window.__ripple!.getGizmoScreen());
   // The gizmo's edge-on rings cross the joint centre; the centre still belongs to the joint.
@@ -157,7 +163,7 @@ test('all interactive controls are ≥44×44', async ({ page, isMobile }) => {
           return { name: el.getAttribute('aria-label') ?? el.textContent, w: r.width, h: r.height };
         }),
     );
-    expect(small.length).toBeGreaterThan(5);
+    expect(small.length).toBeGreaterThan(3);
     expect(small.filter((c) => c.w < 44 || c.h < 44)).toEqual([]);
   };
   await check();
@@ -185,14 +191,14 @@ test('landscape iPad shows tool rail; portrait shows bottom toolbar', async ({ p
       return [Math.round(c.x), Math.round(c.x + c.width)];
     })
     .toEqual([Math.round(r.x + r.width), Math.round(pb.x)]);
-  for (const name of ['Select tool', 'Rotate tool', 'Undo', 'Redo', 'Frame character', 'Focus mode']) {
+  for (const name of ['Undo', 'Redo', 'Frame character', 'Focus mode']) {
     await expect(rail.getByRole('button', { name, exact: true })).toBeVisible();
   }
 
   await page.setViewportSize(PORTRAIT);
   await expect(bar).toBeVisible();
   await expect(rail).toHaveCount(0);
-  for (const name of ['Select tool', 'Rotate tool', 'Undo', 'Redo', 'Frame character', 'Focus mode', 'Body']) {
+  for (const name of ['Undo', 'Redo', 'Frame character', 'Focus mode', 'Body']) {
     await expect(bar.getByRole('button', { name, exact: true })).toBeVisible();
   }
   // Undo is unavailable until something changes.
@@ -359,5 +365,42 @@ test('right-click on a joint opens the menu; an outside tap closes it and return
   await expect(frameBtn).toBeFocused();
   // The outside tap only closed the menu: the selection stays.
   expect(await page.evaluate(() => window.__ripple!.getSelection())).toEqual({ objectId: 'char-1', bone: 'head' });
+  expect(errors).toEqual([]);
+});
+
+test('the 3D view has a descriptive label', async ({ page }) => {
+  const errors = await boot(page);
+  await expect(page.getByTestId('viewport')).toHaveAttribute(
+    'aria-label',
+    '3D view — drag to orbit, pinch to zoom, tap a joint to select it',
+  );
+  expect(errors).toEqual([]);
+});
+
+test('the joint menu closes when the layout changes', async ({ page }) => {
+  await page.setViewportSize(LANDSCAPE);
+  const errors = await boot(page);
+  const p = (await page.evaluate(() => window.__ripple!.jointScreenPoint('char-1', 'leftUpperArm')))!;
+  await longPress(page, p);
+  await expect(page.getByRole('menu')).toBeVisible();
+  await page.setViewportSize(PORTRAIT);
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('a slider drag ends only with its own pointer', async ({ page }) => {
+  const errors = await boot(page);
+  await openBody(page);
+  const slider = page.getByRole('slider', { name: 'Weight' });
+  await slider.dispatchEvent('pointerdown', { pointerId: 7, pointerType: 'touch', isPrimary: true });
+  await page.evaluate(() =>
+    window.__ripple!.rotateBone('char-1', 'head', [0, 0.2588, 0, 0.9659]),
+  );
+  // Another pointer (a palm) lifting must not end the drag: undo stays unavailable.
+  await page.evaluate(() => window.dispatchEvent(new PointerEvent('pointerup', { pointerId: 8 })));
+  await page.evaluate(() => window.dispatchEvent(new PointerEvent('pointercancel', { pointerId: 9 })));
+  await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeDisabled();
+  await page.evaluate(() => window.dispatchEvent(new PointerEvent('pointerup', { pointerId: 7 })));
+  await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeEnabled();
   expect(errors).toEqual([]);
 });
