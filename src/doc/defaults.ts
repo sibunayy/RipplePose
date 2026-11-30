@@ -12,8 +12,19 @@ export const DEFAULT_BODY: BodyParams = {
   styleAmount: 0,
 };
 
-// Identity = asset rest pose; a later task fills in real relaxed-arm values once the asset exists.
-export const RELAXED_POSE: Partial<Record<HumanBone, Quat>> = {};
+/**
+ * Relaxed standing pose relative to the mannequin's A-pose rest (arms 48° below horizontal,
+ * elbows bent 43°). Derived from the asset's rest bone frames (bones run along local +Y):
+ * each upper arm turns 31.8° about its local ∓Z so it hangs 10° out from vertical, and each
+ * forearm turns 31° about local −X, leaving a 12° forward elbow bend. Right = left mirrored
+ * (x, −y, −z, w), matching the rig's mirrored bone frames.
+ */
+export const RELAXED_POSE: Partial<Record<HumanBone, Quat>> = {
+  leftUpperArm: [-0.0137, 0, -0.2734, 0.9618],
+  leftLowerArm: [-0.2675, 0, -0.0076, 0.9635],
+  rightUpperArm: [-0.0137, 0, 0.2734, 0.9618],
+  rightLowerArm: [-0.2675, 0, 0.0076, 0.9635],
+};
 
 export function createDefaultDoc(): SceneDoc {
   return {
