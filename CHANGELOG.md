@@ -1,10 +1,44 @@
 # Changelog
 
-## Unreleased
+## Phase 1 — Foundation
 
-- Scaffold Vite + React + TypeScript app with CI and GitHub Pages deploy.
-- Add the CC0 MakeHuman mannequin (`public/models/mannequin.glb`): one closed, skinned body with smooth closed eyelids, 52 mapped VRM bones with full fingers, 8 body morphs (female, male, child, elderly, weight and muscle min/max) and joint offsets in `mannequin.rig.json`. Rebuild with `scripts/assets/build-mannequin.sh`; check with `npm run validate:mannequin`.
-- Body sliders drive the mannequin: sex, age, weight and muscle blend the body morphs and move the joints with them; height, head size and the realistic/anime/chibi/heroic styles reshape proportions. New characters stand in a relaxed pose with arms at their sides.
-- Install to the home screen and work offline: the app shell and the mannequin are precached, and a new version waits behind a "New version available — Reload" toast so a session never swaps mid-pose.
-- Recover from a lost WebGL context without a reload (iOS can wipe it): a "Restoring view…" notice, then the canvas rebuilds from the scene; if the browser never restores it, a Reload button is offered.
-- Pick render quality (low, medium, high, ultra) per device from its GL limits; the pixel ratio drops while the view moves. Contact shadows redraw only when the pose changes, and the key light's shadow is softer and fitted around the figure.
+### What's new
+
+- A smooth grey mannequin you can pose: tap a joint dot, then drag a coloured ring (with the Pencil or a finger) to bend it.
+- Drag one finger to orbit around the figure. Pinch or drag with two fingers to zoom and pan.
+- Two-finger tap undoes. Three-finger tap redoes. Long-press a joint for a menu with Reset joint.
+- Body sliders: sex, age, weight, muscle, height and head size. Elbows and knees stay in the right place as the body changes.
+- Four styles to switch between: Realistic, Anime, Chibi and Heroic.
+- Focus mode hides the tools so you can see just the figure.
+- Your work saves itself. Close the app and reopen it, and the pose is still there.
+- Install it on your home screen and it works without internet.
+- If the iPad drops the 3D view (it sometimes does), the app rebuilds it on its own instead of losing your pose.
+- The picture quality adjusts to your iPad so it stays smooth while you move.
+
+### Not done yet
+
+Coming in later phases: drag-a-hand posing (IK), mirror posing, joint limits, a pose library, hand poses, props, lights and export.
+
+Known limits for now:
+
+- Finger joints are fiddly at the default zoom. Zoom in on the hand to pick them.
+- Pencil hover isn't used on the iPad Air (it needs a newer iPad Pro).
+- The app works best added to the home screen, where your saved work is kept more safely.
+- There is only one character for now.
+
+### Try this on your iPad
+
+1. Open https://sibunayy.github.io/RipplePose/ in Safari, then Share, then Add to Home Screen. You should see a RipplePose icon on your home screen.
+2. Open RipplePose from the home screen. It should open full-screen with the grey figure standing in the middle.
+3. Drag one finger to orbit, then pinch and drag with two fingers to zoom and pan. Check that the pinch feels smooth: this relies on iPad Safari behaving as expected.
+4. Tap the dot on the left elbow, then drag a coloured ring with the Pencil. The elbow should bend.
+5. Tap with two fingers to undo the bend, then tap with three fingers to redo it.
+6. Long-press a joint dot and choose Reset joint. That joint should go back to its starting angle.
+7. Open Body and set Age to Child. The figure shrinks to a child, and the elbows and knees should still bend in the right place.
+8. Try the Chibi style. The figure should turn big-headed and cute.
+9. Tap Focus mode. The tools should hide. Then exit Focus mode and they should come back.
+10. Force-quit the app and reopen it. Your pose should still be there.
+11. Turn on Airplane Mode and reopen the app. It should still load.
+12. Rotate the iPad between portrait and landscape. The layout should adjust and nothing should get cut off.
+
+Found a problem? Just describe what you did and what you saw. A screenshot helps.
