@@ -4,7 +4,10 @@ import {
   AXIS_RING_RADIUS_PX,
   GIZMO_RADIUS_PX,
   RING_HIT_BAND_PX,
+  DRAG_GATE_PX,
   createAngleTracker,
+  createRotationDrag,
+  projectToScreen,
   distanceToPolyline,
   hitGizmo,
   linearRingAngle,
@@ -146,5 +149,65 @@ describe('ring hit testing', () => {
     expect(hitGizmo(layout, 300 + GIZMO_RADIUS_PX + 15, 300)).toBe('view');
     expect(hitGizmo(layout, 300 + GIZMO_RADIUS_PX + 23, 300)).toBeNull();
     expect(hitGizmo(layout, 325, 300)).toBe('free');
+  });
+});
+
+describe('createRotationDrag (signed, against a real camera)', () => {
+  const size = { width: 800, height: 600 };
+  const camera = new THREE.PerspectiveCamera(40, 800 / 600, 0.05, 100);
+  camera.position.set(0, 0, 5);
+  camera.lookAt(0, 0, 0);
+  camera.updateMatrixWorld();
+  const centerWorld = new THREE.Vector3(0, 0, 0);
+  const center = projectToScreen(centerWorld, camera, size);
+  const pxToWorld = (2 * 5 * Math.tan(THREE.MathUtils.degToRad(20))) / 600;
+  const frame = { camera, size, centerWorld, center, ringRadiusWorld: AXIS_RING_RADIUS_PX * pxToWorld };
+  const forward = camera.getWorldDirection(new THREE.Vector3());
+
+  it('clockwise drag on the view ring is a positive rotation about camera forward (clockwise as seen)', () => {
+    const start: V2 = [center[0] + GIZMO_RADIUS_PX, center[1]];
+    const drag = createRotationDrag('view', null, frame, start);
+    // Right → below the centre: a clockwise quarter turn on a y-down screen.
+    const r = drag(center[0], center[1] + GIZMO_RADIUS_PX)!;
+    expect(r.axis.dot(forward)).toBeCloseTo(1, 9);
+    expect(r.angle).toBeCloseTo(Math.PI / 2, 9);
+    // A point to the right of the joint, turned by that rotation, ends up below it on screen.
+    const p = new THREE.Vector3(0.3, 0, 0).applyAxisAngle(r.axis, r.angle);
+    const s = projectToScreen(p, camera, size);
+    expect(s[0]).toBeCloseTo(center[0], 6);
+    expect(s[1]).toBeGreaterThan(center[1] + 10);
+  });
+
+  it('axis ring: the grabbed ring point follows the pointer, so the rotation sense matches the drag sense', () => {
+    // Axis tilted towards the viewer: an open ellipse on screen.
+    const axis = new THREE.Vector3(0.3, 0.4, 1).normalize();
+    const u = new THREE.Vector3(1, 0, 0).cross(axis).normalize().multiplyScalar(frame.ringRadiusWorld);
+    const grab = u.clone();
+    const target = u.clone().applyAxisAngle(axis, 0.6);
+    const s0 = projectToScreen(grab, camera, size);
+    const s1 = projectToScreen(target, camera, size);
+    const drag = createRotationDrag('x', axis, frame, s0);
+    const r = drag(s1[0], s1[1])!;
+    expect(r.axis.dot(axis)).toBeCloseTo(1, 9);
+    expect(r.angle).toBeCloseTo(0.6, 3);
+    // The axis points at the viewer, so a positive turn looks counter-clockwise: the drag was too.
+    expect(ringAngleDelta(center, s0, s1)).toBeLessThan(0);
+    // Same drag reversed: negative.
+    const back = createRotationDrag('x', axis, frame, s1)(s0[0], s0[1])!;
+    expect(back.angle).toBeCloseTo(-0.6, 3);
+  });
+
+  it(`applies nothing until the pointer is more than ${3} px from the down point, then the full distance`, () => {
+    expect(DRAG_GATE_PX).toBe(3);
+    const start: V2 = [center[0] + GIZMO_RADIUS_PX, center[1]];
+    const drag = createRotationDrag('free', null, frame, start);
+    expect(drag(start[0] + 1, start[1] + 1)).toBeNull();
+    expect(drag(start[0] - 2, start[1])).toBeNull();
+    const r = drag(start[0] + 6, start[1])!;
+    // Measured from the down point, not from where the gate opened.
+    expect(r.angle).toBeCloseTo(6 / GIZMO_RADIUS_PX, 9);
+    const v = createRotationDrag('view', null, frame, start);
+    expect(v(start[0], start[1] + 2)).toBeNull();
+    expect(v(start[0], start[1] + 12)!.angle).toBeCloseTo(Math.atan2(12, GIZMO_RADIUS_PX), 9);
   });
 });

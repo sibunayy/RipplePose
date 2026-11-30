@@ -10,7 +10,7 @@ import type { CameraState } from '../doc/types';
 import { createCameraRig, type CameraRig } from './cameraRig';
 import { hitGizmo } from './gizmoMath';
 import { JointHandles } from './JointHandles';
-import { pickJoint } from './pickJoint';
+import { pickJoint, resolveHit } from './pickJoint';
 import { RotateGizmo, beginGizmoDrag, computeGizmoLayout, gizmoUi, type GizmoDrag } from './RotateGizmo';
 import { runViewportFrame, setViewportBridge } from './viewportBridge';
 
@@ -34,12 +34,12 @@ function pickJointAt(camera: THREE.Camera, size: Size, x: number, y: number, typ
   return best?.target ?? null;
 }
 
-/** Gizmo rings first (they sit over joints), then joints. */
+/** Axis/view rings, then shown joints other than the selected one, then the free disc (resolveHit). */
 function hitTestAt(camera: THREE.Camera, size: Size, x: number, y: number, type: PointerSample['type']): HitTarget | null {
   const layout = computeGizmoLayout(camera, size);
   const axis = layout ? hitGizmo(layout, x, y) : null;
-  if (axis) return { kind: 'gizmo', axis };
-  return pickJointAt(camera, size, x, y, type);
+  if (axis && axis !== 'free') return { kind: 'gizmo', axis };
+  return resolveHit(axis, pickJointAt(camera, size, x, y, type), useScene.getState().selection);
 }
 
 function sameCamera(a: CameraState, b: CameraState, eps = 1e-5) {

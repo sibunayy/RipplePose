@@ -7,7 +7,7 @@
  *                  handle    (pen / mouse-left down on a hit: handleDragStart at once)
  *                  secondary (mouse right / middle, waiting for slop)
  *   pending ──move > TAP_SLOP──▶ orbit | handle (touch on a joint)
- *   pending ──touch held LONG_PRESS_MS inside LONG_PRESS_SLOP──▶ done (contextMenu; never on a gizmo ring)
+ *   pending ──touch held LONG_PRESS_MS inside LONG_PRESS_SLOP──▶ done (contextMenu; never on an axis/view ring)
  *   pending | orbit (touch) ──second touch down──▶ panZoom (no orbit delta on the transition)
  *   secondary ──move > TAP_SLOP──▶ pan (panZoom with scale 1); up inside slop (right) ▶ contextMenu
  *   panZoom ──one of its fingers up──▶ panZoom (re-formed from two remaining) | done
@@ -349,8 +349,10 @@ export function createGestureArbiter(hitTest: HitTestFn): GestureArbiter {
   }
 
   function tick(t: number): Intent[] {
-    // A finger resting on a gizmo ring is lining up a rotation, not asking for a menu.
-    if (mode.k !== 'pending' || mode.target?.kind === 'gizmo') return [];
+    if (mode.k !== 'pending') return [];
+    // A finger resting on a gizmo ring is lining up a rotation, not asking for a menu. The free
+    // disc (over the selected joint) still long-presses, so the joint's menu stays reachable.
+    if (mode.target?.kind === 'gizmo' && mode.target.axis !== 'free') return [];
     const p = ptrs.get(mode.id);
     if (!p || p.type !== 'touch') return [];
     if (t - p.st < LONG_PRESS_MS || p.maxD > LONG_PRESS_SLOP_PX) return [];

@@ -214,3 +214,81 @@ test('pen hover highlights the ring under the pencil without a button down', asy
   await expect.poll(state).toBe('idle');
   expect(errors).toEqual([]);
 });
+
+test('a jittery pen tap on a finger joint inside the gizmo selects it and rotates nothing', async ({ page }) => {
+  const errors = await boot(page);
+  await page.evaluate(() => window.__ripple!.rotateBone('char-1', 'head', [0, 0.3826834, 0, 0.9238795]));
+  const g = await selectJoint(page, 'leftHand');
+  const doc0 = await page.evaluate(() => JSON.stringify(window.__ripple!.getDoc()));
+  const fingers = ['Thumb', 'Index', 'Middle', 'Ring', 'Little'].flatMap((f) =>
+    (f === 'Thumb' ? ['Metacarpal', 'Proximal', 'Distal'] : ['Proximal', 'Intermediate', 'Distal']).map((k) => `left${f}${k}` as HumanBone),
+  );
+  const pts = await page.evaluate(
+    (bones) => bones.map((b) => ({ b, p: window.__ripple!.getJointScreenPoint('char-1', b) })),
+    fingers,
+  );
+  // The finger joint inside the disc that is furthest from every axis ring. (With this rig the
+  // forearm-space X ring lies edge-on along the hand, so the tap may land on that ring's band
+  // instead of the bare disc: either way jitter must not rotate anything, and the tap selects.)
+  const ringClear = (p: { x: number; y: number }) =>
+    Math.min(...(['x', 'y', 'z'] as const).map((a) => distToPolyline(g.axes[a].screenPoints, [p.x, p.y])));
+  const target = pts
+    .filter(({ p }) => p && Math.hypot(p.x - g.center[0], p.y - g.center[1]) < g.radius - 24)
+    .sort((m, n) => ringClear(n.p!) - ringClear(m.p!))[0];
+  expect(target, 'a finger joint inside the gizmo disc').toBeTruthy();
+  const { p } = target!;
+  await dispatchSteps(page, [
+    { type: 'pointerdown', id: 3, pointerType: 'pen', x: p!.x, y: p!.y },
+    { type: 'pointermove', id: 3, pointerType: 'pen', x: p!.x + 1, y: p!.y },
+    { type: 'pointermove', id: 3, pointerType: 'pen', x: p!.x + 2, y: p!.y + 1 },
+    { type: 'pointerup', id: 3, pointerType: 'pen', x: p!.x + 2, y: p!.y + 1, frames: 1 },
+  ]);
+  // Finger joints overlap at this zoom, so whichever finger is nearest wins; it must be a finger.
+  await expect.poll(() => page.evaluate(() => window.__ripple!.getSelection()?.bone)).not.toBe('leftHand');
+  expect(fingers).toContain((await page.evaluate(() => window.__ripple!.getSelection()))!.bone);
+  expect(await page.evaluate(() => JSON.stringify(window.__ripple!.getDoc()))).toBe(doc0);
+  await page.evaluate(() => window.__ripple!.undo());
+  expect(await pose(page, 'head')).toBeNull();
+  expect(errors).toEqual([]);
+});
+
+test('a jittery pen tap on the free disc over the selected joint rotates nothing', async ({ page }) => {
+  const errors = await boot(page);
+  await page.evaluate(() => window.__ripple!.rotateBone('char-1', 'head', [0, 0.3826834, 0, 0.9238795]));
+  const g = await selectJoint(page, 'leftLowerArm');
+  const doc0 = await page.evaluate(() => JSON.stringify(window.__ripple!.getDoc()));
+  const [cx, cy] = g.center;
+  await dispatchSteps(page, [
+    { type: 'pointerdown', id: 3, pointerType: 'pen', x: cx, y: cy },
+    { type: 'pointermove', id: 3, pointerType: 'pen', x: cx + 2, y: cy - 1 },
+    { type: 'pointerup', id: 3, pointerType: 'pen', x: cx + 2, y: cy - 1, frames: 1 },
+  ]);
+  expect(await page.evaluate(() => JSON.stringify(window.__ripple!.getDoc()))).toBe(doc0);
+  expect(await page.evaluate(() => window.__ripple!.getSelection())).toEqual({ objectId: 'char-1', bone: 'leftLowerArm' });
+  await page.evaluate(() => window.__ripple!.undo());
+  expect(await pose(page, 'head')).toBeNull();
+  expect(errors).toEqual([]);
+});
+
+test('clockwise drag on the view ring turns the forearm clockwise on screen', async ({ page }) => {
+  const errors = await boot(page);
+  const g = await selectJoint(page, 'leftLowerArm');
+  const hand0 = (await page.evaluate(() => window.__ripple!.getJointScreenPoint('char-1', 'leftHand')))!;
+  const [cx, cy] = g.center;
+  // Quarter of the view ring from the top, clockwise on screen (towards the right).
+  const path: Pt[] = Array.from({ length: 10 }, (_, k) => {
+    const a = -Math.PI / 2 + (k / 9) * (Math.PI / 4);
+    return { x: cx + g.radius * Math.cos(a), y: cy + g.radius * Math.sin(a) };
+  });
+  await dispatchSteps(page, dragSteps(path, 'pen', 3));
+  await page.waitForTimeout(100);
+  const hand1 = (await page.evaluate(() => window.__ripple!.getJointScreenPoint('char-1', 'leftHand')))!;
+  const a0 = Math.atan2(hand0.y - cy, hand0.x - cx);
+  const a1 = Math.atan2(hand1.y - cy, hand1.x - cx);
+  let d = a1 - a0;
+  d = Math.atan2(Math.sin(d), Math.cos(d));
+  // y-down screen: positive = clockwise; the drag swept π/4.
+  expect(d).toBeGreaterThan(0.5);
+  expect(d).toBeLessThan(1.1);
+  expect(errors).toEqual([]);
+});

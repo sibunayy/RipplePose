@@ -1,5 +1,7 @@
 import type { JointScreenPoint } from '../character/Mannequin';
+import type { HitTarget } from '../input/gestureArbiter';
 import type { HumanBone } from '../rig/humanBones';
+import type { GizmoAxis } from './gizmoMath';
 
 /** Screen-distance window (px) inside which the joint nearer the camera wins. */
 export const TIE_PX = 4;
@@ -60,4 +62,22 @@ export function pickJoint(
     if (!best || c.depth < best.depth || (c.depth === best.depth && c.d < best.d)) best = c;
   }
   return best?.bone ?? null;
+}
+
+/**
+ * Hit priority under the pointer: axis rings and the view ring beat joints; a shown joint other
+ * than the selected one beats the free trackball disc (so a Pencil tap on a neighbouring joint
+ * inside the disc selects it rather than nudging the selected joint); then the disc; then nothing.
+ * `joint` must already be filtered to shown joints (pickJoint does that).
+ */
+export function resolveHit(
+  gizmo: GizmoAxis | null,
+  joint: HitTarget | null,
+  selection: { objectId: string; bone: HumanBone } | null,
+): HitTarget | null {
+  if (gizmo && gizmo !== 'free') return { kind: 'gizmo', axis: gizmo };
+  const isSelected =
+    joint?.kind === 'joint' && !!selection && joint.objectId === selection.objectId && joint.bone === selection.bone;
+  if (joint && !(gizmo === 'free' && isSelected)) return joint;
+  return gizmo ? { kind: 'gizmo', axis: gizmo } : null;
 }

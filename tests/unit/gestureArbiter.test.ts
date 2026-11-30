@@ -132,12 +132,21 @@ describe('gesture arbiter', () => {
     expect(a.up(touch(1, 400, 300, 720))).toEqual([]);
   });
 
-  it('a touch held still on a gizmo ring never long-presses: the later drag still rotates', () => {
-    const ring: HitTarget = { kind: 'gizmo', axis: 'y' };
-    const a = createGestureArbiter((x) => (x < 100 ? ring : null));
+  it('a touch held still on a gizmo ring (axis or view) never long-presses: the later drag still rotates', () => {
+    for (const axis of ['x', 'y', 'z', 'view'] as const) {
+      const ring: HitTarget = { kind: 'gizmo', axis };
+      const a = createGestureArbiter((x) => (x < 100 ? ring : null));
+      a.down(touch(1, 50, 50, 0));
+      expect(a.tick(LONG_PRESS_MS + 200)).toEqual([]);
+      expect(kinds(a.move(touch(1, 50, 50 + TAP_SLOP_PX + 2, 800)))).toEqual(['handleDragStart', 'handleDrag']);
+    }
+  });
+
+  it('a long press on the free trackball disc (the selected joint) still opens the menu', () => {
+    const disc: HitTarget = { kind: 'gizmo', axis: 'free' };
+    const a = createGestureArbiter((x) => (x < 100 ? disc : null));
     a.down(touch(1, 50, 50, 0));
-    expect(a.tick(LONG_PRESS_MS + 200)).toEqual([]);
-    expect(kinds(a.move(touch(1, 50, 50 + TAP_SLOP_PX + 2, 800)))).toEqual(['handleDragStart', 'handleDrag']);
+    expect(a.tick(LONG_PRESS_MS)).toEqual([{ kind: 'contextMenu', x: 50, y: 50 }]);
   });
 
   it('long press is cancelled by moving past its slop', () => {

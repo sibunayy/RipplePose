@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { OCCLUSION_DEPTH_M, TIE_PX, isJointShown, pickJoint } from '../../src/viewport/pickJoint';
+import { OCCLUSION_DEPTH_M, TIE_PX, isJointShown, pickJoint, resolveHit } from '../../src/viewport/pickJoint';
+import type { HitTarget } from '../../src/input/gestureArbiter';
 import type { JointScreenPoint } from '../../src/character/Mannequin';
 
 const pt = (bone: JointScreenPoint['bone'], x: number, y: number, depth = 3): JointScreenPoint => ({ bone, x, y, depth });
@@ -62,5 +63,25 @@ describe('isJointShown', () => {
     expect(isJointShown('rightToes', null)).toBe(false);
     expect(isJointShown('leftHand', null)).toBe(true);
     expect(isJointShown('hips', null)).toBe(true);
+  });
+});
+
+describe('resolveHit (gizmo vs joints)', () => {
+  const finger: HitTarget = { kind: 'joint', objectId: 'char-1', bone: 'leftIndexProximal' };
+  const hand: HitTarget = { kind: 'joint', objectId: 'char-1', bone: 'leftHand' };
+  const sel = { objectId: 'char-1', bone: 'leftHand' as const };
+  it('a visible non-selected joint beats the free trackball disc', () => {
+    expect(resolveHit('free', finger, sel)).toEqual(finger);
+  });
+  it('the selected joint itself does not beat the disc', () => {
+    expect(resolveHit('free', hand, sel)).toEqual({ kind: 'gizmo', axis: 'free' });
+  });
+  it('axis rings and the view ring beat joints', () => {
+    for (const axis of ['x', 'y', 'z', 'view'] as const) expect(resolveHit(axis, finger, sel)).toEqual({ kind: 'gizmo', axis });
+  });
+  it('falls back to the joint, or nothing', () => {
+    expect(resolveHit(null, finger, sel)).toEqual(finger);
+    expect(resolveHit(null, null, sel)).toBeNull();
+    expect(resolveHit('free', null, sel)).toEqual({ kind: 'gizmo', axis: 'free' });
   });
 });

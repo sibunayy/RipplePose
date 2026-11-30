@@ -15,6 +15,11 @@ interface RegistryEntry {
 /** Mounted mannequins by object id; set on mount, cleared on unmount. */
 const registry = new Map<string, RegistryEntry>();
 
+/** Bumps whenever a mounted skeleton is (re)posed, mounted or unmounted. */
+let skeletonVersion = 0;
+/** Lets per-frame overlays skip work when no joint can have moved. */
+export const getSkeletonVersion = (): number => skeletonVersion;
+
 export interface JointScreenPoint {
   bone: HumanBone;
   /** CSS px from the left of the canvas. */
@@ -28,27 +33,35 @@ export interface JointScreenPoint {
 const tmpWorld = new THREE.Vector3();
 const tmpView = new THREE.Vector3();
 
-/** Projects every mapped bone of a mounted mannequin to canvas CSS pixels. */
+/**
+ * Projects every mapped bone of a mounted mannequin to canvas CSS pixels. Pass `out` to reuse its
+ * array and point objects (per-frame callers); it is resized to fit.
+ */
 export function getJointScreenPoints(
   objectId: string,
   camera: THREE.Camera,
   size: { width: number; height: number },
+  out: JointScreenPoint[] = [],
 ): JointScreenPoint[] {
   const entry = registry.get(objectId);
-  if (!entry) return [];
+  if (!entry) {
+    out.length = 0;
+    return out;
+  }
   camera.updateMatrixWorld();
-  const out: JointScreenPoint[] = [];
+  let i = 0;
   for (const [bone, b] of entry.boneByHuman) {
     b.getWorldPosition(tmpWorld);
     tmpView.copy(tmpWorld).applyMatrix4(camera.matrixWorldInverse);
     tmpWorld.project(camera);
-    out.push({
-      bone,
-      x: ((tmpWorld.x + 1) / 2) * size.width,
-      y: ((1 - tmpWorld.y) / 2) * size.height,
-      depth: -tmpView.z,
-    });
+    const p = out[i] ?? (out[i] = { bone, x: 0, y: 0, depth: 0 });
+    p.bone = bone;
+    p.x = ((tmpWorld.x + 1) / 2) * size.width;
+    p.y = ((1 - tmpWorld.y) / 2) * size.height;
+    p.depth = -tmpView.z;
+    i++;
   }
+  out.length = i;
   return out;
 }
 
@@ -89,14 +102,19 @@ export function Mannequin({ objectId }: { objectId: string }) {
   const pose = obj?.pose;
 
   useLayoutEffect(() => {
-    if (inst && body && pose) applyBody(inst.skeleton, inst.bind, manifest, body, pose);
+    if (inst && body && pose) {
+      applyBody(inst.skeleton, inst.bind, manifest, body, pose);
+      skeletonVersion++;
+    }
   }, [inst, manifest, body, pose]);
 
   useEffect(() => {
     if (!inst) return;
     registry.set(objectId, { mesh: inst.mesh, skeleton: inst.skeleton, boneByHuman: inst.boneByHuman });
+    skeletonVersion++;
     return () => {
       if (registry.get(objectId)?.skeleton === inst.skeleton) registry.delete(objectId);
+      skeletonVersion++;
     };
   }, [objectId, inst]);
 

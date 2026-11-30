@@ -1,25 +1,23 @@
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
-import { getJointObject } from '../character/Mannequin';
+import { getJointObject, getSkeletonVersion } from '../character/Mannequin';
 import type { Quat } from '../doc/types';
 import type { HumanBone } from '../rig/humanBones';
 import { useScene } from '../store/sceneStore';
 import {
   AXIS_RING_RADIUS_PX,
-  EDGE_ON_COS,
   GIZMO_RADIUS_PX,
   RING_HIT_BAND_PX,
   RING_SEGMENTS,
   RING_WIDTH_ACTIVE_PX,
   RING_WIDTH_PX,
-  createAngleTracker,
-  linearRingAngle,
+  createRotationDrag,
+  projectToScreen,
   rotateAboutAxis,
-  trackballRotation,
   type GizmoAxis,
   type V2,
 } from './gizmoMath';
-import { onViewportFrame } from './viewportBridge';
+import { createFrameChangeDetector, onViewportFrame } from './viewportBridge';
 
 type RingAxis = 'x' | 'y' | 'z';
 const RING_AXES: readonly RingAxis[] = ['x', 'y', 'z'];
@@ -52,12 +50,8 @@ export interface GizmoLayout {
 const tmpV = new THREE.Vector3();
 const tmpU = new THREE.Vector3();
 const tmpW = new THREE.Vector3();
+const tmpP = new THREE.Vector3();
 const tmpQ = new THREE.Quaternion();
-
-function toScreen(p: THREE.Vector3, camera: THREE.Camera, size: Size): V2 {
-  tmpV.copy(p).project(camera);
-  return [((tmpV.x + 1) / 2) * size.width, ((1 - tmpV.y) / 2) * size.height];
-}
 
 function viewDepth(p: THREE.Vector3, camera: THREE.Camera): number {
   return -tmpV.copy(p).applyMatrix4(camera.matrixWorldInverse).z;
@@ -73,44 +67,58 @@ function worldPerPx(camera: THREE.Camera, size: Size, depth: number): number {
   return (o.top - o.bottom) / o.zoom / size.height;
 }
 
-/** The gizmo for the current selection in screen space, or null when nothing (visible) is selected. */
+const ring = <T,>(make: () => T): T[] => Array.from({ length: RING_SEGMENTS }, make);
+/** One shared, reused layout: every call overwrites it, so callers must not keep it across calls. */
+const shared: GizmoLayout = {
+  objectId: '',
+  bone: 'hips',
+  centerWorld: new THREE.Vector3(),
+  center: [0, 0],
+  depth: 0,
+  ringRadiusWorld: 0,
+  axesWorld: { x: new THREE.Vector3(), y: new THREE.Vector3(), z: new THREE.Vector3() },
+  axes: { x: ring((): V2 => [0, 0]), y: ring((): V2 => [0, 0]), z: ring((): V2 => [0, 0]) },
+  front: { x: ring(() => false), y: ring(() => false), z: ring(() => false) },
+};
+
+/**
+ * The gizmo for the current selection in screen space, or null when nothing (visible) is selected.
+ * Allocation-free: the result is a shared object overwritten by the next call.
+ */
 export function computeGizmoLayout(camera: THREE.Camera, size: Size): GizmoLayout | null {
   const sel = useScene.getState().selection;
   if (!sel || size.width <= 0 || size.height <= 0) return null;
   const bone = getJointObject(sel.objectId, sel.bone);
   if (!bone) return null;
   camera.updateMatrixWorld();
-  const centerWorld = bone.getWorldPosition(new THREE.Vector3());
-  const depth = viewDepth(centerWorld, camera);
-  if (!(depth > 0)) return null;
-  const center = toScreen(centerWorld, camera, size);
-  const ringRadiusWorld = AXIS_RING_RADIUS_PX * worldPerPx(camera, size, depth);
+  const L = shared;
+  bone.getWorldPosition(L.centerWorld);
+  L.depth = viewDepth(L.centerWorld, camera);
+  if (!(L.depth > 0)) return null;
+  L.objectId = sel.objectId;
+  L.bone = sel.bone;
+  projectToScreen(L.centerWorld, camera, size, L.center);
+  L.ringRadiusWorld = AXIS_RING_RADIUS_PX * worldPerPx(camera, size, L.depth);
   if (bone.parent) bone.parent.getWorldQuaternion(tmpQ);
   else tmpQ.identity();
-  const axesWorld = {} as GizmoLayout['axesWorld'];
-  const axes = {} as GizmoLayout['axes'];
-  const front = {} as GizmoLayout['front'];
   for (const a of RING_AXES) {
-    const n = UNIT[a].clone().applyQuaternion(tmpQ).normalize();
-    axesWorld[a] = n;
+    const n = L.axesWorld[a].copy(UNIT[a]).applyQuaternion(tmpQ).normalize();
     // Orthonormal basis (u, w) of the ring plane.
     tmpU.set(Math.abs(n.x) < 0.9 ? 1 : 0, Math.abs(n.x) < 0.9 ? 0 : 1, 0).cross(n).normalize();
     tmpW.crossVectors(n, tmpU);
-    const pts: V2[] = [];
-    const fr: boolean[] = [];
+    const pts = L.axes[a];
+    const fr = L.front[a];
     for (let i = 0; i < RING_SEGMENTS; i++) {
       const t = (i / RING_SEGMENTS) * Math.PI * 2;
-      const p = centerWorld
-        .clone()
-        .addScaledVector(tmpU, Math.cos(t) * ringRadiusWorld)
-        .addScaledVector(tmpW, Math.sin(t) * ringRadiusWorld);
-      fr.push(viewDepth(p, camera) <= depth);
-      pts.push(toScreen(p, camera, size));
+      tmpP
+        .copy(L.centerWorld)
+        .addScaledVector(tmpU, Math.cos(t) * L.ringRadiusWorld)
+        .addScaledVector(tmpW, Math.sin(t) * L.ringRadiusWorld);
+      fr[i] = viewDepth(tmpP, camera) <= L.depth;
+      projectToScreen(tmpP, camera, size, pts[i]!);
     }
-    axes[a] = pts;
-    front[a] = fr;
   }
-  return { objectId: sel.objectId, bone: sel.bone, centerWorld, center, depth, ringRadiusWorld, axesWorld, axes, front };
+  return L;
 }
 
 /** Pointer feedback shared by the input controller (writer) and the overlay (reader). */
@@ -128,111 +136,45 @@ const IDENTITY: Quat = [0, 0, 0, 1];
 
 /**
  * Starts rotating the selected joint with one part of the gizmo, measured from the drag-start
- * point (for touch that is the original touch-down point, before the slop). The rotation is
- * always applied to the pose as it was at the start, so it never drifts.
+ * point (for touch that is the original touch-down point, before the slop). Nothing turns until
+ * the pointer has moved past DRAG_GATE_PX; the rotation is always re-applied to the pose as it
+ * was at the start, so it never drifts.
  */
 export function beginGizmoDrag(axis: GizmoAxis, x: number, y: number, camera: THREE.Camera, size: Size): GizmoDrag | null {
   const layout = computeGizmoLayout(camera, size);
   if (!layout) return null;
-  const { objectId, bone, centerWorld, center } = layout;
+  const { objectId, bone } = layout;
   const boneObj = getJointObject(objectId, bone)!;
   const pose0: Quat = useScene.getState().doc.objects[objectId]?.pose[bone] ?? IDENTITY;
   // parentWorld · rest = boneWorld · pose⁻¹ (bone.quaternion = rest · pose).
   const p0 = new THREE.Quaternion(...pose0).normalize();
-  const frame = boneObj.getWorldQuaternion(new THREE.Quaternion()).multiply(p0.clone().invert());
+  const frame = boneObj.getWorldQuaternion(new THREE.Quaternion()).multiply(p0.invert());
   const frameQ: Quat = [frame.x, frame.y, frame.z, frame.w];
-  const start: V2 = [x, y];
+  const measure = createRotationDrag(
+    axis,
+    axis === 'view' || axis === 'free' ? null : layout.axesWorld[axis],
+    { camera, size, centerWorld: layout.centerWorld, center: layout.center, ringRadiusWorld: layout.ringRadiusWorld },
+    [x, y],
+  );
   let moved = false;
-  const result = (axisWorld: THREE.Vector3, angle: number): Quat | null => {
-    if (angle !== 0 && Number.isFinite(angle)) moved = true;
-    if (!moved) return null;
-    return rotateAboutAxis(pose0, [axisWorld.x, axisWorld.y, axisWorld.z], Number.isFinite(angle) ? angle : 0, frameQ);
-  };
-
-  if (axis === 'view') {
-    const fwd = camera.getWorldDirection(new THREE.Vector3());
-    const tr = createAngleTracker(center, start);
-    return { objectId, bone, axis, update: (cx, cy) => result(fwd, tr.update([cx, cy])) };
-  }
-
-  if (axis === 'free') {
-    const camQ = camera.getWorldQuaternion(new THREE.Quaternion());
-    const acc = new THREE.Quaternion();
-    const step = new THREE.Quaternion();
-    const ax = new THREE.Vector3();
-    let prev: V2 = start;
-    return {
-      objectId,
-      bone,
-      axis,
-      update: (cx, cy) => {
-        const r = trackballRotation(cx - prev[0], cy - prev[1], GIZMO_RADIUS_PX);
-        prev = [cx, cy];
-        if (r.angle > 0) {
-          ax.set(...r.axisView).applyQuaternion(camQ).normalize();
-          acc.premultiply(step.setFromAxisAngle(ax, r.angle)).normalize();
-        }
-        const w = Math.min(1, Math.abs(acc.w));
-        const angle = 2 * Math.acos(w) * (acc.w < 0 ? -1 : 1);
-        const s = Math.sqrt(1 - w * w);
-        if (s < 1e-9) return result(ax.set(0, 1, 0), 0);
-        return result(ax.set(acc.x / s, acc.y / s, acc.z / s), angle);
-      },
-    };
-  }
-
-  // Axis ring.
-  const a = layout.axesWorld[axis].clone();
-  const ray = new THREE.Raycaster();
-  const ndc = (cx: number, cy: number) => new THREE.Vector2((cx / size.width) * 2 - 1, 1 - (cy / size.height) * 2);
-  ray.setFromCamera(ndc(x, y), camera);
-  const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(a, centerWorld);
-  const hit0 = Math.abs(ray.ray.direction.dot(a)) >= EDGE_ON_COS ? ray.ray.intersectPlane(plane, new THREE.Vector3()) : null;
-
-  if (hit0) {
-    // Ray–plane: the grabbed point of the ring follows the pointer exactly.
-    let prevV = hit0.sub(centerWorld);
-    let total = 0;
-    const hit = new THREE.Vector3();
-    const cross = new THREE.Vector3();
-    return {
-      objectId,
-      bone,
-      axis,
-      update: (cx, cy) => {
-        ray.setFromCamera(ndc(cx, cy), camera);
-        if (ray.ray.intersectPlane(plane, hit)) {
-          const v = hit.sub(centerWorld);
-          if (v.lengthSq() > 1e-12 && prevV.lengthSq() > 1e-12) {
-            total += Math.atan2(a.dot(cross.crossVectors(prevV, v)), prevV.dot(v));
-            prevV = v.clone();
-          }
-        }
-        return result(a, total);
-      },
-    };
-  }
-
-  // Nearly edge-on: drag along the screen tangent of the ring's front-most point.
-  const camPos = camera.getWorldPosition(new THREE.Vector3());
-  const toCam = camPos.sub(centerWorld);
-  toCam.addScaledVector(a, -toCam.dot(a));
-  if (toCam.lengthSq() < 1e-12) toCam.set(Math.abs(a.x) < 0.9 ? 1 : 0, Math.abs(a.x) < 0.9 ? 0 : 1, 0).cross(a);
-  const pf = centerWorld.clone().addScaledVector(toCam.normalize(), layout.ringRadiusWorld);
-  const tangentWorld = new THREE.Vector3().crossVectors(a, toCam).multiplyScalar(layout.ringRadiusWorld * 0.05);
-  const s1 = toScreen(pf, camera, size);
-  const s2 = toScreen(pf.clone().add(tangentWorld), camera, size);
-  const len = Math.hypot(s2[0] - s1[0], s2[1] - s1[1]);
-  const tangent: V2 = len > 1e-9 ? [(s2[0] - s1[0]) / len, (s2[1] - s1[1]) / len] : [1, 0];
   return {
     objectId,
     bone,
     axis,
-    update: (cx, cy) => result(a, linearRingAngle(start, [cx, cy], tangent, AXIS_RING_RADIUS_PX)),
+    update: (cx, cy) => {
+      const r = measure(cx, cy);
+      if (!r) return null;
+      const angle = Number.isFinite(r.angle) ? r.angle : 0;
+      if (angle !== 0) moved = true;
+      if (!moved) return null;
+      return rotateAboutAxis(pose0, [r.axis.x, r.axis.y, r.axis.z], angle, frameQ);
+    },
   };
 }
 
 /** Front/back halves of a sampled ring as SVG path data. */
+const pathsOut = { front: '', back: '' };
+/** Front/back path data of a ring, written into a shared result (only strings are allocated). */
 function ringPaths(pts: V2[], front: boolean[]): { front: string; back: string } {
   let f = '';
   let b = '';
@@ -248,7 +190,9 @@ function ringPaths(pts: V2[], front: boolean[]): { front: string; back: string }
     else b += (prevFront === false ? '' : `M${seg}`) + end;
     prevFront = isFront;
   }
-  return { front: f, back: b };
+  pathsOut.front = f;
+  pathsOut.back = b;
+  return pathsOut;
 }
 
 const stateOf = (axis: GizmoAxis) => (gizmoUi.active === axis ? 'active' : gizmoUi.hover === axis ? 'hover' : 'idle');
@@ -263,7 +207,10 @@ export function RotateGizmo() {
   useEffect(() => {
     const g = root.current!;
     const q = <T extends SVGElement>(sel: string) => g.querySelector<T>(sel)!;
+    const changed = createFrameChangeDetector();
     return onViewportFrame((camera, size) => {
+      const { selection } = useScene.getState();
+      if (!changed(camera, size, getSkeletonVersion(), selection, gizmoUi.hover, gizmoUi.active)) return;
       const layout = computeGizmoLayout(camera, size);
       if (!layout) {
         g.style.display = 'none';

@@ -33,3 +33,30 @@ export function onViewportFrame(fn: ViewportFrameListener): () => void {
 export function runViewportFrame(camera: THREE.Camera, size: { width: number; height: number }): void {
   for (const fn of frameListeners) fn(camera, size);
 }
+
+/**
+ * Change detector for per-frame overlays: true when the camera's world matrix, the canvas size or
+ * any of `tokens` (compared with Object.is) differ from the previous call.
+ */
+export function createFrameChangeDetector(): (camera: THREE.Camera, size: { width: number; height: number }, ...tokens: unknown[]) => boolean {
+  const m = new Float64Array(16).fill(NaN);
+  let w = NaN;
+  let h = NaN;
+  let prev: unknown[] = [];
+  return (camera, size, ...tokens) => {
+    camera.updateMatrixWorld();
+    const e = camera.matrixWorld.elements;
+    let changed = size.width !== w || size.height !== h || tokens.length !== prev.length;
+    for (let i = 0; i < 16; i++) {
+      if (m[i] !== e[i]) {
+        changed = true;
+        m[i] = e[i]!;
+      }
+    }
+    for (let i = 0; !changed && i < tokens.length; i++) if (!Object.is(tokens[i], prev[i])) changed = true;
+    w = size.width;
+    h = size.height;
+    prev = tokens;
+    return changed;
+  };
+}
