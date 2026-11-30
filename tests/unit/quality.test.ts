@@ -150,3 +150,26 @@ describe('createMotionGate', () => {
     expect(changes).toEqual([true]);
   });
 });
+
+describe('blocked storage at import time', () => {
+  it('importing and using quality never throws when touching localStorage throws', async () => {
+    const desc = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      get() {
+        throw new DOMException('denied', 'SecurityError');
+      },
+    });
+    try {
+      vi.resetModules();
+      const q = await import('../../src/platform/quality');
+      expect(() => q.pickQuality({ dpr: 2, maxTextureSize: 16384, isMobileUA: false })).not.toThrow();
+      expect(() => q.useQuality.getState().load()).not.toThrow();
+      expect(() => q.useQuality.getState().choose('low')).not.toThrow();
+      expect(q.useQuality.getState().level).toBe('low');
+    } finally {
+      if (desc) Object.defineProperty(globalThis, 'localStorage', desc);
+      else delete (globalThis as { localStorage?: unknown }).localStorage;
+    }
+  });
+});

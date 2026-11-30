@@ -84,22 +84,32 @@ interface QualityState {
   level: Level;
   /** 'auto' once the device has been probed, 'user' for a stored or chosen level, 'default' before. */
   source: 'default' | 'auto' | 'user';
+  /** Reads the saved choice, once. Storage is never touched at import time (it can throw). */
+  load: () => void;
   /** The user's choice: kept across visits. */
   choose: (level: Level) => void;
   /** The device probe's result; ignored when the user has chosen. */
   setAuto: (level: Level) => void;
 }
 
-const stored = typeof localStorage === 'undefined' ? null : readStoredQuality();
+let loaded = false;
 
 export const useQuality = create<QualityState>((set, get) => ({
-  level: stored ?? 'medium',
-  source: stored ? 'user' : 'default',
+  level: 'medium',
+  source: 'default',
+  load: () => {
+    if (loaded) return;
+    loaded = true;
+    const stored = readStoredQuality();
+    if (stored && get().source === 'default') set({ level: stored, source: 'user' });
+  },
   choose: (level) => {
+    loaded = true;
     writeStoredQuality(level);
     set({ level, source: 'user' });
   },
   setAuto: (level) => {
+    get().load();
     if (get().source === 'user') return;
     set({ level, source: 'auto' });
   },

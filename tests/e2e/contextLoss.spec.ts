@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { dispatchSteps, type Step } from './helpers/pointers';
 
 async function boot(page: Page) {
   const errors: string[] = [];
@@ -54,4 +55,29 @@ test('quality can be overridden and is remembered', async ({ page }) => {
   const info = await page.evaluate(() => window.__ripple!.getRendererInfo());
   expect(info.geometries).toBeGreaterThan(0);
   expect(info.programs).toBeGreaterThan(0);
+});
+
+test('context loss mid-drag leaves no open edit', async ({ page }) => {
+  await boot(page);
+  await page.evaluate(() => window.__ripple!.rotateBone('char-1', 'head', [0, 0.3826834, 0, 0.9238795]));
+  await page.evaluate(() => window.__ripple!.select({ objectId: 'char-1', bone: 'leftUpperArm' }));
+  await page.waitForFunction(() => !!window.__ripple!.getGizmoScreen());
+  const g = (await page.evaluate(() => window.__ripple!.getGizmoScreen()))!;
+  const pts = g.axes.y.screenPoints;
+  const p = (i: number) => ({ x: pts[i]![0], y: pts[i]![1] });
+  const docBefore = await page.evaluate(() => JSON.stringify(window.__ripple!.getDoc()));
+  // Press on the Y ring and move a little, then keep the pointer down.
+  await dispatchSteps(page, [
+    { type: 'pointerdown', id: 3, pointerType: 'pen', ...p(0), frames: 1 },
+    ...[1, 2, 3, 4].map((i): Step => ({ type: 'pointermove', id: 3, pointerType: 'pen', ...p(i), frames: 1 })),
+  ]);
+  await page.evaluate(() => window.__ripple!.loseContext());
+  await expect(page.getByText('Restoring view…')).toBeVisible();
+  await page.evaluate(() => window.__ripple!.restoreContext());
+  await expect(page.getByText('Restoring view…')).toBeHidden();
+  await page.waitForFunction(() => !!window.__ripple?.getJointScreenPoint('char-1', 'hips'));
+  expect(await page.evaluate(() => JSON.stringify(window.__ripple!.getDoc()))).toBe(docBefore);
+  // History is not stuck: undo takes back the head rotation made before the drag.
+  await page.evaluate(() => window.__ripple!.undo());
+  expect(await page.evaluate(() => window.__ripple!.getDoc().objects['char-1']!.pose.head ?? null)).toBeNull();
 });

@@ -12,6 +12,10 @@ interface NoticeState {
   action: NoticeAction | undefined;
   /** Stays until dismissed or acted on (no auto-dismiss). */
   sticky: boolean;
+  /** The "new version" notice: its own slot, so no other toast can replace it. */
+  update: { message: string; action: NoticeAction } | undefined;
+  showUpdate: (message: string, action: NoticeAction) => void;
+  dismissUpdate: () => void;
   show: (message: string, opts?: { action?: NoticeAction; sticky?: boolean }) => void;
   dismiss: () => void;
 }
@@ -20,6 +24,9 @@ export const useNotice = create<NoticeState>((set) => ({
   message: undefined,
   action: undefined,
   sticky: false,
+  update: undefined,
+  showUpdate: (message, action) => set({ update: { message, action } }),
+  dismissUpdate: () => set({ update: undefined }),
   show: (message, opts) => set({ message, action: opts?.action, sticky: !!opts?.sticky }),
   dismiss: () => set({ message: undefined, action: undefined, sticky: false }),
 }));

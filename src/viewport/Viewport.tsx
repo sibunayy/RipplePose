@@ -81,6 +81,8 @@ function Controller() {
   const [rig, setRig] = useState<CameraRig | null>(null);
   /** The doc camera this rig last wrote or applied; anything else came from outside (load, reset). */
   const synced = useRef<CameraState | null>(null);
+  /** The rotate drag in progress (gizmo targets only). */
+  const drag = useRef<GizmoDrag | null>(null);
 
   useLayoutEffect(() => {
     const r = createCameraRig(camera, () => get().size);
@@ -93,6 +95,17 @@ function Controller() {
       setRig((cur) => (cur === r ? null : cur));
     };
   }, [camera, get]);
+
+  // The canvas going away (context-loss remount, unmount) must not leave a drag's edit open.
+  useEffect(
+    () => () => {
+      if (!drag.current) return;
+      drag.current = null;
+      gizmoUi.active = null;
+      useScene.getState().cancelEdit();
+    },
+    [],
+  );
 
   const docCamera = useScene((s) => s.doc.camera);
   useEffect(() => {
@@ -122,8 +135,6 @@ function Controller() {
     synced.current = useScene.getState().doc.camera;
   }, [rig]);
 
-  /** The rotate drag in progress (gizmo targets only). */
-  const drag = useRef<GizmoDrag | null>(null);
   const endDrag = () => {
     drag.current = null;
     gizmoUi.active = null;
@@ -440,6 +451,7 @@ function Ground() {
 function QualityProbe() {
   const max = useThree((s) => s.gl.capabilities.maxTextureSize);
   useEffect(() => {
+    useQuality.getState().load();
     useQuality.getState().setAuto(pickQuality(detectDevice(max)));
   }, [max]);
   return null;

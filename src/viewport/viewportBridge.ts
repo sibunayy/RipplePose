@@ -110,7 +110,10 @@ export function emitViewportMotion(moving: boolean): void {
 }
 
 /** The render quality level in effect. */
-export const getQuality = (): Level => useQuality.getState().level;
+export const getQuality = (): Level => {
+  useQuality.getState().load();
+  return useQuality.getState().level;
+};
 
 /** Picks a level for good (remembered in this browser); the viewport adapts without remounting. */
 export const setQuality = (level: Level): void => useQuality.getState().choose(level);
