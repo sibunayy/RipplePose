@@ -2,15 +2,48 @@ import { get, set } from 'idb-keyval';
 import { createDefaultDoc } from '../doc/defaults';
 import { parseSceneDoc } from '../doc/schema';
 import type { SceneDoc } from '../doc/types';
+import { notify, useNotice } from '../ui/notify';
 
 export const AUTOSAVE_KEY = 'ripplepose:autosave:v1';
 export const CORRUPT_PREFIX = 'ripplepose:autosave:corrupt:';
 export const DEBOUNCE_MS = 800;
 export const CORRUPT_NOTICE = "Couldn't open your last session — a backup was kept.";
 
+export const SAVE_FAILED_NOTICE = "Couldn't save your latest changes. Keep this tab open and try again in a moment.";
+export const WRITE_TIMEOUT_MS = 5000;
+export const LOAD_TIMEOUT_MS = 3000;
+
+interface AutosaveState {
+  doc: SceneDoc;
+  revision: number;
+  /** True while a drag transaction is open: debounced saves wait for it to end. */
+  editing?: boolean;
+}
+
 interface AutosaveStore {
-  getState(): { doc: SceneDoc; revision: number };
-  subscribe(listener: (state: { revision: number }) => void): () => void;
+  getState(): AutosaveState;
+  subscribe(listener: (state: AutosaveState) => void): () => void;
+}
+
+function withTimeout<T>(p: Promise<T>, ms: number, what: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error(`${what} timed out`)), ms);
+    p.then(
+      (v) => {
+        clearTimeout(t);
+        resolve(v);
+      },
+      (e) => {
+        clearTimeout(t);
+        reject(e);
+      },
+    );
+  });
+}
+
+/** loadAutosave, but gives up when storage never answers (a hung IndexedDB). */
+export function loadAutosaveWithTimeout(ms = LOAD_TIMEOUT_MS) {
+  return withTimeout(loadAutosave(), ms, 'Loading your saved work');
 }
 
 export async function loadAutosave(): Promise<{ doc: SceneDoc; notice?: string }> {
@@ -47,16 +80,28 @@ export function startAutosave(store: AutosaveStore): { flush(): Promise<void>; s
   let timer: ReturnType<typeof setTimeout> | undefined;
   let chain: Promise<void> = Promise.resolve();
 
+  let failed = false;
+
   const write = (): Promise<void> => {
     const { doc, revision } = store.getState();
     if (revision === savedRevision) return chain;
     savedRevision = revision;
     chain = chain
-      .then(() => set(AUTOSAVE_KEY, doc))
-      .then(requestPersistOnce)
+      .then(() => withTimeout(set(AUTOSAVE_KEY, doc), WRITE_TIMEOUT_MS, 'Saving'))
+      .then(() => {
+        requestPersistOnce();
+        if (failed) {
+          failed = false;
+          if (useNotice.getState().message === SAVE_FAILED_NOTICE) useNotice.getState().dismiss();
+        }
+      })
       .catch((e) => {
-        savedRevision = -1; // retry on next flush
+        savedRevision = -1; // retry on next edit / flush
         console.warn('Autosave failed', e);
+        if (!failed) {
+          failed = true;
+          notify(SAVE_FAILED_NOTICE, { sticky: true });
+        }
       });
     return chain;
   };
@@ -67,10 +112,28 @@ export function startAutosave(store: AutosaveStore): { flush(): Promise<void>; s
     return write();
   };
 
+  let wasEditing = !!store.getState().editing;
   const unsub = store.subscribe((s) => {
+    const editing = !!s.editing;
+    const justEnded = wasEditing && !editing;
+    wasEditing = editing;
+    if (editing) {
+      // Mid-gesture: hold the debounced write; the end of the transaction triggers it.
+      if (timer !== undefined) clearTimeout(timer);
+      timer = undefined;
+      return;
+    }
+    if (justEnded) {
+      void flush();
+      return;
+    }
     if (s.revision === savedRevision) return;
     if (timer !== undefined) clearTimeout(timer);
-    timer = setTimeout(() => void flush(), DEBOUNCE_MS);
+    timer = setTimeout(() => {
+      timer = undefined;
+      if (store.getState().editing) return;
+      void flush();
+    }, DEBOUNCE_MS);
   });
 
   const onVisibility = () => {

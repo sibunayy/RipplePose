@@ -37,3 +37,17 @@ describe('sceneStore canUndo / canRedo', () => {
     expect(st().canUndo).toBe(false);
   });
 });
+
+describe('editing flag', () => {
+  it('is true between beginEdit and commitEdit / cancelEdit', () => {
+    const s = useScene.getState();
+    expect(useScene.getState().editing).toBe(false);
+    s.beginEdit();
+    expect(useScene.getState().editing).toBe(true);
+    s.commitEdit('x');
+    expect(useScene.getState().editing).toBe(false);
+    s.beginEdit();
+    s.cancelEdit();
+    expect(useScene.getState().editing).toBe(false);
+  });
+});

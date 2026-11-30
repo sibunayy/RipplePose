@@ -1,4 +1,4 @@
-import { DEFAULT_BODY } from './defaults';
+import { createDefaultDoc, DEFAULT_BODY } from './defaults';
 import type { BodyParams, BodyStyle, CameraState, CharacterObject, Quat, SceneDoc, Vec3 } from './types';
 import { HUMAN_BONES, type HumanBone } from '../rig/humanBones';
 
@@ -48,7 +48,8 @@ function parsePose(raw: unknown): CharacterObject['pose'] {
   if (!isObj(raw)) return pose;
   for (const [bone, q] of Object.entries(raw)) {
     if (!BONES.has(bone)) continue;
-    if (Array.isArray(q) && q.length === 4 && q.every(isNum)) {
+    // A (near-)zero quaternion has no direction; drop it so the bone stays at rest.
+    if (Array.isArray(q) && q.length === 4 && q.every(isNum) && Math.hypot(q[0], q[1], q[2], q[3]) >= 1e-6) {
       pose[bone as HumanBone] = [q[0], q[1], q[2], q[3]] as Quat;
     }
   }
@@ -57,11 +58,15 @@ function parsePose(raw: unknown): CharacterObject['pose'] {
 
 function parseCamera(raw: unknown): CameraState {
   const c = isObj(raw) ? raw : {};
-  return {
-    position: vec3(c.position, [0, 1.4, 3.5]),
-    target: vec3(c.target, [0, 1, 0]),
-    fovDeg: clamp(c.fovDeg, 10, 120, 40),
-  };
+  const d = createDefaultDoc().camera;
+  let position = vec3(c.position, d.position);
+  let target = vec3(c.target, d.target);
+  // A camera sitting on its own target cannot look anywhere.
+  if (position[0] === target[0] && position[1] === target[1] && position[2] === target[2]) {
+    position = [...d.position];
+    target = [...d.target];
+  }
+  return { position, target, fovDeg: clamp(c.fovDeg, 10, 120, d.fovDeg) };
 }
 
 export function parseSceneDoc(raw: unknown): ParseResult {

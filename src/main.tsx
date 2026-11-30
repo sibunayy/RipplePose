@@ -2,7 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { createDefaultDoc } from './doc/defaults';
-import { loadAutosave, startAutosave } from './persist/autosave';
+import { loadAutosaveWithTimeout, startAutosave } from './persist/autosave';
 import { useScene } from './store/sceneStore';
 import { registerPwa } from './platform/pwa';
 import { installTestHooks } from './testHooks';
@@ -13,7 +13,7 @@ async function boot() {
   let notice: string | undefined;
   let canSave = true;
   try {
-    const loaded = await loadAutosave();
+    const loaded = await loadAutosaveWithTimeout();
     useScene.getState().replaceDoc(loaded.doc);
     notice = loaded.notice;
   } catch {

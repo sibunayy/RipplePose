@@ -16,6 +16,8 @@ interface SceneState {
   /** Whether undo / redo would do anything right now (false while a transaction is open). */
   canUndo: boolean;
   canRedo: boolean;
+  /** True while a history transaction (a drag) is open. */
+  editing: boolean;
   edit: (recipe: (draft: SceneDoc) => void) => void;
   beginEdit: () => void;
   commitEdit: (label: string) => void;
@@ -34,7 +36,7 @@ const history = createHistory();
 /** History availability, recomputed after every history operation. */
 const avail = () => {
   const open = history.isOpen();
-  return { canUndo: !open && history.canUndo(), canRedo: !open && history.canRedo() };
+  return { canUndo: !open && history.canUndo(), canRedo: !open && history.canRedo(), editing: open };
 };
 
 export const useScene = create<SceneState>((set, get) => ({
@@ -44,6 +46,7 @@ export const useScene = create<SceneState>((set, get) => ({
   revision: 0,
   canUndo: false,
   canRedo: false,
+  editing: false,
   edit: (recipe) => {
     const prev = get().doc;
     const next = history.apply(prev, recipe);
