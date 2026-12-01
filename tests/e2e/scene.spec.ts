@@ -35,7 +35,13 @@ const painted = (page: Page) => page.evaluate(() => window.__ripple!.countPainte
 
 test('adds a second figure, which is really rendered', async ({ page }) => {
   const errors = await boot(page);
-  const before = await painted(page);
+
+  // Clear the studio backdrop and floor grid so the pixel count measures figure
+  // silhouettes only, not the Phase 3 curved cyclorama wall.
+  await page.evaluate(() => {
+    window.__ripple!.setEnvironment('none');
+    window.__ripple!.setGridVisible(false);
+  });
 
   const id = await page.evaluate(() => window.__ripple!.addCharacter());
   expect(id).toBe('char-2');
@@ -46,9 +52,18 @@ test('adds a second figure, which is really rendered', async ({ page }) => {
   expect(pos).not.toBeNull();
   expect(pos![0]).toBeGreaterThan(0);
 
-  // Framing the stage shows both, so more of the canvas is painted than with one figure.
+  // Framing the stage puts both on screen.
+  await page.waitForFunction(() => !!window.__ripple?.jointScreenPoint('char-2', 'hips'));
   await expect.poll(() => page.evaluate(() => window.__ripple!.frameAll()), { timeout: 20_000 }).toBe(true);
-  await expect.poll(() => painted(page), { timeout: 20_000 }).toBeGreaterThan(before);
+  await settled(page);
+  const withTwo = await painted(page);
+  expect(withTwo).toBeGreaterThan(400);
+
+  // Undo removes the added figure while keeping the exact same camera framing, so
+  // the paint count can only drop if char-2 was genuinely drawn on screen.
+  await page.evaluate(() => window.__ripple!.undo());
+  await expect.poll(() => order(page)).toEqual(['char-1']);
+  await expect.poll(() => painted(page), { timeout: 20_000 }).toBeLessThan(withTwo);
   expect(errors).toEqual([]);
 });
 
@@ -87,6 +102,12 @@ test('copies a pose from one figure to another', async ({ page }) => {
 
 test('deleting one figure leaves the other drawn, and the last one is kept', async ({ page }) => {
   const errors = await boot(page);
+  // Clear the backdrop and grid so the pixel count verifies the surviving figure's
+  // silhouette, not the studio cyclorama wall.
+  await page.evaluate(() => {
+    window.__ripple!.setEnvironment('none');
+    window.__ripple!.setGridVisible(false);
+  });
   await page.evaluate(() => window.__ripple!.addCharacter());
   await expect.poll(() => order(page)).toEqual(['char-1', 'char-2']);
 
