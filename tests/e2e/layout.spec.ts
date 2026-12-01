@@ -176,12 +176,21 @@ test('all interactive controls are ≥44×44', async ({ page, isMobile }) => {
     await page.getByRole('button', { name: 'Body', exact: true }).click();
     await expect(page.getByTestId('tab-pose')).toBeVisible();
   }
-  for (const tab of ['pose', 'hands', 'library', 'body'] as const) {
+  for (const tab of ['scene', 'pose', 'hands', 'library', 'body'] as const) {
     const tabBtn = page.getByTestId(`tab-${tab}`);
     await tabBtn.scrollIntoViewIfNeeded();
     await tabBtn.click();
     await expect(tabBtn).toHaveAttribute('aria-selected', 'true');
     await check();
+    if (tab === 'scene') {
+      for (const addTab of ['props', 'animals', 'figures'] as const) {
+        const subBtn = page.getByTestId(`add-tab-${addTab}`);
+        await subBtn.scrollIntoViewIfNeeded();
+        await subBtn.click();
+        await expect(subBtn).toHaveAttribute('aria-selected', 'true');
+        await check();
+      }
+    }
   }
   expect(errors).toEqual([]);
 });

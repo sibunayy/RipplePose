@@ -419,4 +419,49 @@ describe('gesture arbiter', () => {
       { kind: 'handleDragEnd', x: 50, y: 50 + TAP_SLOP_PX + 2, target: pole },
     ]);
   });
+
+  it('object: touch tap emits tap, and touch drag emits handleDragStart/handleDrag/handleDragEnd', () => {
+    const obj: HitTarget = { kind: 'object', objectId: 'prop-1' };
+    const a = createGestureArbiter((x, y) => (x < 100 && y < 100 ? obj : null));
+
+    // Quick touch tap emits tap (no handleDragStart).
+    expect(a.down(touch(1, 50, 50, 0))).toEqual([]);
+    expect(a.up(touch(1, 52, 51, 80))).toEqual([{ kind: 'tap', x: 52, y: 51, type: 'touch' }]);
+
+    // Holding on an object suppresses long-press so a subsequent touch drag still moves it.
+    expect(a.down(touch(2, 50, 50, 200))).toEqual([]);
+    expect(a.tick(200 + LONG_PRESS_MS + 50)).toEqual([]);
+    expect(a.move(touch(2, 80, 50, 800))).toEqual([
+      { kind: 'handleDragStart', x: 50, y: 50, target: obj },
+      { kind: 'handleDrag', x: 80, y: 50, target: obj },
+    ]);
+    expect(a.move(touch(2, 95, 60, 820))).toEqual([{ kind: 'handleDrag', x: 95, y: 60, target: obj }]);
+    expect(a.up(touch(2, 95, 60, 840))).toEqual([{ kind: 'handleDragEnd', x: 95, y: 60, target: obj }]);
+  });
+
+  it('object: pen and mouse-left drag work, and quick mouse release also emits tap', () => {
+    const obj: HitTarget = { kind: 'object', objectId: 'prop-1' };
+    const a = createGestureArbiter((x, y) => (x < 100 && y < 100 ? obj : null));
+
+    expect(a.down(pen(10, 50, 50, 0))).toEqual([{ kind: 'handleDragStart', x: 50, y: 50, target: obj }]);
+    expect(a.move(pen(10, 70, 55, 16))).toEqual([{ kind: 'handleDrag', x: 70, y: 55, target: obj }]);
+    expect(a.up(pen(10, 70, 55, 40))).toEqual([{ kind: 'handleDragEnd', x: 70, y: 55, target: obj }]);
+
+    expect(a.down(s(11, 'mouse', 50, 50, 100))).toEqual([{ kind: 'handleDragStart', x: 50, y: 50, target: obj }]);
+    expect(a.up(s(11, 'mouse', 51, 50, 180, { buttons: 0 }))).toEqual([
+      { kind: 'handleDragEnd', x: 51, y: 50, target: obj },
+      { kind: 'tap', x: 51, y: 50, type: 'mouse' },
+    ]);
+  });
+
+  it('object: pointercancel mid-drag emits handleDragCancel', () => {
+    const obj: HitTarget = { kind: 'object', objectId: 'prop-1' };
+    const a = createGestureArbiter((x, y) => (x < 100 && y < 100 ? obj : null));
+
+    a.down(touch(1, 50, 50, 0));
+    a.move(touch(1, 80, 50, 20));
+    expect(a.cancel(1)).toEqual([{ kind: 'handleDragCancel', target: obj }]);
+    expect(a.move(touch(1, 100, 50, 40))).toEqual([]);
+    expect(a.up(touch(1, 100, 50, 60))).toEqual([]);
+  });
 });

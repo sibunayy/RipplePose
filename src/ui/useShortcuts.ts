@@ -95,6 +95,10 @@ export function useShortcuts(): void {
           break;
         case 'escape': {
           const ui = useUi.getState();
+          if (ui.attachingPropId) {
+            ui.setAttachingPropId(null);
+            return;
+          }
           if (ui.menu) ui.closeMenu();
           else if (s.selection) s.select(null);
           else if (ui.focusMode) ui.setFocusMode(false);

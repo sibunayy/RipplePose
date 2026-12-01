@@ -43,6 +43,10 @@ export function AppShell() {
   const setFocus = useUi((s) => s.setFocusMode);
   const panelOpen = useUi((s) => s.panelOpen);
   const activeTab = useUi((s) => s.activeTab);
+  const attachingPropId = useUi((s) => s.attachingPropId);
+  const setAttachingPropId = useUi((s) => s.setAttachingPropId);
+  const objects = useScene((s) => s.doc.objects);
+  const attachingProp = attachingPropId ? objects[attachingPropId] : undefined;
   const wide = layout === 'wide';
 
   return (
@@ -57,6 +61,21 @@ export function AppShell() {
       <div className="stage">
         <Viewport />
         {!focus && <h1 className="app-title">RipplePose</h1>}
+        {attachingProp && (
+          <div className="attach-banner" role="status" data-testid="attach-banner">
+            <span className="attach-banner-text">
+              Tap a joint to attach <strong>{attachingProp.name}</strong>
+            </span>
+            <button
+              type="button"
+              className="btn btn-quiet attach-banner-cancel"
+              data-testid="attach-cancel-btn"
+              onClick={() => setAttachingPropId(null)}
+            >
+              Cancel
+            </button>
+          </div>
+        )}
       </div>
       {wide && !focus && <InspectorPanel />}
       {!wide && !focus && (

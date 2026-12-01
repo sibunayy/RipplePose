@@ -1,6 +1,7 @@
 import { useId } from 'react';
 import type { PinEffector } from '../doc/types';
 import { characterIn } from '../doc/types';
+import { HUMAN_BONES, type HumanBone } from '../rig/humanBones';
 import { useScene } from '../store/sceneStore';
 import { togglePinEffector } from '../viewport/ikDrag';
 import {
@@ -15,6 +16,8 @@ import {
 } from './actions';
 import { CopyIcon, FkIcon, IkIcon, MirrorIcon, PasteIcon, PinIcon, ResetIcon } from './icons';
 import { useUi } from './uiStore';
+
+const HUMAN_BONE_SET = new Set<string>(HUMAN_BONES);
 
 const PIN_EFFECTORS: { effector: PinEffector; label: string }[] = [
   { effector: 'leftHand', label: 'Left hand' },
@@ -32,6 +35,11 @@ export function PosePanel() {
   const jointLimits = useScene((s) => s.doc.posing.jointLimits);
   const groundContact = useScene((s) => s.doc.posing.groundContact);
   const pins = useScene((s) => (targetId ? characterIn(s.doc, targetId)?.pins : undefined));
+  const charBone = useScene((s) =>
+    selection && characterIn(s.doc, selection.objectId) && HUMAN_BONE_SET.has(selection.bone)
+      ? (selection.bone as HumanBone)
+      : null,
+  );
   const copiedPose = useUi((s) => s.copiedPose);
 
   const limitsLabelId = useId();
@@ -158,8 +166,8 @@ export function PosePanel() {
             type="button"
             className="action-btn"
             data-testid="action-reset-limb"
-            disabled={!selection}
-            onClick={() => selection && resetCharacterLimb(selection.objectId, selection.bone)}
+            disabled={!charBone}
+            onClick={() => selection && charBone && resetCharacterLimb(selection.objectId, charBone)}
           >
             <ResetIcon />
             <span>Reset limb</span>
@@ -168,8 +176,8 @@ export function PosePanel() {
             type="button"
             className="action-btn"
             data-testid="action-reset-joint"
-            disabled={!selection}
-            onClick={() => selection && resetCharacterJoint(selection.objectId, selection.bone)}
+            disabled={!charBone}
+            onClick={() => selection && charBone && resetCharacterJoint(selection.objectId, charBone)}
           >
             <ResetIcon />
             <span>Reset joint</span>

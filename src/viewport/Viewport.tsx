@@ -1,8 +1,9 @@
 import { Component, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import * as THREE from 'three';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { ContactShadows, Grid } from '@react-three/drei';
-import { Mannequin, getCharacterBounds, getJointScreenPoints, getSkeletonVersion } from '../character/Mannequin';
+import { ContactShadows } from '@react-three/drei';
+import { getAnimalJointScreenPoints, getAnimalVersion } from '../character/AnimalFigure';
+import { Mannequin, getJointObject, getJointScreenPoints, getSkeletonVersion } from '../character/Mannequin';
 import { HIT_RADIUS, createGestureArbiter, type HitTarget, type PointerSample } from '../input/gestureArbiter';
 import { useCanvasInput, type IntentHandlers } from '../input/useCanvasInput';
 import { guardContextLoss, retireRestoredRenderer, watchContextLoss } from '../platform/contextLoss';
@@ -16,15 +17,35 @@ import {
   readRendererName,
   useQuality,
 } from '../platform/quality';
+import {
+  attachPropToBone,
+  isEffectivelyHidden,
+  isEffectivelyLocked,
+  setObjectTransform,
+  worldMatrix,
+  worldPosition,
+} from '../doc/objectOps';
+import type { CameraState, Vec3 } from '../doc/types';
+import { isCharacter } from '../doc/types';
+import type { HumanBone } from '../rig/humanBones';
 import { useScene } from '../store/sceneStore';
-import type { CameraState } from '../doc/types';
-import { characterIn } from '../doc/types';
+import { notify } from '../ui/notify';
+import { useUi } from '../ui/uiStore';
 import { createCameraRig, type CameraRig } from './cameraRig';
+import { EnvironmentBackdrop } from './EnvironmentBackdrop';
 import { gizmoRingDistance, hitGizmo } from './gizmoMath';
 import { beginIkHandleDrag, getActivePoleScreenPoint, getIkHandleScreenPoints, ikUi } from './ikDrag';
 import { JointHandles } from './JointHandles';
-import { pickIkHandle, pickJoint, pickPoleHandle, resolveHit, TIE_PX, type IkHitInfo } from './pickJoint';
+import { pickAnimalJoint, pickIkHandle, pickJoint, pickPoleHandle, resolveHit, TIE_PX, type IkHitInfo } from './pickJoint';
 import { RotateGizmo, beginGizmoDrag, computeGizmoLayout, gizmoUi, type GizmoDrag } from './RotateGizmo';
+import {
+  SceneObjects,
+  getAllSceneBounds,
+  getObjectBounds,
+  getObjectWorldCenter,
+  getSceneObjectsVersion,
+  raycastPickableObject,
+} from './SceneObjects';
 import { emitViewportContextMenu, emitViewportMotion, onViewportMotion, runViewportFrame, setViewportBridge } from './viewportBridge';
 
 /** Soft, blurred edges (VSM filters and blurs the map) instead of PCF's per-pixel-noisy taps. */
@@ -34,12 +55,21 @@ const SHADOW_BLUR_SAMPLES = 16;
 
 type Size = { width: number; height: number };
 type JointTarget = Extract<HitTarget, { kind: 'joint' }>;
+type AnyJointTarget = Extract<HitTarget, { kind: 'joint' | 'animalJoint' }>;
 type IkTarget = Extract<HitTarget, { kind: 'ikHandle' }>;
 type PoleTarget = Extract<HitTarget, { kind: 'poleHandle' }>;
 
+const tmpRaycaster = new THREE.Raycaster();
+const tmpNdc = new THREE.Vector2();
+const tmpObjMat = new THREE.Matrix4();
+const tmpHit = new THREE.Vector3();
+const tmpDelta = new THREE.Vector3();
+const tmpViewVec = new THREE.Vector3();
+
 /**
- * The joint under (x, y), across characters. The figure you are working on wins when its joint is
- * within TIE_PX of the nearest one, so two figures standing together never steal each other's taps.
+ * The joint under (x, y), across visible, unlocked characters (and the active animal). The figure
+ * you are working on wins when its joint is within TIE_PX of the nearest one, so two figures
+ * standing together never steal each other's taps.
  */
 function pickJointNear(
   camera: THREE.Camera,
@@ -47,27 +77,43 @@ function pickJointNear(
   x: number,
   y: number,
   type: PointerSample['type'],
-): { target: JointTarget; d: number } | null {
+): { target: AnyJointTarget; d: number } | null {
   const { doc, selection, activeObjectId } = useScene.getState();
   const activeId = selection?.objectId ?? activeObjectId ?? doc.order[0];
-  let best: { target: JointTarget; d: number } | null = null;
-  let bestActive: { target: JointTarget; d: number } | null = null;
+  let best: { target: AnyJointTarget; d: number } | null = null;
+  let bestActive: { target: AnyJointTarget; d: number } | null = null;
   for (const objectId of doc.order) {
-    const points = getJointScreenPoints(objectId, camera, size);
-    const bone = pickJoint(points, x, y, HIT_RADIUS[type], selection?.objectId === objectId ? selection.bone : null);
-    if (!bone) continue;
-    const p = points.find((q) => q.bone === bone)!;
-    const d = Math.hypot(p.x - x, p.y - y);
-    const cand = { target: { kind: 'joint' as const, bone, objectId }, d };
-    if (!best || d < best.d) best = cand;
-    if (objectId === activeId && (!bestActive || d < bestActive.d)) bestActive = cand;
+    if (isEffectivelyHidden(doc, objectId) || isEffectivelyLocked(doc, objectId)) continue;
+    const obj = doc.objects[objectId];
+    if (!obj) continue;
+    if (obj.kind === 'character') {
+      const points = getJointScreenPoints(objectId, camera, size);
+      const selBone = selection?.objectId === objectId ? (selection.bone as HumanBone) : null;
+      const bone = pickJoint(points, x, y, HIT_RADIUS[type], selBone);
+      if (!bone) continue;
+      const p = points.find((q) => q.bone === bone)!;
+      const d = Math.hypot(p.x - x, p.y - y);
+      const cand = { target: { kind: 'joint' as const, bone, objectId }, d };
+      if (!best || d < best.d) best = cand;
+      if (objectId === activeId && (!bestActive || d < bestActive.d)) bestActive = cand;
+    } else if (obj.kind === 'animal' && objectId === activeId) {
+      const points = getAnimalJointScreenPoints(objectId, camera, size);
+      const bone = pickAnimalJoint(points, x, y, HIT_RADIUS[type]);
+      if (!bone) continue;
+      const p = points.find((q) => q.bone === bone)!;
+      const d = Math.hypot(p.x - x, p.y - y);
+      const cand = { target: { kind: 'animalJoint' as const, bone, objectId }, d };
+      if (!best || d < best.d) best = cand;
+      if (!bestActive || d < bestActive.d) bestActive = cand;
+    }
   }
   if (bestActive && (!best || best.d - bestActive.d <= TIE_PX)) return bestActive;
   return best;
 }
 
 function pickJointAt(camera: THREE.Camera, size: Size, x: number, y: number, type: PointerSample['type']): JointTarget | null {
-  return pickJointNear(camera, size, x, y, type)?.target ?? null;
+  const hit = pickJointNear(camera, size, x, y, type);
+  return hit?.target.kind === 'joint' ? hit.target : null;
 }
 
 function pickIkNear(
@@ -84,6 +130,8 @@ function pickIkNear(
   let bestPole: { target: PoleTarget; d: number } | null = null;
 
   for (const objectId of doc.order) {
+    if (isEffectivelyHidden(doc, objectId) || isEffectivelyLocked(doc, objectId)) continue;
+    if (doc.objects[objectId]?.kind !== 'character') continue;
     // IK effector badges are only drawn (and only pickable) for the figure you are working on.
     if (objectId === activeId) {
       const ikPts = getIkHandleScreenPoints(objectId, camera, size);
@@ -109,23 +157,42 @@ function pickIkNear(
 
 /** What a pointer at (x, y) would act on, in resolveHit's single hit order (taps and drags alike). */
 function hitTestAt(camera: THREE.Camera, size: Size, x: number, y: number, type: PointerSample['type']): HitTarget | null {
-  const { selection, poseMode } = useScene.getState();
+  const { doc, selection, poseMode } = useScene.getState();
   const layout = computeGizmoLayout(camera, size);
   const gizmo = layout ? hitGizmo(layout, x, y) : null;
   const joint = pickJointNear(camera, size, x, y, type);
-  if (poseMode === 'ik') {
-    const ik = pickIkNear(camera, size, x, y, type);
-    const near =
-      layout && gizmo && gizmo !== 'free'
-        ? { ringPx: gizmoRingDistance(layout, x, y, gizmo), jointPx: joint?.d ?? Infinity }
-        : joint
-          ? { ringPx: Infinity, jointPx: joint.d }
-          : undefined;
-    return resolveHit(gizmo, joint?.target ?? null, selection, near, ik);
-  }
+  const ik = poseMode === 'ik' ? pickIkNear(camera, size, x, y, type) : undefined;
   const near =
-    layout && gizmo && gizmo !== 'free' && joint ? { ringPx: gizmoRingDistance(layout, x, y, gizmo), jointPx: joint.d } : undefined;
-  return resolveHit(gizmo, joint?.target ?? null, selection, near);
+    layout && gizmo && gizmo !== 'free'
+      ? { ringPx: gizmoRingDistance(layout, x, y, gizmo), jointPx: joint?.d ?? Infinity }
+      : joint
+        ? { ringPx: Infinity, jointPx: joint.d }
+        : undefined;
+
+  const handleHit = resolveHit(gizmo, joint?.target ?? null, selection, near, ik);
+  if (handleHit) return handleHit;
+
+  if (size.width <= 0 || size.height <= 0) return null;
+  const ndcX = (x / size.width) * 2 - 1;
+  const ndcY = -(y / size.height) * 2 + 1;
+  const hitObjectId = raycastPickableObject(ndcX, ndcY, camera, doc);
+  const objectHit = hitObjectId ? ({ kind: 'object', objectId: hitObjectId } as const) : null;
+  return resolveHit(gizmo, null, selection, near, ik, objectHit);
+}
+
+function intersectGroundPlane(
+  px: number,
+  py: number,
+  plane: THREE.Plane,
+  camera: THREE.Camera,
+  size: Size,
+  out: THREE.Vector3,
+): boolean {
+  if (size.width <= 0 || size.height <= 0) return false;
+  camera.updateMatrixWorld();
+  tmpNdc.set((px / size.width) * 2 - 1, -(py / size.height) * 2 + 1);
+  tmpRaycaster.setFromCamera(tmpNdc, camera);
+  return tmpRaycaster.ray.intersectPlane(plane, out) !== null;
 }
 
 function sameCamera(a: CameraState, b: CameraState, eps = 1e-5) {
@@ -135,7 +202,8 @@ function sameCamera(a: CameraState, b: CameraState, eps = 1e-5) {
 
 type ActiveDrag =
   | { kind: 'gizmo'; drag: GizmoDrag }
-  | { kind: 'ik'; move(px: [number, number]): void; label: string };
+  | { kind: 'ik'; move(px: [number, number]): void; label: string }
+  | { kind: 'object'; move(x: number, y: number): void; label: string };
 
 /** Owns the camera rig, the gesture arbiter and the canvas input wiring. */
 function Controller() {
@@ -208,12 +276,55 @@ function Controller() {
   const startDrag: IntentHandlers['handleDragStart'] = (i) => {
     emitViewportMotion(true);
     const s = useScene.getState();
-    if (i.target.kind === 'joint') {
+    if (i.target.kind === 'joint' || i.target.kind === 'animalJoint') {
       // Grabbing a joint selects it (and brings up its gizmo); it doesn't rotate anything itself.
       s.select({ objectId: i.target.objectId, bone: i.target.bone });
       return;
     }
+    if (i.target.kind === 'object') {
+      const obj = s.doc.objects[i.target.objectId];
+      s.select(null);
+      s.setActiveObject(i.target.objectId);
+      if (!obj || isEffectivelyLocked(s.doc, obj.id)) return;
+      if (obj.kind === 'prop' && obj.attachment) return;
+      const wm = worldMatrix(s.doc, obj.id, tmpObjMat);
+      if (!wm) return;
+      const startY = wm.elements[13]!;
+      const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -startY);
+      const startHit = new THREE.Vector3();
+      if (!intersectGroundPlane(i.x, i.y, plane, get().camera, get().size, startHit)) return;
+      const startLocalPos: Vec3 = [obj.position[0], obj.position[1], obj.position[2]];
+      let invParentLinear: THREE.Matrix3 | null = null;
+      if (obj.parentId) {
+        const pm = worldMatrix(s.doc, obj.parentId, new THREE.Matrix4());
+        if (pm) invParentLinear = new THREE.Matrix3().setFromMatrix4(pm.invert());
+      }
+      const objId = obj.id;
+      const label = `Move ${obj.name}`;
+      drag.current = {
+        kind: 'object',
+        label,
+        move: (cx, cy) => {
+          if (!intersectGroundPlane(cx, cy, plane, get().camera, get().size, tmpHit)) return;
+          tmpDelta.copy(tmpHit).sub(startHit);
+          if (invParentLinear) tmpDelta.applyMatrix3(invParentLinear);
+          const nextPos: Vec3 = [
+            Number((startLocalPos[0] + tmpDelta.x).toFixed(4)),
+            Number((startLocalPos[1] + tmpDelta.y).toFixed(4)),
+            Number((startLocalPos[2] + tmpDelta.z).toFixed(4)),
+          ];
+          useScene.getState().edit((d) => {
+            setObjectTransform(d, objId, { position: nextPos });
+          });
+        },
+      };
+      s.beginEdit();
+      return;
+    }
     if (i.target.kind === 'ikHandle' || i.target.kind === 'poleHandle') {
+      if (useUi.getState().attachingPropId && i.target.kind === 'ikHandle') {
+        return;
+      }
       if (i.target.kind === 'ikHandle') {
         s.select({ objectId: i.target.objectId, bone: i.target.effector });
       }
@@ -247,17 +358,44 @@ function Controller() {
     },
     tap: (i) => {
       // Same hit order as drags: a tap on a ring (or the selected joint's disc) keeps the
-      // selection, a joint/ikHandle selects it, empty space clears it.
+      // selection, a joint/ikHandle selects it (or completes attach-to-joint mode), empty space clears it.
       const { camera, size } = get();
       const hit = hitTestAt(camera, size, i.x, i.y, i.type);
-      if (hit?.kind === 'joint') useScene.getState().select({ objectId: hit.objectId, bone: hit.bone });
-      else if (hit?.kind === 'ikHandle') useScene.getState().select({ objectId: hit.objectId, bone: hit.effector });
-      else if (!hit) useScene.getState().select(null);
+      const ui = useUi.getState();
+      const attachingPropId = ui.attachingPropId;
+      if (attachingPropId && (hit?.kind === 'joint' || hit?.kind === 'ikHandle')) {
+        const targetBone = hit.kind === 'joint' ? hit.bone : hit.effector;
+        if (isCharacter(useScene.getState().doc.objects[hit.objectId])) {
+          useScene.getState().edit((d) => {
+            attachPropToBone(d, attachingPropId, hit.objectId, targetBone as HumanBone);
+          });
+          ui.setAttachingPropId(null);
+          useScene.getState().select(null);
+          useScene.getState().setActiveObject(attachingPropId);
+          notify(`Attached to ${targetBone}`);
+          return;
+        }
+      }
+      if (hit?.kind === 'joint' || hit?.kind === 'animalJoint') {
+        useScene.getState().select({ objectId: hit.objectId, bone: hit.bone });
+      } else if (hit?.kind === 'ikHandle') {
+        useScene.getState().select({ objectId: hit.objectId, bone: hit.effector });
+      } else if (hit?.kind === 'object') {
+        useScene.getState().select(null);
+        useScene.getState().setActiveObject(hit.objectId);
+      } else if (!hit) {
+        useScene.getState().select(null);
+      }
     },
     handleDragStart: startDrag,
     handleDrag: (i) => {
       const d = drag.current;
       if (!d) return;
+      if (d.kind === 'object') {
+        d.move(i.x, i.y);
+        emitViewportMotion(true);
+        return;
+      }
       if (d.kind === 'ik') {
         d.move([i.x, i.y]);
         emitViewportMotion(true);
@@ -267,15 +405,16 @@ function Controller() {
       // No patch until the joint has actually turned.
       if (!q) return;
       useScene.getState().edit((doc) => {
-        const o = characterIn(doc, d.drag.objectId);
-        if (o) o.pose[d.drag.bone] = q;
+        const o = doc.objects[d.drag.objectId];
+        if (o?.kind === 'character') o.pose[d.drag.bone as HumanBone] = q;
+        else if (o?.kind === 'animal') o.pose[d.drag.bone] = q;
       });
     },
     handleDragEnd: () => {
       const d = drag.current;
       if (!d) return;
       endDrag();
-      const label = d.kind === 'ik' ? d.label : `Rotate ${d.drag.bone}`;
+      const label = d.kind === 'ik' || d.kind === 'object' ? d.label : `Rotate ${d.drag.bone}`;
       useScene.getState().commitEdit(label);
     },
     handleDragCancel: () => {
@@ -327,13 +466,14 @@ function Controller() {
       getSize: () => get().size,
       getRect: () => canvas.getBoundingClientRect(),
       pickJointAt: (x, y, type) => pickJointAt(get().camera, get().size, x, y, type),
-      // Frames the selected joint's character, or the first character.
+      // Frames the selected joint's object, or the active object.
       frame: () => {
         if (!rig) return false;
         const { selection, activeObjectId, doc } = useScene.getState();
         const id = selection?.objectId ?? activeObjectId ?? doc.order[0];
+        if (!id) return false;
         const box = new THREE.Box3();
-        if (!id || !getCharacterBounds(id, box)) return false;
+        if (!getObjectBounds(doc, id, box)) return false;
         rig.frame(box);
         // Save once the transition target is set; frame() works on end values.
         saveCamera();
@@ -342,19 +482,31 @@ function Controller() {
       frameAll: () => {
         if (!rig) return false;
         const { doc } = useScene.getState();
-        const box = new THREE.Box3();
-        let any = false;
-        for (const id of doc.order) {
-          if (doc.objects[id]?.kind !== 'character') continue;
-          const b = new THREE.Box3();
-          if (!getCharacterBounds(id, b)) continue;
-          box.union(b);
-          any = true;
-        }
-        if (!any) return false;
+        const box = getAllSceneBounds(doc);
+        if (!box) return false;
         rig.frame(box);
         saveCamera();
         return true;
+      },
+      getObjectScreenPoint: (objectId) => {
+        const center = getObjectWorldCenter(objectId);
+        if (!center) return null;
+        const { camera, size } = get();
+        if (size.width <= 0 || size.height <= 0) return null;
+        camera.updateMatrixWorld();
+        tmpViewVec.copy(center).applyMatrix4(camera.matrixWorldInverse);
+        if (!(-tmpViewVec.z > 0)) return null;
+        center.project(camera);
+        return {
+          x: ((center.x + 1) / 2) * size.width,
+          y: ((1 - center.y) / 2) * size.height,
+        };
+      },
+      getBoneWorldMatrix: (objectId, bone) => {
+        const joint = getJointObject(objectId, bone);
+        if (!joint) return null;
+        joint.updateWorldMatrix(true, false);
+        return joint.matrixWorld.clone();
       },
       getRendererInfo: () => {
         const { render, memory, programs } = get().gl.info;
@@ -453,7 +605,15 @@ const SHADOW_MARGIN = 0.25;
 
 /** Bounding sphere of every character's reach, from the doc's placements (not the live pose, so it never jitters). */
 function useStageSphere(): { center: [number, number, number]; radius: number } {
-  const key = useScene((s) => s.doc.order.map((id) => (s.doc.objects[id]?.position ?? [0, 0, 0]).join(',')).join('|'));
+  const key = useScene((s) =>
+    s.doc.order
+      .filter((id) => {
+        const o = s.doc.objects[id];
+        return o && o.kind !== 'group' && !isEffectivelyHidden(s.doc, id) && !(o.kind === 'prop' && o.attachment);
+      })
+      .map((id) => (worldPosition(s.doc, id) ?? [0, 0, 0]).join(','))
+      .join('|'),
+  );
   return useMemo(() => {
     const pts = key
       .split('|')
@@ -553,7 +713,7 @@ function GroundShadows() {
 
   useFrame(() => {
     frame.current++;
-    const v = getSkeletonVersion();
+    const v = getSkeletonVersion() + getAnimalVersion() + getSceneObjectsVersion();
     if (v !== seen.current) {
       seen.current = v;
       dirty.current = true;
@@ -577,30 +737,6 @@ function GroundShadows() {
       frames={1}
       resolution={CONTACT_SHADOW_RESOLUTION[level]}
     />
-  );
-}
-
-function Ground() {
-  return (
-    <>
-      <mesh rotation-x={-Math.PI / 2} receiveShadow>
-        <planeGeometry args={[30, 30]} />
-        <shadowMaterial transparent opacity={0.28} />
-      </mesh>
-      <Grid
-        position={[0, 0.0005, 0]}
-        infiniteGrid
-        cellSize={0.25}
-        cellThickness={0.6}
-        cellColor="#3a3f47"
-        sectionSize={1}
-        sectionThickness={1}
-        sectionColor="#4d5560"
-        fadeDistance={22}
-        fadeStrength={1.5}
-      />
-      <GroundShadows />
-    </>
   );
 }
 
@@ -676,11 +812,11 @@ class CharacterBoundary extends Component<{ children: ReactNode }, { failed: boo
 }
 
 function Characters() {
-  // Only characters mount a mannequin; props and animals get their own renderers later.
+  // Only visible characters mount a mannequin; props and animals mount via SceneObjects.
   const ids = useScene((s) =>
-    s.doc.order.filter((id) => s.doc.objects[id]?.kind === 'character').length > 0
-      ? s.doc.order.filter((id) => s.doc.objects[id]?.kind === 'character').join('|')
-      : '',
+    s.doc.order
+      .filter((id) => s.doc.objects[id]?.kind === 'character' && !isEffectivelyHidden(s.doc, id))
+      .join('|'),
   );
   const list = ids ? ids.split('|') : [];
   return (
@@ -728,8 +864,10 @@ export function Viewport() {
       >
         <CanvasBackground />
         <Lights />
-        <Ground />
+        <EnvironmentBackdrop />
+        <GroundShadows />
         <Characters />
+        <SceneObjects />
         <Controller />
         <QualityProbe />
         <DprGovernor />

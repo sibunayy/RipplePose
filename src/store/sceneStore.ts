@@ -1,10 +1,9 @@
 import { create } from 'zustand';
 import { createDefaultDoc } from '../doc/defaults';
 import type { CameraState, SceneDoc } from '../doc/types';
-import type { HumanBone } from '../rig/humanBones';
 import { createHistory } from './history';
 
-export type Selection = { objectId: string; bone: HumanBone } | null;
+export type Selection = { objectId: string; bone: string } | null;
 export type Tool = 'select' | 'rotate';
 export type PoseMode = 'ik' | 'fk';
 

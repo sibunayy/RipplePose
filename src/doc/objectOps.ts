@@ -1,6 +1,22 @@
 import * as THREE from 'three';
 import { DEFAULT_BODY, RELAXED_POSE } from './defaults';
-import type { CharacterObject, GroupObject, SceneDoc, SceneObject, SceneObjectKind, Vec3 } from './types';
+import type {
+  AnimalObject,
+  AnimalSpecies,
+  CharacterObject,
+  EnvironmentId,
+  GroupObject,
+  PropKind,
+  PropObject,
+  Quat,
+  SceneDoc,
+  SceneObject,
+  SceneObjectKind,
+  Vec3,
+} from './types';
+import type { HumanBone } from '../rig/humanBones';
+import { PROP_LIBRARY } from '../scene/props';
+import { socketFor } from '../scene/attachment';
 
 /** Keeps the reference iPad at 60fps and respects the memory rule in PLAN.md. */
 export const MAX_CHARACTERS = 6;
@@ -134,6 +150,9 @@ export function duplicateObject(doc: SceneDoc, id: string): string | null {
     copy.id = idMap.get(oldId)!;
     copy.name = copyName(copy.name);
     if (copy.parentId) copy.parentId = idMap.get(copy.parentId) ?? copy.parentId;
+    if (copy.kind === 'prop' && copy.attachment && idMap.has(copy.attachment.objectId)) {
+      copy.attachment.objectId = idMap.get(copy.attachment.objectId)!;
+    }
     doc.objects[copy.id] = copy;
   }
 
@@ -147,8 +166,14 @@ export function duplicateObject(doc: SceneDoc, id: string): string | null {
 export function deleteObject(doc: SceneDoc, id: string): string[] {
   const ids = subtreeIds(doc, id);
   if (ids.length === 0) return [];
+  const removedSet = new Set(ids);
   for (const removed of ids) delete doc.objects[removed];
-  doc.order = doc.order.filter((oid) => !ids.includes(oid));
+  for (const o of Object.values(doc.objects)) {
+    if (o.kind === 'prop' && o.attachment && removedSet.has(o.attachment.objectId)) {
+      delete o.attachment;
+    }
+  }
+  doc.order = doc.order.filter((oid) => !removedSet.has(oid));
   return ids;
 }
 
@@ -321,4 +346,186 @@ export function isEffectivelyLocked(doc: SceneDoc, id: string): boolean {
     cursor = cursor.parentId ? doc.objects[cursor.parentId] : undefined;
   }
   return false;
+}
+
+const SCALE_MIN = 0.05;
+const SCALE_MAX = 20;
+
+const ANIMAL_LABEL: Record<AnimalSpecies, string> = {
+  cat: 'Cat',
+  dog: 'Dog',
+  bird: 'Bird',
+  horse: 'Horse',
+};
+
+function nextLabeledName(doc: SceneDoc, base: string): string {
+  const taken = new Set(Object.values(doc.objects).map((o) => o.name));
+  if (!taken.has(base)) return base;
+  let n = 2;
+  while (taken.has(`${base} ${n}`)) n++;
+  return `${base} ${n}`;
+}
+
+function nextNumberedName(doc: SceneDoc, base: string): string {
+  const taken = new Set(Object.values(doc.objects).map((o) => o.name));
+  let n = 1;
+  while (taken.has(`${base} ${n}`)) n++;
+  return `${base} ${n}`;
+}
+
+function nextFloorPosition(doc: SceneDoc, stepX: number, baseY = 0): Vec3 {
+  const placed = doc.order
+    .map((id) => doc.objects[id])
+    .filter((o): o is SceneObject => !!o && !(o.kind === 'prop' && o.attachment));
+  if (placed.length === 0) return [0, baseY, 0];
+  const rightmost = placed.reduce((a, b) => (b.position[0] > a.position[0] ? b : a));
+  return [Number((rightmost.position[0] + stepX).toFixed(2)), baseY, rightmost.position[2]];
+}
+
+function finiteVec3(next: Vec3, fallback: Vec3): Vec3 {
+  return [
+    Number.isFinite(next[0]) ? next[0] : fallback[0],
+    Number.isFinite(next[1]) ? next[1] : fallback[1],
+    Number.isFinite(next[2]) ? next[2] : fallback[2],
+  ];
+}
+
+function clampScale(n: number): number {
+  return Math.min(SCALE_MAX, Math.max(SCALE_MIN, n));
+}
+
+/** Adds a prop of kind `prop` to the scene (auto-named and placed on the floor) and returns it. */
+export function addProp(doc: SceneDoc, prop: PropKind, position?: Vec3): PropObject {
+  const spec = PROP_LIBRARY[prop];
+  const id = uniqueId(doc, 'prop');
+  const pos: Vec3 = position
+    ? finiteVec3(position, spec.defaultPosition)
+    : nextFloorPosition(doc, 0.7, spec.defaultPosition[1]);
+  const obj: PropObject = {
+    kind: 'prop',
+    id,
+    name: nextLabeledName(doc, spec.label),
+    prop,
+    variant: 0,
+    position: pos,
+    rotation: [0, 0, 0],
+    scale: [...spec.defaultScale],
+    visible: true,
+    locked: false,
+  };
+  doc.objects[id] = obj;
+  doc.order.push(id);
+  return obj;
+}
+
+/** Adds an animal of `species` to the scene and returns it. */
+export function addAnimal(doc: SceneDoc, species: AnimalSpecies, position?: Vec3): AnimalObject {
+  const id = uniqueId(doc, 'animal');
+  const pos: Vec3 = position ? finiteVec3(position, [0, 0, 0]) : nextFloorPosition(doc, 0.9, 0);
+  const obj: AnimalObject = {
+    kind: 'animal',
+    id,
+    name: nextLabeledName(doc, ANIMAL_LABEL[species]),
+    species,
+    position: pos,
+    rotation: [0, 0, 0],
+    scale: [1, 1, 1],
+    visible: true,
+    locked: false,
+    pose: {},
+  };
+  doc.objects[id] = obj;
+  doc.order.push(id);
+  return obj;
+}
+
+/** Adds an empty group to the scene and returns it. */
+export function addGroup(doc: SceneDoc, name?: string): GroupObject {
+  const id = uniqueId(doc, 'group');
+  const trimmed = name?.trim().slice(0, 60);
+  const group: GroupObject = {
+    kind: 'group',
+    id,
+    name: trimmed || nextNumberedName(doc, 'Group'),
+    position: [0, 0, 0],
+    rotation: [0, 0, 0],
+    scale: [1, 1, 1],
+    visible: true,
+    locked: false,
+  };
+  doc.objects[id] = group;
+  doc.order.push(id);
+  return group;
+}
+
+/**
+ * Updates an object's position, rotation, and/or scale.
+ * Refuses when effectively locked, clamps scale to `[0.05, 20]`, and ensures finite numbers.
+ */
+export function setObjectTransform(
+  doc: SceneDoc,
+  id: string,
+  patch: { position?: Vec3; rotation?: Vec3; scale?: Vec3 },
+): boolean {
+  const o = doc.objects[id];
+  if (!o || isEffectivelyLocked(doc, id)) return false;
+  if (patch.position) o.position = finiteVec3(patch.position, o.position);
+  if (patch.rotation) o.rotation = finiteVec3(patch.rotation, o.rotation);
+  if (patch.scale) {
+    const s = finiteVec3(patch.scale, o.scale);
+    o.scale = [clampScale(s[0]), clampScale(s[1]), clampScale(s[2])];
+  }
+  return true;
+}
+
+/**
+ * Attaches a prop to a character's `bone`, snapping via `overrideLocal` or `socketFor`.
+ * Clears `parentId` so group transforms do not double-apply with bone attachment.
+ */
+export function attachPropToBone(
+  doc: SceneDoc,
+  propId: string,
+  characterId: string,
+  bone: HumanBone,
+  overrideLocal?: { localPosition: Vec3; localQuat: Quat },
+): boolean {
+  const prop = doc.objects[propId];
+  const target = doc.objects[characterId];
+  if (!prop || prop.kind !== 'prop' || !target || target.kind !== 'character') return false;
+  const socket = overrideLocal ?? socketFor(prop.prop, bone);
+  prop.attachment = {
+    objectId: characterId,
+    bone,
+    localPosition: [...socket.localPosition],
+    localQuat: [...socket.localQuat],
+  };
+  if (prop.parentId) delete prop.parentId;
+  return true;
+}
+
+/**
+ * Detaches a prop from its bone, optionally writing `worldTransform` into its `position`/`rotation`
+ * so it stays at the exact world pose where it appeared.
+ */
+export function detachProp(
+  doc: SceneDoc,
+  propId: string,
+  worldTransform?: { position: Vec3; rotation: Vec3 },
+): boolean {
+  const prop = doc.objects[propId];
+  if (!prop || prop.kind !== 'prop' || !prop.attachment) return false;
+  delete prop.attachment;
+  if (worldTransform) {
+    prop.position = finiteVec3(worldTransform.position, prop.position);
+    prop.rotation = finiteVec3(worldTransform.rotation, prop.rotation);
+  }
+  return true;
+}
+
+export function setEnvironment(doc: SceneDoc, environment: EnvironmentId): void {
+  doc.environment = environment;
+}
+
+export function setGridVisible(doc: SceneDoc, grid: boolean): void {
+  doc.grid = grid;
 }

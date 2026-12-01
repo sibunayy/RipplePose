@@ -1,9 +1,40 @@
-import type { Quat, SceneDoc, CameraState, LimbId, PinEffector, PosingSettings, CharacterObject, Vec3 } from './doc/types';
+import type {
+  AnimalSpecies,
+  CameraState,
+  CharacterObject,
+  EnvironmentId,
+  LimbId,
+  PinEffector,
+  PosingSettings,
+  PropKind,
+  Quat,
+  SceneDoc,
+  Vec3,
+} from './doc/types';
 import { characterIn } from './doc/types';
-import { treeRows, worldPosition, type TreeRow } from './doc/objectOps';
-import { addCharacterToScene, deleteActiveCharacter, duplicateActiveCharacter, frameAll } from './ui/actions';
+import {
+  addAnimal,
+  addProp,
+  attachPropToBone,
+  setGridVisible,
+  setObjectTransform,
+  treeRows,
+  worldPosition,
+  type TreeRow,
+} from './doc/objectOps';
+import {
+  addAnimalToScene,
+  addCharacterToScene,
+  addPropToScene,
+  deleteActiveCharacter,
+  detachPropById,
+  duplicateActiveCharacter,
+  frameAll,
+  setSceneEnvironment,
+} from './ui/actions';
 import type { HumanBone } from './rig/humanBones';
 import { useScene, type PoseMode, type Selection } from './store/sceneStore';
+import { getAnimalJointScreenPoints } from './character/AnimalFigure';
 import { getJointScreenPoints } from './character/Mannequin';
 import { getQuality, getViewportBridge, setQuality, type RendererInfo } from './viewport/viewportBridge';
 import type { Level } from './platform/quality';
@@ -64,6 +95,15 @@ export interface RippleHooks {
   getPoleHandlePoint(objectId: string, limb: LimbId): { x: number; y: number } | null;
   togglePin(objectId: string, effector: PinEffector): void;
   setPosingSettings(patch: Partial<PosingSettings>): void;
+  addProp(kind: PropKind, position?: Vec3): string | null;
+  addAnimal(species: AnimalSpecies, position?: Vec3): string | null;
+  attachProp(propId: string, characterId: string, bone: HumanBone): boolean;
+  detachProp(propId: string): boolean;
+  setEnvironment(env: EnvironmentId): void;
+  setGridVisible(visible: boolean): void;
+  setObjectTransform(id: string, patch: { position?: Vec3; rotation?: Vec3; scale?: Vec3 }): boolean;
+  getObjectScreenPoint(id: string): { x: number; y: number } | null;
+  getAnimalJointScreenPoint(objectId: string, bone: string): { x: number; y: number } | null;
 }
 
 declare global {
@@ -145,5 +185,58 @@ export function installTestHooks(): void {
       useScene.getState().edit((d) => {
         Object.assign(d.posing, patch);
       }),
+    addProp: (kind, position) => {
+      if (position === undefined) return addPropToScene(kind);
+      let id: string | null = null;
+      useScene.getState().edit((d) => {
+        id = addProp(d, kind, position).id;
+      });
+      if (id) {
+        const next = useScene.getState();
+        next.select(null);
+        next.setActiveObject(id);
+      }
+      return id;
+    },
+    addAnimal: (species, position) => {
+      if (position === undefined) return addAnimalToScene(species);
+      let id: string | null = null;
+      useScene.getState().edit((d) => {
+        id = addAnimal(d, species, position).id;
+      });
+      if (id) {
+        const next = useScene.getState();
+        next.select(null);
+        next.setActiveObject(id);
+      }
+      return id;
+    },
+    attachProp: (propId, characterId, bone) => {
+      let ok = false;
+      useScene.getState().edit((d) => {
+        ok = attachPropToBone(d, propId, characterId, bone);
+      });
+      return ok;
+    },
+    detachProp: (propId) => detachPropById(propId),
+    setEnvironment: (env) => setSceneEnvironment(env),
+    setGridVisible: (visible) =>
+      useScene.getState().edit((d) => {
+        setGridVisible(d, visible);
+      }),
+    setObjectTransform: (id, patch) => {
+      let ok = false;
+      useScene.getState().edit((d) => {
+        ok = setObjectTransform(d, id, patch);
+      });
+      return ok;
+    },
+    getObjectScreenPoint: (id) => getViewportBridge()?.getObjectScreenPoint(id) ?? null,
+    getAnimalJointScreenPoint: (objectId, bone) => {
+      const vp = getViewportBridge();
+      if (!vp) return null;
+      const p = getAnimalJointScreenPoints(objectId, vp.getCamera(), vp.getSize()).find((j) => j.bone === bone);
+      return p && p.depth > 0 ? { x: p.x, y: p.y } : null;
+    },
   };
 }

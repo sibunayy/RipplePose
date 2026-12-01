@@ -1,5 +1,40 @@
 # Changelog
 
+## Phase 3 — Scene
+
+### What's new
+
+- Add up to 6 figures to your scene. Add, duplicate, switch between and delete them, copy a pose from one figure straight onto another, and tap **Frame all** to step back and see your whole scene at once.
+- A set of 22 matte-clay props: weapons (sword, shield, staff, bow, pistol), things to hold (cup, phone, book, bag, umbrella), things to wear (hat, glasses), furniture (chair, table, stool, bench) and studio shapes (cube, sphere, cylinder, cone, stairs, wall) — each in 5 clay shade swatches.
+- Snap a prop to a joint: one tap drops a sword into a hand, a hat onto a head, or glasses onto a face (or tap any joint you like). The prop then moves automatically with your pose. Detach it any time and it stays exactly where it looks.
+- Touch-friendly placement: drag an unlocked prop smoothly along the floor with a finger or the Pencil, then fine-tune **Height**, **Position**, **Turn** and **Size** with sliders in the Scene panel.
+- 8 backdrops plus a perspective grid you can switch on and off: Photo Studio cyclorama, Corner Room, City Street, Corner Café, Forest Clearing, City Rooftop, Grid-only, or None. Switching backdrops never moves your camera.
+- 4 rigged, posable animals: Cat, Dog, Bird (with **Perched**, **Wings Spread** and **Soaring** presets) and Horse. Each has working spine, neck, head, ear, tail, leg and wing joints you can turn one at a time.
+- A **Scene & Outliner** tab: a clean list of everything in your scene with one-tap **Hide/Show**, **Lock/Unlock**, **Rename**, **Duplicate**, **Group/Ungroup** and **Delete** — all touch-sized (44pt or more) whether your iPad is in landscape or portrait.
+
+### Not done yet
+
+Coming in Phases 4 to 8: your own lights and 12 lighting presets, HDRI skies, drag-to-light, focal length and composition overlays, render styles (toon, line art, depth), layered PSD/PNG export, and importing your own 3D models.
+
+A note about the placeholders, said honestly:
+
+- All 22 props, 8 backdrops and 4 animals are built in code from clean matte-clay shapes, so they match the mannequin, load instantly without internet, and keep your iPad's memory safe. They read clearly in silhouette for drawing reference. Because everything is data-driven, we can swap any prop or animal for a sculpted model later without changing how the app works.
+- Animals are posed joint-by-joint with the rotation rings. The human pose presets, drag-to-pose and the pose library don't apply to them.
+
+### Try this on your iPad
+
+1. Open https://sibunayy.github.io/RipplePose/ on your iPad, then open the **Scene** tab and add a second figure. It should appear beside the first.
+2. Pose the first figure, then copy that pose onto the second. The two should now stand the same way.
+3. Tap **Frame all** — the camera should step back so you can see your whole scene at once.
+4. Add a sword (Scene → Add → Weapons), then tap **Attach** and tap a hand. The sword should snap into the palm.
+5. Bend that arm. The sword should move with the hand and stay in the palm the whole time.
+6. Tap **Detach**. The sword should stay exactly where it is — it no longer follows the arm.
+7. Add a chair and drag it along the floor with a finger or Pencil. Then use the **Height**, **Position**, **Turn** and **Size** sliders to place it just so.
+8. Switch the backdrop to Corner Café, then Forest Clearing, then City Rooftop. Your camera should stay put each time. Switch the floor grid off, then back on.
+9. Add a Bird, then tap **Wings Spread**. The wings should open. Rotate one wing joint and watch it bend.
+10. In the **Outliner**, hide a figure, lock a prop, rename something, and group two objects together — then ungroup them.
+11. Two-finger tap to undo your last change, and three-finger tap to redo it.
+
 ## Phase 2 — Posing
 
 ### What's new

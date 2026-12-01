@@ -1,8 +1,9 @@
 import { use, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
+import { worldMatrix } from '../doc/objectOps';
 import { useScene } from '../store/sceneStore';
 import type { HumanBone } from '../rig/humanBones';
-import { characterIn } from '../doc/types';
+import { characterIn, type SceneObject } from '../doc/types';
 import { applyBody, type BindData } from './applyBody';
 import { createMannequinInstance, loadMannequinGltf, loadRigManifest, type MannequinInstance } from './mannequinAsset';
 
@@ -33,6 +34,10 @@ export interface JointScreenPoint {
 
 const tmpWorld = new THREE.Vector3();
 const tmpView = new THREE.Vector3();
+const tmpPos = new THREE.Vector3();
+const tmpQuat = new THREE.Quaternion();
+const tmpScale = new THREE.Vector3();
+const tmpMat = new THREE.Matrix4();
 
 /**
  * Projects every mapped bone of a mounted mannequin to canvas CSS pixels. Pass `out` to reuse its
@@ -124,10 +129,34 @@ export function Mannequin({ objectId }: { objectId: string }) {
     };
   }, [gltf.scene, manifest]);
   const rigMetricsRef = useRef({ rootScale: 1, footSoleOffset: 0 });
+  const groupRef = useRef<THREE.Group>(null);
   const obj = useScene((s) => characterIn(s.doc, objectId));
   const body = obj?.body;
   const pose = obj?.pose;
   const poseRootOffset = obj?.poseRootOffset;
+  const parentChainKey = useScene((s) => {
+    const parts: string[] = [];
+    let cur: SceneObject | undefined = s.doc.objects[objectId];
+    while (cur) {
+      parts.push(`${cur.id}:${cur.position.join(',')}:${cur.rotation.join(',')}:${cur.scale.join(',')}`);
+      cur = cur.parentId ? s.doc.objects[cur.parentId] : undefined;
+    }
+    return parts.join('|');
+  });
+
+  useLayoutEffect(() => {
+    const grp = groupRef.current;
+    if (!inst || !grp) return;
+    const m = worldMatrix(useScene.getState().doc, objectId, tmpMat);
+    if (m) {
+      m.decompose(tmpPos, tmpQuat, tmpScale);
+      grp.position.copy(tmpPos);
+      grp.quaternion.copy(tmpQuat);
+      grp.scale.copy(tmpScale);
+      grp.updateMatrixWorld(true);
+      skeletonVersion++;
+    }
+  }, [objectId, inst, parentChainKey]);
 
   useLayoutEffect(() => {
     if (inst && body && pose) {
@@ -160,7 +189,7 @@ export function Mannequin({ objectId }: { objectId: string }) {
 
   if (!obj || !inst) return null;
   return (
-    <group position={obj.position} rotation={obj.rotation} scale={obj.scale}>
+    <group ref={groupRef}>
       <primitive object={inst.root} />
     </group>
   );

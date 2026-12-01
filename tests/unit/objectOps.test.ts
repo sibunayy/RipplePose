@@ -2,15 +2,23 @@ import { describe, expect, it } from 'vitest';
 import { createDefaultDoc, RELAXED_POSE } from '../../src/doc/defaults';
 import {
   MAX_CHARACTERS,
+  addAnimal,
   addCharacter,
+  addGroup,
+  addProp,
+  attachPropToBone,
   countCharacters,
   deleteObject,
+  detachProp,
   duplicateObject,
   groupObjects,
   isEffectivelyHidden,
   isEffectivelyLocked,
   renameObject,
+  setEnvironment,
+  setGridVisible,
   setLocked,
+  setObjectTransform,
   setVisible,
   subtreeIds,
   treeRows,
@@ -18,8 +26,9 @@ import {
   uniqueId,
   worldPosition,
 } from '../../src/doc/objectOps';
-import { characterIn } from '../../src/doc/types';
+import { characterIn, isProp } from '../../src/doc/types';
 import type { SceneDoc } from '../../src/doc/types';
+import { socketFor } from '../../src/scene/attachment';
 
 const doc = (): SceneDoc => createDefaultDoc();
 
@@ -224,5 +233,164 @@ describe('tree helpers', () => {
     const d = doc();
     expect(uniqueId(d, 'character')).toBe('char-2');
     expect(uniqueId(d, 'character', new Set(['char-2']))).toBe('char-3');
+  });
+});
+
+describe('addProp / addAnimal / addGroup', () => {
+  it('adds props with auto-incrementing names, floor y=0, and draw order', () => {
+    const d = doc();
+    const first = addProp(d, 'sword');
+    const second = addProp(d, 'sword');
+    const placed = addProp(d, 'chair', [2, 0, -1]);
+
+    expect(first.id).toBe('prop-1');
+    expect(first.name).toBe('Sword');
+    expect(first.position[1]).toBe(0);
+    expect(first.position[0]).toBeGreaterThan(0);
+
+    expect(second.id).toBe('prop-2');
+    expect(second.name).toBe('Sword 2');
+    expect(second.position[0]).toBeGreaterThan(first.position[0]);
+
+    expect(placed.name).toBe('Chair');
+    expect(placed.position).toEqual([2, 0, -1]);
+    expect(d.order).toEqual(['char-1', 'prop-1', 'prop-2', 'prop-3']);
+  });
+
+  it('adds animals with species names and auto-numbering', () => {
+    const d = doc();
+    const cat1 = addAnimal(d, 'cat');
+    const dog = addAnimal(d, 'dog');
+    const bird = addAnimal(d, 'bird');
+    const horse = addAnimal(d, 'horse', [-1, 0, 2]);
+    const cat2 = addAnimal(d, 'cat');
+
+    expect(cat1.name).toBe('Cat');
+    expect(dog.name).toBe('Dog');
+    expect(bird.name).toBe('Bird');
+    expect(horse.name).toBe('Horse');
+    expect(horse.position).toEqual([-1, 0, 2]);
+    expect(cat2.name).toBe('Cat 2');
+    expect(cat1.pose).toEqual({});
+  });
+
+  it('adds empty groups with optional custom name', () => {
+    const d = doc();
+    const g1 = addGroup(d);
+    const g2 = addGroup(d, '  Stage Props  ');
+    expect(g1.kind).toBe('group');
+    expect(g1.name).toBe('Group 1');
+    expect(g2.name).toBe('Stage Props');
+    expect(d.order).toContain(g1.id);
+    expect(d.order).toContain(g2.id);
+  });
+});
+
+describe('setObjectTransform', () => {
+  it('updates position, rotation, and clamps scale to [0.05, 20]', () => {
+    const d = doc();
+    const prop = addProp(d, 'cube');
+    expect(
+      setObjectTransform(d, prop.id, {
+        position: [1.5, 0.5, -2],
+        rotation: [0.1, 0.2, 0.3],
+        scale: [0.001, 50, 2],
+      }),
+    ).toBe(true);
+    expect(prop.position).toEqual([1.5, 0.5, -2]);
+    expect(prop.rotation).toEqual([0.1, 0.2, 0.3]);
+    expect(prop.scale).toEqual([0.05, 20, 2]);
+  });
+
+  it('sanitizes non-finite numbers by keeping existing finite components', () => {
+    const d = doc();
+    const prop = addProp(d, 'cube', [1, 2, 3]);
+    expect(
+      setObjectTransform(d, prop.id, {
+        position: [Number.NaN, 5, Number.POSITIVE_INFINITY],
+        scale: [Number.NaN, 0.01, Number.NEGATIVE_INFINITY],
+      }),
+    ).toBe(true);
+    expect(prop.position).toEqual([1, 5, 3]);
+    expect(prop.scale).toEqual([1, 0.05, 1]);
+  });
+
+  it('refuses transforms when the object or an ancestor group is locked', () => {
+    const d = doc();
+    const prop = addProp(d, 'cube', [1, 0, 0]);
+    setLocked(d, prop.id, true);
+    expect(setObjectTransform(d, prop.id, { position: [9, 0, 0] })).toBe(false);
+    expect(prop.position).toEqual([1, 0, 0]);
+
+    setLocked(d, prop.id, false);
+    const g = groupObjects(d, [prop.id])!;
+    setLocked(d, g, true);
+    expect(setObjectTransform(d, prop.id, { position: [9, 0, 0] })).toBe(false);
+    expect(setObjectTransform(d, 'missing', { position: [1, 1, 1] })).toBe(false);
+  });
+});
+
+describe('attachPropToBone / detachProp', () => {
+  it('attaches a prop using socketFor, clears parentId, and detaches cleanly', () => {
+    const d = doc();
+    const sword = addProp(d, 'sword');
+    const g = groupObjects(d, [sword.id])!;
+    expect(sword.parentId).toBe(g);
+
+    expect(attachPropToBone(d, sword.id, 'char-1', 'leftHand')).toBe(true);
+    expect(sword.parentId).toBeUndefined();
+    expect(sword.attachment).toEqual({
+      objectId: 'char-1',
+      bone: 'leftHand',
+      ...socketFor('sword', 'leftHand'),
+    });
+
+    expect(detachProp(d, sword.id, { position: [0.5, 1.1, 0.2], rotation: [0.1, 0.2, 0.3] })).toBe(true);
+    expect(sword.attachment).toBeUndefined();
+    expect(sword.position).toEqual([0.5, 1.1, 0.2]);
+    expect(sword.rotation).toEqual([0.1, 0.2, 0.3]);
+
+    // Already detached returns false.
+    expect(detachProp(d, sword.id)).toBe(false);
+  });
+
+  it('supports overrideLocal and rejects invalid targets or non-props', () => {
+    const d = doc();
+    const cup = addProp(d, 'cup');
+    const cat = addAnimal(d, 'cat');
+
+    expect(attachPropToBone(d, cat.id, 'char-1', 'rightHand')).toBe(false);
+    expect(attachPropToBone(d, cup.id, cup.id, 'rightHand')).toBe(false);
+    expect(attachPropToBone(d, cup.id, 'missing', 'rightHand')).toBe(false);
+
+    const custom = { localPosition: [0.1, 0.2, 0.3] as [number, number, number], localQuat: [0, 0, 0, 1] as [number, number, number, number] };
+    expect(attachPropToBone(d, cup.id, 'char-1', 'head', custom)).toBe(true);
+    expect(cup.attachment?.localPosition).toEqual([0.1, 0.2, 0.3]);
+  });
+
+  it('remaps attachment.objectId on group duplicate and clears orphaned attachments on character delete', () => {
+    const d = doc();
+    const hat = addProp(d, 'hat');
+    attachPropToBone(d, hat.id, 'char-1', 'head');
+    const groupId = groupObjects(d, ['char-1', hat.id])!;
+
+    const dupGroupId = duplicateObject(d, groupId)!;
+    const dupChildren = Object.values(d.objects).filter((o) => o.parentId === dupGroupId);
+    const dupChar = dupChildren.find((o) => o.kind === 'character')!;
+    const dupHat = dupChildren.find(isProp)!;
+    expect(dupHat.attachment?.objectId).toBe(dupChar.id);
+
+    deleteObject(d, dupChar.id);
+    expect(dupHat.attachment).toBeUndefined();
+  });
+});
+
+describe('setEnvironment / setGridVisible', () => {
+  it('updates environment and grid visibility on the doc', () => {
+    const d = doc();
+    setEnvironment(d, 'cafe');
+    setGridVisible(d, false);
+    expect(d.environment).toBe('cafe');
+    expect(d.grid).toBe(false);
   });
 });

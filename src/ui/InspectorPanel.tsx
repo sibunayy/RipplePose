@@ -2,27 +2,30 @@ import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
 import { useScene } from '../store/sceneStore';
 import { BodyControls } from './BodyPanel';
 import { HandsPanel } from './HandsPanel';
-import { BodyIcon, HandIcon, IconPanelClose, LibraryIcon, PoseIcon } from './icons';
+import { BodyIcon, HandIcon, IconPanelClose, LibraryIcon, PoseIcon, SceneIcon } from './icons';
 import { LibraryPanel } from './LibraryPanel';
 import { PosePanel } from './PosePanel';
+import { ScenePanel } from './ScenePanel';
 import { IconButton } from './ToolRail';
 import { useUi, type InspectorTab } from './uiStore';
 
 export const TAB_LABELS: Record<InspectorTab, string> = {
+  scene: 'Scene',
   pose: 'Pose',
   hands: 'Hands',
   library: 'Library',
   body: 'Body',
 };
 
-const TABS: readonly { id: InspectorTab; icon: ReactNode }[] = [
-  { id: 'pose', icon: <PoseIcon /> },
-  { id: 'hands', icon: <HandIcon /> },
-  { id: 'library', icon: <LibraryIcon /> },
-  { id: 'body', icon: <BodyIcon /> },
+const TABS: readonly { id: InspectorTab; label: string; Icon: () => ReactNode }[] = [
+  { id: 'scene', label: 'Scene', Icon: SceneIcon },
+  { id: 'pose', label: 'Pose', Icon: PoseIcon },
+  { id: 'hands', label: 'Hands', Icon: HandIcon },
+  { id: 'library', label: 'Library', Icon: LibraryIcon },
+  { id: 'body', label: 'Body', Icon: BodyIcon },
 ];
 
-/** Four-section switcher shared by the wide right panel and the compact bottom sheet. */
+/** Five-section switcher shared by the wide right panel and the compact bottom sheet. */
 export function InspectorTabs() {
   const activeTab = useUi((s) => s.activeTab);
   const setActiveTab = useUi((s) => s.setActiveTab);
@@ -53,8 +56,8 @@ export function InspectorTabs() {
             tabIndex={selected ? 0 : -1}
             onClick={() => setActiveTab(tab.id)}
           >
-            {tab.icon}
-            <span>{TAB_LABELS[tab.id]}</span>
+            <tab.Icon />
+            <span>{tab.label}</span>
           </button>
         );
       })}
@@ -66,6 +69,8 @@ export function InspectorTabs() {
 export function InspectorTabContent() {
   const activeTab = useUi((s) => s.activeTab);
   switch (activeTab) {
+    case 'scene':
+      return <ScenePanel />;
     case 'pose':
       return <PosePanel />;
     case 'hands':
@@ -77,7 +82,7 @@ export function InspectorTabContent() {
   }
 }
 
-/** Landscape right panel (320px), hosting the Pose, Hands, Library and Body tabs. */
+/** Landscape right panel (320px), hosting the Scene, Pose, Hands, Library and Body tabs. */
 export function InspectorPanel() {
   const open = useUi((s) => s.panelOpen);
   const setOpen = useUi((s) => s.setPanelOpen);

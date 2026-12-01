@@ -45,13 +45,15 @@ export type PointerSample = {
 
 export type HitTarget =
   | { kind: 'joint'; bone: HumanBone; objectId: string }
+  | { kind: 'animalJoint'; bone: string; objectId: string }
   | { kind: 'gizmo'; axis: 'x' | 'y' | 'z' | 'view' | 'free' }
   | {
       kind: 'ikHandle';
       effector: 'leftHand' | 'rightHand' | 'leftFoot' | 'rightFoot' | 'hips' | 'head' | 'chest';
       objectId: string;
     }
-  | { kind: 'poleHandle'; limb: 'leftArm' | 'rightArm' | 'leftLeg' | 'rightLeg'; objectId: string };
+  | { kind: 'poleHandle'; limb: 'leftArm' | 'rightArm' | 'leftLeg' | 'rightLeg'; objectId: string }
+  | { kind: 'object'; objectId: string };
 
 export type Intent =
   | { kind: 'orbit'; dx: number; dy: number }
@@ -360,6 +362,7 @@ export function createGestureArbiter(hitTest: HitTestFn): GestureArbiter {
     // The free disc (over the selected joint), joints, and IK effector handles still long-press.
     if (mode.target?.kind === 'gizmo' && mode.target.axis !== 'free') return [];
     if (mode.target?.kind === 'poleHandle') return [];
+    if (mode.target?.kind === 'object' || mode.target?.kind === 'animalJoint') return [];
     const p = ptrs.get(mode.id);
     if (!p || p.type !== 'touch') return [];
     if (t - p.st < LONG_PRESS_MS || p.maxD > LONG_PRESS_SLOP_PX) return [];

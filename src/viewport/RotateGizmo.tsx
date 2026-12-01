@@ -1,10 +1,12 @@
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
+import { getAnimalJointObject, getAnimalVersion } from '../character/AnimalFigure';
 import { getJointObject, getSkeletonVersion } from '../character/Mannequin';
+import { isEffectivelyHidden, isEffectivelyLocked } from '../doc/objectOps';
 import type { Quat } from '../doc/types';
-import { characterIn } from '../doc/types';
 import type { HumanBone } from '../rig/humanBones';
 import { clampBoneRotation } from '../rig/jointLimits';
+import { clampAnimalBone } from '../scene/animals';
 import { useScene } from '../store/sceneStore';
 import {
   AXIS_RING_RADIUS_PX,
@@ -35,7 +37,7 @@ type Size = { width: number; height: number };
 
 export interface GizmoLayout {
   objectId: string;
-  bone: HumanBone;
+  bone: string;
   centerWorld: THREE.Vector3;
   center: V2;
   /** Distance of the joint in front of the camera (m). */
@@ -83,14 +85,24 @@ const shared: GizmoLayout = {
   front: { x: ring(() => false), y: ring(() => false), z: ring(() => false) },
 };
 
+function getSelectedBoneObject(objectId: string, bone: string): THREE.Object3D | null {
+  const doc = useScene.getState().doc;
+  if (isEffectivelyHidden(doc, objectId) || isEffectivelyLocked(doc, objectId)) return null;
+  const obj = doc.objects[objectId];
+  if (!obj) return null;
+  if (obj.kind === 'character') return getJointObject(objectId, bone as HumanBone);
+  if (obj.kind === 'animal') return getAnimalJointObject(objectId, bone);
+  return null;
+}
+
 /**
- * The gizmo for the current selection in screen space, or null when nothing (visible) is selected.
+ * The gizmo for the current selection in screen space, or null when nothing (visible/unlocked) is selected.
  * Allocation-free: the result is a shared object overwritten by the next call.
  */
 export function computeGizmoLayout(camera: THREE.Camera, size: Size): GizmoLayout | null {
   const sel = useScene.getState().selection;
   if (!sel || size.width <= 0 || size.height <= 0) return null;
-  const bone = getJointObject(sel.objectId, sel.bone);
+  const bone = getSelectedBoneObject(sel.objectId, sel.bone);
   if (!bone) return null;
   camera.updateMatrixWorld();
   const L = shared;
@@ -128,7 +140,7 @@ export const gizmoUi: { hover: GizmoAxis | null; active: GizmoAxis | null } = { 
 
 export interface GizmoDrag {
   objectId: string;
-  bone: HumanBone;
+  bone: string;
   axis: GizmoAxis;
   /** The pose quat for the pointer at (x, y), or null while it hasn't actually rotated anything. */
   update(x: number, y: number): Quat | null;
@@ -146,8 +158,14 @@ export function beginGizmoDrag(axis: GizmoAxis, x: number, y: number, camera: TH
   const layout = computeGizmoLayout(camera, size);
   if (!layout) return null;
   const { objectId, bone } = layout;
-  const boneObj = getJointObject(objectId, bone)!;
-  const pose0: Quat = characterIn(useScene.getState().doc, objectId)?.pose[bone] ?? IDENTITY;
+  const doc = useScene.getState().doc;
+  if (isEffectivelyHidden(doc, objectId) || isEffectivelyLocked(doc, objectId)) return null;
+  const obj = doc.objects[objectId];
+  if (!obj || (obj.kind !== 'character' && obj.kind !== 'animal')) return null;
+  const boneObj = getSelectedBoneObject(objectId, bone);
+  if (!boneObj) return null;
+  const pose0: Quat =
+    obj.kind === 'character' ? (obj.pose[bone as HumanBone] ?? IDENTITY) : (obj.pose[bone] ?? IDENTITY);
   // parentWorld · rest = boneWorld · pose⁻¹ (bone.quaternion = rest · pose).
   const p0 = new THREE.Quaternion(...pose0).normalize();
   const frame = boneObj.getWorldQuaternion(new THREE.Quaternion()).multiply(p0.invert());
@@ -170,7 +188,9 @@ export function beginGizmoDrag(axis: GizmoAxis, x: number, y: number, camera: TH
       if (angle !== 0) moved = true;
       if (!moved) return null;
       const nextQ = rotateAboutAxis(pose0, [r.axis.x, r.axis.y, r.axis.z], angle, frameQ);
-      return useScene.getState().doc.posing.jointLimits ? clampBoneRotation(bone, nextQ) : nextQ;
+      if (!useScene.getState().doc.posing.jointLimits) return nextQ;
+      if (obj.kind === 'character') return clampBoneRotation(bone as HumanBone, nextQ);
+      return clampAnimalBone(obj.species, bone, nextQ);
     },
   };
 }
@@ -212,8 +232,8 @@ export function RotateGizmo() {
     const q = <T extends SVGElement>(sel: string) => g.querySelector<T>(sel)!;
     const changed = createFrameChangeDetector();
     return onViewportFrame((camera, size) => {
-      const { selection } = useScene.getState();
-      if (!changed(camera, size, getSkeletonVersion(), selection, gizmoUi.hover, gizmoUi.active)) return;
+      const { selection, revision } = useScene.getState();
+      if (!changed(camera, size, getSkeletonVersion(), getAnimalVersion(), selection, revision, gizmoUi.hover, gizmoUi.active)) return;
       const layout = computeGizmoLayout(camera, size);
       if (!layout) {
         g.style.display = 'none';

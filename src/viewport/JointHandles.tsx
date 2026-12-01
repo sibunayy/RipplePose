@@ -1,7 +1,14 @@
 import { useEffect, useRef } from 'react';
+import {
+  getAnimalJointScreenPoints,
+  getAnimalVersion,
+  type AnimalJointScreenPoint,
+} from '../character/AnimalFigure';
 import { getJointScreenPoints, getSkeletonVersion, type JointScreenPoint } from '../character/Mannequin';
+import { isEffectivelyHidden, isEffectivelyLocked } from '../doc/objectOps';
 import type { PinEffector } from '../doc/types';
-import { characterIn } from '../doc/types';
+import { characterIn, isAnimal } from '../doc/types';
+import { HUMAN_BONES, type HumanBone } from '../rig/humanBones';
 import { useScene } from '../store/sceneStore';
 import {
   IK_EFFECTORS,
@@ -24,6 +31,7 @@ export const POLE_COLOR = '#4fd1ff';
 export const HOVER_COLOR = '#ffe14d';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
+const HUMAN_BONE_SET = new Set<string>(HUMAN_BONES);
 const IK_EFFECTOR_SET = new Set<string>(IK_EFFECTORS);
 const PIN_EFFECTORS: readonly PinEffector[] = ['leftHand', 'rightHand', 'leftFoot', 'rightFoot'];
 
@@ -57,6 +65,7 @@ export function JointHandles() {
     const ikBadges = new Map<string, IkBadgeNodes>();
     const poles = new Map<string, PoleNodes>();
     const points: JointScreenPoint[] = [];
+    const animalPoints: AnimalJointScreenPoint[] = [];
     const ikPoints: IkHandleScreenPoint[] = [];
     const seenDots = new Set<string>();
     const seenFkPins = new Set<string>();
@@ -69,9 +78,21 @@ export function JointHandles() {
       const activeId = selection?.objectId ?? activeObjectId ?? doc.order[0];
       const hoverKey = ikTargetKey(ikUi.hover);
       const activeKey = ikTargetKey(ikUi.active);
-      // Nothing moved (camera, skeletons, selection, characters, mode, pins, hover): keep last frame's DOM.
+      // Nothing moved (camera, skeletons, animals, selection, characters, mode, pins, hover): keep last frame's DOM.
       if (
-        !changed(camera, size, getSkeletonVersion(), selection, doc.order, poseMode, revision, hoverKey, activeKey, activeId)
+        !changed(
+          camera,
+          size,
+          getSkeletonVersion(),
+          getAnimalVersion(),
+          selection,
+          doc.order,
+          poseMode,
+          revision,
+          hoverKey,
+          activeKey,
+          activeId,
+        )
       ) {
         return;
       }
@@ -83,11 +104,54 @@ export function JointHandles() {
       halo.style.display = 'none';
 
       for (const objectId of doc.order) {
+        if (isEffectivelyHidden(doc, objectId) || isEffectivelyLocked(doc, objectId)) continue;
+        const rawObj = doc.objects[objectId];
+        if (!rawObj) continue;
+
+        if (isAnimal(rawObj)) {
+          if (objectId !== activeId) continue;
+          const selBone = selection?.objectId === objectId ? selection.bone : null;
+          const aPts = getAnimalJointScreenPoints(objectId, camera, size, animalPoints);
+          for (const p of aPts) {
+            const key = `${objectId}:${p.bone}`;
+            seenDots.add(key);
+            let dot = dots.get(key);
+            if (!dot) {
+              dot = document.createElementNS(SVG_NS, 'circle');
+              dot.setAttribute('data-bone', key);
+              dot.setAttribute('stroke', 'rgba(16,18,22,0.85)');
+              dot.setAttribute('stroke-width', '2');
+              g.appendChild(dot);
+              dots.set(key, dot);
+            }
+            const visible = p.depth > 0;
+            dot.style.display = visible ? '' : 'none';
+            const selected = selBone === p.bone;
+            if (visible) {
+              dot.setAttribute('cx', p.x.toFixed(1));
+              dot.setAttribute('cy', p.y.toFixed(1));
+              dot.setAttribute('r', String((selected ? HANDLE_SELECTED_PX : HANDLE_PX) / 2));
+              dot.setAttribute('fill', selected ? ACCENT : 'rgba(240,242,245,0.92)');
+              dot.setAttribute('data-selected', String(selected));
+            }
+            if (selected && p.depth > 0) {
+              halo.style.display = '';
+              halo.setAttribute('cx', p.x.toFixed(1));
+              halo.setAttribute('cy', p.y.toFixed(1));
+              if (visible && g.lastChild !== dot) g.appendChild(dot);
+            }
+          }
+          continue;
+        }
+
         const obj = characterIn(doc, objectId);
         if (!obj) continue;
         /** Only the figure you are working on gets IK badges and full-strength handles. */
         const isActive = objectId === activeId;
-        const selBone = selection?.objectId === objectId ? selection.bone : null;
+        const selBone =
+          selection?.objectId === objectId && HUMAN_BONE_SET.has(selection.bone)
+            ? (selection.bone as HumanBone)
+            : null;
         const jointPts = getJointScreenPoints(objectId, camera, size, points);
 
         for (const p of jointPts) {

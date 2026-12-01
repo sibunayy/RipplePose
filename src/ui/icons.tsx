@@ -308,3 +308,122 @@ export const LimitsIcon = () => (
     <path d="M12 15.5A7 7 0 0 1 9.5 10.1" />
   </Glyph>
 );
+
+/* ---------- Scene tab: outliner, transforms, props, environments ---------- */
+
+/** Stacked layers: the Scene tab and its outliner. */
+export const SceneIcon = () => (
+  <Glyph>
+    <path d="m10 2.9 6.4 3.3-6.4 3.3-6.4-3.3z" />
+    <path d="m3.6 9.9 6.4 3.3 6.4-3.3" />
+    <path d="m3.6 13.3 6.4 3.3 6.4-3.3" />
+  </Glyph>
+);
+
+/** Visible eye: the object is drawn. */
+export const EyeIcon = () => (
+  <Glyph>
+    <path d="M2.3 10S5.1 5.4 10 5.4 17.7 10 17.7 10 14.9 14.6 10 14.6 2.3 10 2.3 10z" />
+    <circle cx="10" cy="10" r="2.2" />
+  </Glyph>
+);
+
+/** Slashed eye: the object is hidden. */
+export const EyeOffIcon = () => (
+  <Glyph>
+    <path d="M3.4 7.2A13.4 13.4 0 0 1 10 5.4c4.9 0 7.7 4.6 7.7 4.6a13.4 13.4 0 0 1-2.3 2.8" />
+    <path d="M14.3 13.6a8.7 8.7 0 0 1-4.3 1C5.1 14.6 2.3 10 2.3 10a13.4 13.4 0 0 1 2.2-2.7" />
+    <path d="m4 4 12 12" />
+  </Glyph>
+);
+
+/** Closed padlock: the object is locked. */
+export const LockIcon = () => (
+  <Glyph>
+    <rect x="4.5" y="8.7" width="11" height="7.7" rx="2" />
+    <path d="M7.1 8.7V7a2.9 2.9 0 0 1 5.8 0v1.7" />
+    <path d="M10 12v1.3" />
+  </Glyph>
+);
+
+/** Open padlock: the object is unlocked. */
+export const UnlockIcon = () => (
+  <Glyph>
+    <rect x="4.5" y="8.7" width="11" height="7.7" rx="2" />
+    <path d="M7.1 8.7V7a2.9 2.9 0 0 1 5.6-1.1" />
+    <path d="M10 12v1.3" />
+  </Glyph>
+);
+
+/** Grouped brackets: several objects filed under one parent. */
+export const GroupIcon = () => (
+  <Glyph>
+    <path d="M7.2 3.6H4.6a1 1 0 0 0-1 1v10.8a1 1 0 0 0 1 1h2.6" />
+    <path d="M12.8 3.6h2.6a1 1 0 0 1 1 1v10.8a1 1 0 0 1-1 1h-2.6" />
+    <rect x="7.5" y="7.2" width="5" height="5.6" rx="1.2" />
+  </Glyph>
+);
+
+/** Brackets pushed apart: take the group's children back out. */
+export const UngroupIcon = () => (
+  <Glyph>
+    <path d="M6.4 3.8H4.8a1.2 1.2 0 0 0-1.2 1.2v10a1.2 1.2 0 0 0 1.2 1.2h1.6" />
+    <path d="M13.6 3.8h1.6a1.2 1.2 0 0 1 1.2 1.2v10a1.2 1.2 0 0 1-1.2 1.2h-1.6" />
+    <path d="M7.4 10h5.2" />
+    <path d="m9 8.4-1.6 1.6L9 11.6" />
+    <path d="m11 8.4 1.6 1.6L11 11.6" />
+  </Glyph>
+);
+
+/** Chain link: snap a prop to a joint. */
+export const AttachIcon = () => (
+  <Glyph>
+    <path d="M8.6 11.4a3 3 0 0 0 4.2 0l2-2a3 3 0 0 0-4.2-4.2l-1.1 1.1" />
+    <path d="M11.4 8.6a3 3 0 0 0-4.2 0l-2 2a3 3 0 0 0 4.2 4.2l1.1-1.1" />
+  </Glyph>
+);
+
+/** Broken link: leave the prop where it looks. */
+export const DetachIcon = () => (
+  <Glyph>
+    <path d="M8.8 11.2 7.4 12.6a2.7 2.7 0 0 1-3.8-3.8l1.4-1.4" />
+    <path d="M11.2 8.8 12.6 7.4a2.7 2.7 0 0 1 3.8 3.8l-1.4 1.4" />
+  </Glyph>
+);
+
+/** A 3D cube: a prop object. */
+export const CubeIcon = () => (
+  <Glyph>
+    <path d="m10 2.8 6.2 3.4v7.6L10 17.2 3.8 13.8V6.2z" />
+    <path d="m3.8 6.2 6.2 3.4 6.2-3.4" />
+    <path d="M10 9.6v7.6" />
+  </Glyph>
+);
+
+/** Paw print: an animal object. */
+export const PawIcon = () => (
+  <Glyph>
+    <ellipse cx="4.9" cy="7.5" rx="1.2" ry="1.6" />
+    <ellipse cx="8.3" cy="5.7" rx="1.2" ry="1.6" />
+    <ellipse cx="11.7" cy="5.7" rx="1.2" ry="1.6" />
+    <ellipse cx="15.1" cy="7.5" rx="1.2" ry="1.6" />
+    <path d="M10 9.7c2.3 0 4.2 1.6 4.2 3.2S12.3 16 10 16s-4.2-1.5-4.2-3.1S7.7 9.7 10 9.7z" />
+  </Glyph>
+);
+
+/** Framed landscape: the scene's backdrop. */
+export const BackdropIcon = () => (
+  <Glyph>
+    <rect x="3" y="3.8" width="14" height="12.4" rx="2" />
+    <path d="m5.4 13.6 3.1-3.6 2.1 2.3 1.9-2.2 2.1 3.5" />
+    <circle cx="12.9" cy="7.6" r="1.1" />
+  </Glyph>
+);
+
+/** Pencil: rename an object in place. */
+export const EditIcon = () => (
+  <Glyph>
+    <path d="M4.6 15.4 5.4 12 13.2 4.2a1.6 1.6 0 0 1 2.3 0l.3.3a1.6 1.6 0 0 1 0 2.3L8 14.6z" />
+    <path d="m11.9 5.5 2.6 2.6" />
+  </Glyph>
+);

@@ -10,7 +10,7 @@ export const SHEET_SNAP: Record<Exclude<SheetSnap, 'closed'>, number> = { peek: 
 export type JointMenu = { x: number; y: number; objectId: string; bone: HumanBone };
 
 /** Sections of the shared inspector, in the right panel and the bottom sheet. */
-export type InspectorTab = 'pose' | 'hands' | 'library' | 'body';
+export type InspectorTab = 'scene' | 'pose' | 'hands' | 'library' | 'body';
 
 /** A pose copied in memory: bone rotations plus the hips offset that goes with them. */
 export interface CopiedPose {
@@ -29,6 +29,10 @@ interface UiState {
   activeTab: InspectorTab;
   /** Last copied pose, held in memory only — never saved, never in undo history. */
   copiedPose: CopiedPose | null;
+  /** Outliner rows ticked for multi-select (Group works on these). View-only, never saved. */
+  selectedIds: string[];
+  /** The prop waiting for a joint tap ("Attach to joint" mode); null when not attaching. */
+  attachingPropId: string | null;
   setFocusMode: (on: boolean) => void;
   setPanelOpen: (open: boolean) => void;
   setSheet: (s: SheetSnap) => void;
@@ -36,6 +40,9 @@ interface UiState {
   closeMenu: () => void;
   setActiveTab: (tab: InspectorTab) => void;
   setCopiedPose: (copied: CopiedPose | null) => void;
+  toggleSelectedId: (id: string) => void;
+  clearSelectedIds: () => void;
+  setAttachingPropId: (id: string | null) => void;
 }
 
 /** View-only UI state: never saved, never in undo history. */
@@ -46,6 +53,8 @@ export const useUi = create<UiState>((set) => ({
   menu: null,
   activeTab: 'pose',
   copiedPose: null,
+  selectedIds: [],
+  attachingPropId: null,
   setFocusMode: (focusMode) => set({ focusMode, menu: null }),
   setPanelOpen: (panelOpen) => set({ panelOpen }),
   setSheet: (sheet) => set({ sheet }),
@@ -53,4 +62,12 @@ export const useUi = create<UiState>((set) => ({
   closeMenu: () => set({ menu: null }),
   setActiveTab: (activeTab) => set({ activeTab }),
   setCopiedPose: (copiedPose) => set({ copiedPose }),
+  toggleSelectedId: (id) =>
+    set((s) => ({
+      selectedIds: s.selectedIds.includes(id)
+        ? s.selectedIds.filter((other) => other !== id)
+        : [...s.selectedIds, id],
+    })),
+  clearSelectedIds: () => set({ selectedIds: [] }),
+  setAttachingPropId: (attachingPropId) => set({ attachingPropId }),
 }));

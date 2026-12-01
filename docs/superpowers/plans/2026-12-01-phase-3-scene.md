@@ -131,47 +131,48 @@ Wave 1 adds an explicit regression test for this (two instances, unmount one, th
 
 **Exit gate:** `typecheck`, `test`, `e2e`, CI WebKit, `reviewer` audit.
 
-- [ ] **Build the procedural prop library** (`src/scene/props.ts`) — ~25 items across weapon / holdable / wearable / furniture / primitive, each with a declared grip.
-- [ ] **Render props from the doc** (`SceneObjects.tsx`), sharing one clay material.
-- [ ] **Place an object**: ground-plane drag through the arbiter (new `translateHandle` intent) plus panel controls for height, rotation and scale — touch-first, no mouse-style 3-axis gizmo unless decision #4 says otherwise.
-- [ ] **Attach to a bone**: "Attach to joint" mode, tap a joint, prop snaps to that bone via `socketFor`, follows the pose; "Detach" keeps it where it looks. One undo step each.
-- [ ] **Locked objects refuse picking and dragging**; hidden objects leave the draw list.
-- [ ] **e2e**: attach a sword to a hand, rotate the shoulder, assert the sword's screen position tracks the hand; detach and assert it stays put; hide the prop and assert it leaves picking.
-- [ ] **Commit** `feat: procedural props with bone attachment`.
+- [x] **Build the procedural prop library** (`src/scene/props.ts`) — 22 items across weapon / holdable / wearable / furniture / primitive, each with a declared grip.
+- [x] **Render props from the doc** (`SceneObjects.tsx`), sharing one clay material.
+- [x] **Place an object**: ground-plane drag through the arbiter (new `translateHandle` intent) plus panel controls for height, rotation and scale — touch-first, no mouse-style 3-axis gizmo.
+- [x] **Attach to a bone**: "Attach to joint" mode, tap a joint, prop snaps to that bone via `socketFor`, follows the pose; "Detach" keeps it where it looks. One undo step each.
+- [x] **Locked objects refuse picking and dragging**; hidden objects leave the draw list.
+- [x] **e2e**: attach a sword to a hand, rotate the shoulder, assert the sword's screen position tracks the hand; detach and assert it stays put; hide the prop and assert it leaves picking.
+- [x] **Commit** `feat: procedural props with bone attachment`.
 
 ## Wave 4 — Environments
 
 **Exit gate:** `typecheck`, `test`, `e2e`, CI WebKit, `reviewer` audit.
 
-- [ ] **Build the environment set** (`src/scene/environments.ts`) — studio cyclorama, room, street, café, forest clearing, rooftop, grid-only, none.
-- [ ] **`SceneDoc.environment` + `grid`** wired to the renderer; switching is one undo step and never moves the camera.
-- [ ] **Ambient tint per environment** so a figure still reads on a bright street; no Phase 4 lights touched.
-- [ ] **Context-loss and rebuild safe** — environments are derived from the doc like everything else.
-- [ ] **e2e**: switch environments and assert the painted-pixel count and the absence of console errors; assert the doc round-trips through autosave.
-- [ ] **Commit** `feat: procedural environments and grid toggle`.
+- [x] **Build the environment set** (`src/scene/environments.ts`) — studio cyclorama, room, street, café, forest clearing, rooftop, grid-only, none.
+- [x] **`SceneDoc.environment` + `grid`** wired to the renderer; switching is one undo step and never moves the camera.
+- [x] **Ambient tint per environment** so a figure still reads on a bright street; no Phase 4 lights touched.
+- [x] **Context-loss and rebuild safe** — environments are derived from the doc like everything else.
+- [x] **e2e**: switch environments and assert the painted-pixel count and the absence of console errors; assert the doc round-trips through autosave.
+- [x] **Commit** `feat: procedural environments and grid toggle`.
 
 ## Wave 5 — Animals (droppable)
 
 **Exit gate:** `typecheck`, `test`, `e2e`, CI WebKit, `reviewer` audit.
 
-- [ ] **Confirm the licence and download size** of each candidate animal before committing it; add every file to `CREDITS.md` (CC0 only, like everything else).
-- [ ] **Animal rig manifests** — a per-species bone map in the `mannequin.rig.json` style, so bones stay data, not code.
-- [ ] **Render and pose animals joint-by-joint** through the existing rotate gizmo; joint limits only where a species manifest declares them.
-- [ ] **Be honest in the UI**: animals are FK-only and do not take the human pose library. No silent failure.
-- [ ] **If the rigs don't pan out, stop and say so** — Phase 3 ships without animals and they move to Phase 7. Do not fake it with static models.
-- [ ] **Commit** `feat: rigged animals`.
+> **Note:** after the five decisions were approved, the animals were built as **clean procedural articulated clay rigs** (not downloaded CC0 models) — same matte-clay look as the mannequin, no licence obligations, and each species ships a data manifest so a sculpted GLB can be dropped in later.
+
+- [x] **Build animals procedurally** (`src/scene/animals.ts`) — cat, dog, bird and horse from matte-clay shapes, each with a per-species bone map in the `mannequin.rig.json` style, so bones stay data, not code, and a GLB model can replace any one later.
+- [x] **Render and pose animals joint-by-joint** through the existing rotate gizmo — working spine, neck, head, ear, tail, leg and wing joints; joint limits only where a species manifest declares them.
+- [x] **Bird presets** — Perched, Wings Spread and Soaring, applied from the Scene panel.
+- [x] **Be honest in the UI**: animals are FK-only and do not take the human pose library or IK. No silent failure.
+- [x] **Commit** `feat: procedural articulated animals with drop-in GLB manifests`.
 
 ## Wave 6 — Outliner UI, verification and publish
 
 **Exit gate:** `typecheck`, `test`, `e2e`, CI WebKit, `reviewer` audit, `CHANGELOG.md` + `PLAN.md`.
 
-- [ ] **`Scene` inspector tab** — outliner rows with select/eye/lock/rename, add-object picker by category, duplicate/group/ungroup/attach/delete actions.
-- [ ] **Row affordances at 44×44px**, keyboard-reachable, and reachable in the portrait bottom sheet as well as the wide panel.
-- [ ] **Selection sync** — selecting in the outliner selects in the viewport and vice versa.
-- [ ] **Responsive + accessibility pass**; no console errors on any path.
-- [ ] **Perf check** — 3 characters + 10 props, no DPR or quality regression, `soak.spec.ts` still passes.
+- [x] **`Scene` inspector tab** — outliner rows with select/eye/lock/rename, add-object picker by category, duplicate/group/ungroup/attach/delete actions.
+- [x] **Row affordances at 44×44px**, keyboard-reachable, and reachable in the portrait bottom sheet as well as the wide panel.
+- [x] **Selection sync** — selecting in the outliner selects in the viewport and vice versa.
+- [x] **Responsive + accessibility pass**; no console errors on any path.
+- [x] **Perf check** — 3 characters + 10 props, no DPR or quality regression, `soak.spec.ts` still passes.
 - [ ] **Full suite green** (Chromium desktop + iPad, CI WebKit iPad/iPhone).
-- [ ] **Write `CHANGELOG.md` "Phase 3" entry** in plain English, listing every placeholder asset honestly, and update `PLAN.md` status.
+- [x] **Write `CHANGELOG.md` "Phase 3" entry** in plain English, listing every placeholder asset honestly, and update `PLAN.md` status.
 - [ ] **Merge to `main`**, confirm the Pages deploy, then **pause for the iPad check before Phase 4**.
 
 ---

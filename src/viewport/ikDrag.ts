@@ -44,6 +44,8 @@ export interface PoleScreenPoint {
 
 export type IkUiTarget = Extract<HitTarget, { kind: 'ikHandle' | 'poleHandle' }>;
 
+const HUMAN_BONE_SET = new Set<string>(HUMAN_BONES);
+
 /** Pointer feedback shared by the input controller (writer) and JointHandles (reader). */
 export const ikUi: { hover: IkUiTarget | null; active: IkUiTarget | null } = { hover: null, active: null };
 
@@ -253,12 +255,13 @@ export function getActivePoleScreenPoint(
 ): PoleScreenPoint | null {
   if (useScene.getState().poseMode !== 'ik') return null;
   if (!selection || selection.objectId !== objectId) return null;
-  const limb = limbForBone(selection.bone);
+  const obj = characterIn(useScene.getState().doc, objectId);
+  if (!obj || !HUMAN_BONE_SET.has(selection.bone)) return null;
+  const limb = limbForBone(selection.bone as HumanBone);
   if (!limb) return null;
 
   const rig = getCharacterRig(objectId);
-  const obj = characterIn(useScene.getState().doc, objectId);
-  if (!rig || !obj) return null;
+  if (!rig) return null;
 
   const anchorBone = rig.boneByHuman[IK_LIMB_CHAINS[limb].lower];
   if (!anchorBone) return null;

@@ -1,3 +1,4 @@
+import type { AnimalJointScreenPoint } from '../character/AnimalFigure';
 import type { JointScreenPoint } from '../character/Mannequin';
 import type { HitTarget } from '../input/gestureArbiter';
 import type { HumanBone } from '../rig/humanBones';
@@ -50,6 +51,36 @@ export function pickJoint(
   let minDepth = Infinity;
   for (const p of points) {
     if (!(p.depth > 0) || !isJointShown(p.bone, selected)) continue;
+    const d = Math.hypot(p.x - x, p.y - y);
+    if (!(d <= radiusPx)) continue;
+    cands.push({ bone: p.bone, d, depth: p.depth });
+    minDepth = Math.min(minDepth, p.depth);
+  }
+  const front = cands.filter((c) => c.depth - minDepth <= OCCLUSION_DEPTH_M);
+  if (front.length === 0) return null;
+  const nearestD = Math.min(...front.map((c) => c.d));
+  let best: (typeof front)[number] | null = null;
+  for (const c of front) {
+    if (c.d - nearestD > TIE_PX) continue;
+    if (!best || c.depth < best.depth || (c.depth === best.depth && c.d < best.d)) best = c;
+  }
+  return best?.bone ?? null;
+}
+
+/**
+ * Nearest animal joint within `radiusPx` of (x, y), in front of the camera, using the same
+ * occlusion and depth-tie rules as `pickJoint`.
+ */
+export function pickAnimalJoint(
+  points: readonly AnimalJointScreenPoint[],
+  x: number,
+  y: number,
+  radiusPx: number,
+): string | null {
+  const cands: { bone: string; d: number; depth: number }[] = [];
+  let minDepth = Infinity;
+  for (const p of points) {
+    if (!(p.depth > 0)) continue;
     const d = Math.hypot(p.x - x, p.y - y);
     if (!(d <= radiusPx)) continue;
     cands.push({ bone: p.bone, d, depth: p.depth });
@@ -132,12 +163,14 @@ export interface IkHitInfo {
 export function resolveHit(
   gizmo: GizmoAxis | null,
   joint: HitTarget | null,
-  selection: { objectId: string; bone: HumanBone } | null,
+  selection: { objectId: string; bone: string } | null,
   near?: HitDistances,
   ik?: IkHitInfo,
+  objectHit?: Extract<HitTarget, { kind: 'object' }> | null,
 ): HitTarget | null {
+  const isJointLike = joint?.kind === 'joint' || joint?.kind === 'animalJoint';
   const isSelected =
-    joint?.kind === 'joint' && !!selection && joint.objectId === selection.objectId && joint.bone === selection.bone;
+    isJointLike && !!selection && joint.objectId === selection.objectId && joint.bone === selection.bone;
 
   if (ik && (ik.handle || ik.pole)) {
     const ringPx = near?.ringPx ?? Infinity;
@@ -155,7 +188,7 @@ export function resolveHit(
         if (joint && !isSelected && jointPx < ringPx) return joint;
         return { kind: 'gizmo', axis: gizmo };
       }
-      if (joint?.kind === 'joint' && !isSelected && jointPx < polePx && (!ik.handle || joint.bone !== ik.handle.effector)) {
+      if (isJointLike && !isSelected && jointPx < polePx && (!ik.handle || joint.bone !== ik.handle.effector)) {
         return joint;
       }
       return ik.pole;
@@ -179,5 +212,6 @@ export function resolveHit(
   if (gizmo && isSelected) return { kind: 'gizmo', axis: 'free' };
   if (gizmo && gizmo !== 'free' && !(joint && near && near.jointPx < near.ringPx)) return { kind: 'gizmo', axis: gizmo };
   if (joint) return joint;
-  return gizmo ? { kind: 'gizmo', axis: gizmo } : null;
+  if (gizmo) return { kind: 'gizmo', axis: gizmo };
+  return objectHit ?? null;
 }

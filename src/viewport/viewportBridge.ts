@@ -1,6 +1,7 @@
 import type * as THREE from 'three';
 import { useQuality, type Level } from '../platform/quality';
 import type { HitTarget, PointerSample } from '../input/gestureArbiter';
+import type { HumanBone } from '../rig/humanBones';
 
 /** Access to the live viewport for code outside the R3F tree (UI, test hooks, later tools). */
 export interface ViewportBridge {
@@ -13,8 +14,12 @@ export interface ViewportBridge {
   pickJointAt(x: number, y: number, type: PointerSample['type']): Extract<HitTarget, { kind: 'joint' }> | null;
   /** Frames the selected joint's character (or the active one) and saves the view. False if nothing to frame. */
   frame(): boolean;
-  /** Frames every character in the scene. False if nothing to frame. */
+  /** Frames every visible object in the scene. False if nothing to frame. */
   frameAll(): boolean;
+  /** Projects an object's world center (character, prop, attached prop, animal, group) to canvas CSS px. */
+  getObjectScreenPoint(objectId: string): { x: number; y: number } | null;
+  /** Live world matrix of a character's humanoid bone, cloned, or null if not mounted. */
+  getBoneWorldMatrix(objectId: string, bone: HumanBone): THREE.Matrix4 | null;
   /** Live renderer counters (R7: leaks show up as counts that only grow). */
   getRendererInfo(): RendererInfo;
   /** Draws one frame and counts the framebuffer pixels that differ from its corner (the clear colour). Test aid. */

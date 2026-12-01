@@ -767,15 +767,27 @@ h2 {
 
 /* ---------- Inspector tabs (panel header and sheet header) ---------- */
 
+/* Five tabs (Scene, Pose, Hands, Library, Body). Columns share the width evenly but never
+   shrink below a 44px touch target; on a very narrow phone the row scrolls sideways instead. */
 .inspector-tabs {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(var(--hit), 1fr);
   gap: 2px;
   margin: 0 0 var(--space-3);
   padding: 2px;
   border-radius: var(--radius-m);
   background: var(--bg);
   box-shadow: inset 0 0 0 1px var(--border);
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-x;
+}
+.inspector-tabs::-webkit-scrollbar {
+  display: none;
 }
 .inspector-tab {
   display: flex;
@@ -785,7 +797,7 @@ h2 {
   gap: 2px;
   min-width: var(--hit);
   min-height: var(--hit);
-  padding: 4px 2px;
+  padding: 4px 1px;
   border: 0;
   border-radius: var(--radius-s);
   background: transparent;
@@ -795,6 +807,8 @@ h2 {
   font-weight: 500;
   line-height: 14px;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   cursor: pointer;
   touch-action: manipulation;
   transition:
@@ -1448,4 +1462,578 @@ h2 {
   stroke-width: 2;
   stroke-dasharray: 5 3;
   pointer-events: none;
+}
+
+/* ==================================================================
+   Phase 3 scene UI: outliner rows, transform cards, add pickers,
+   environments and the attach banner. Everything below is additive.
+   All colours come from tokens, so dark and [data-theme='light'] both
+   work; every transition uses --dur, so reduced motion turns it off.
+   ================================================================== */
+
+/* ---------- Scene sections (headers with a count and actions) ---------- */
+
+.scene-section {
+  display: grid;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+.scene-section + .scene-section {
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
+}
+.scene-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: var(--hit);
+}
+.scene-section-title {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+  color: var(--text);
+  font-size: var(--fs-s);
+  font-weight: 600;
+}
+.scene-section-count {
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.scene-section-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+/* ---------- Outliner ---------- */
+
+.outliner-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* One row per object: 44px tall, indented by the row's nesting depth
+   (`style={{ '--depth': row.depth }}`), so groups read as folders. */
+.outliner-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: var(--hit);
+  padding: 0 2px 0 calc(8px + var(--depth, 0) * 16px);
+  border-radius: var(--radius-m);
+  background: transparent;
+  color: var(--text);
+  transition:
+    background-color var(--dur) var(--ease),
+    box-shadow var(--dur) var(--ease),
+    opacity var(--dur) var(--ease);
+}
+@media (hover: hover) {
+  .outliner-row:hover {
+    background: var(--surface-hover);
+  }
+}
+/* Hidden objects stay listed but visibly faded; locked ones keep a quiet ring. */
+.outliner-row.is-hidden {
+  opacity: 0.55;
+}
+.outliner-row.is-locked {
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+}
+.outliner-row.is-locked .outliner-name {
+  color: var(--text-muted);
+}
+/* Ticked for multi-select (Group acts on these). */
+.outliner-row.is-checked {
+  background: var(--accent-tint-strong);
+}
+/* The selected object: accent tint plus a ring, from either the outliner or the viewport. */
+.outliner-row[aria-selected='true'],
+.outliner-row[data-active='true'],
+.outliner-row.is-active {
+  background: var(--accent-tint);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.outliner-row[aria-selected='true'] .outliner-name,
+.outliner-row[data-active='true'] .outliner-name,
+.outliner-row.is-active .outliner-name {
+  color: var(--text);
+}
+
+/* The tap area: icon + name + badges, stretched to the full row height. */
+.outliner-select-btn {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: var(--space-2);
+  align-self: stretch;
+  min-width: 0;
+  min-height: var(--hit);
+  padding: 0 var(--space-1) 0 0;
+  border: 0;
+  border-radius: var(--radius-m);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: color var(--dur) var(--ease);
+}
+.outliner-select-btn svg {
+  flex: none;
+  color: var(--text-muted);
+}
+.outliner-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--fs-s);
+  font-weight: 500;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+/* Small non-interactive labels: attached, group, animal. */
+.outliner-badge {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--surface-raised);
+  box-shadow: inset 0 0 0 1px var(--border);
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  line-height: 14px;
+  white-space: nowrap;
+}
+.outliner-badge[data-kind='animal'] {
+  background: var(--pin-tint);
+  color: var(--pin);
+  box-shadow: inset 0 0 0 1px var(--pin-strong);
+}
+.outliner-badge[data-kind='group'] {
+  color: var(--accent-text);
+  box-shadow: inset 0 0 0 1px var(--accent-tint-strong);
+}
+
+/* Row action buttons: multi-select tick, eye and lock, each a full 44×44 target. */
+.outliner-icon-btn {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: var(--hit);
+  min-width: var(--hit);
+  height: var(--hit);
+  min-height: var(--hit);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-m);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color var(--dur) var(--ease),
+    color var(--dur) var(--ease);
+}
+@media (hover: hover) {
+  .outliner-icon-btn:hover:not(:disabled) {
+    background: var(--surface-hover);
+    color: var(--text);
+  }
+}
+.outliner-icon-btn:active:not(:disabled) {
+  background: var(--surface-active);
+  color: var(--text);
+}
+.outliner-icon-btn[aria-pressed='true'],
+.outliner-icon-btn.is-active {
+  background: var(--accent-tint-strong);
+  color: var(--accent-text);
+}
+/* A switched-off affordance (hidden eye, unlocked padlock) stays quiet. */
+.outliner-icon-btn[data-off='true'] {
+  color: var(--text-disabled);
+}
+.outliner-icon-btn:focus-visible {
+  outline-offset: -2px;
+}
+.outliner-icon-btn:disabled {
+  color: var(--text-disabled);
+  cursor: default;
+}
+
+/* Inline rename: replaces the row, same indentation, 44px field. */
+.outliner-rename-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--hit);
+  padding: 2px 2px 2px calc(8px + var(--depth, 0) * 16px);
+  border-radius: var(--radius-m);
+  background: var(--surface-raised);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.outliner-rename-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: var(--hit);
+  box-sizing: border-box;
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-s);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-m);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+  -webkit-appearance: none;
+  appearance: none;
+}
+.outliner-rename-input::placeholder {
+  color: var(--text-muted);
+}
+
+/* Object actions: Duplicate, Group, Ungroup, Rename, Delete — wraps, never clips. */
+.outliner-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+.outliner-toolbar .action-btn,
+.outliner-toolbar > button {
+  flex: 1 1 96px;
+  min-width: var(--hit);
+}
+
+/* ---------- Transform card (Height Y, X, Z, Rotate Y, Scale) ---------- */
+
+.transform-card {
+  display: grid;
+  gap: var(--space-1);
+  margin-top: var(--space-2);
+  padding: var(--space-2) var(--space-3) var(--space-1);
+  border-radius: var(--radius-m);
+  background: var(--surface-raised);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+.transform-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: var(--space-3);
+  row-gap: 0;
+}
+.transform-grid[data-columns='1'] {
+  grid-template-columns: minmax(0, 1fr);
+}
+/* Rows reuse .slider-row / .slider (44px row, 28px thumb); only the top padding goes. */
+.transform-card .slider-row,
+.transform-grid .slider-row {
+  padding-top: 0;
+}
+
+/* ---------- Add section: Characters / Props / Animals ---------- */
+
+.add-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 2px;
+  margin: var(--space-2) 0;
+  padding: 2px;
+  border-radius: var(--radius-m);
+  background: var(--bg);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+.add-tabs > button,
+.add-tab {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: var(--hit);
+  min-height: var(--hit);
+  padding: 0 var(--space-1);
+  border: 0;
+  border-radius: var(--radius-s);
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition:
+    background-color var(--dur) var(--ease),
+    color var(--dur) var(--ease);
+}
+.add-tabs > button svg,
+.add-tab svg {
+  flex: none;
+}
+@media (hover: hover) {
+  .add-tabs > button:hover,
+  .add-tab:hover {
+    color: var(--text);
+  }
+}
+.add-tabs > button[aria-selected='true'],
+.add-tabs > button[aria-pressed='true'],
+.add-tabs > button[data-active='true'],
+.add-tab[aria-selected='true'],
+.add-tab[aria-pressed='true'],
+.add-tab[data-active='true'] {
+  background: var(--accent-tint-strong);
+  color: var(--accent-text);
+}
+.add-tabs > button:focus-visible,
+.add-tab:focus-visible {
+  outline-offset: -2px;
+}
+
+/* ---------- Prop picker (2-column, every tile ≥44px) ---------- */
+
+.prop-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+.prop-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: var(--hit);
+  min-height: 56px;
+  padding: var(--space-2) var(--space-1);
+  border: 0;
+  border-radius: var(--radius-m);
+  background: var(--surface-raised);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  line-height: 14px;
+  text-align: center;
+  cursor: pointer;
+  box-shadow: inset 0 0 0 1px var(--border);
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color var(--dur) var(--ease),
+    color var(--dur) var(--ease),
+    box-shadow var(--dur) var(--ease);
+}
+.prop-btn svg {
+  flex: none;
+  color: var(--text-muted);
+}
+@media (hover: hover) {
+  .prop-btn:hover {
+    background: var(--surface-hover);
+  }
+}
+.prop-btn:active {
+  background: var(--surface-active);
+}
+.prop-btn[aria-pressed='true'],
+.prop-btn[data-active='true'] {
+  background: var(--accent-tint-strong);
+  color: var(--accent-text);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.prop-btn[aria-pressed='true'] svg,
+.prop-btn[data-active='true'] svg {
+  color: var(--accent-text);
+}
+.prop-btn:focus-visible {
+  outline-offset: 2px;
+}
+
+/* ---------- Environment grid (2-column backdrop cards) ---------- */
+
+.env-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+/* Any button dropped straight into either grid still gets a full 44px target. */
+.prop-picker-grid > button,
+.env-grid > button {
+  min-height: var(--hit);
+}
+.env-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: 2px;
+  min-width: var(--hit);
+  min-height: 60px;
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-radius: var(--radius-m);
+  background: var(--surface-raised);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  line-height: 16px;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: inset 0 0 0 1px var(--border);
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color var(--dur) var(--ease),
+    color var(--dur) var(--ease),
+    box-shadow var(--dur) var(--ease);
+}
+.env-card small {
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  font-weight: 400;
+  line-height: 14px;
+}
+@media (hover: hover) {
+  .env-card:hover {
+    background: var(--surface-hover);
+  }
+}
+.env-card:active {
+  background: var(--surface-active);
+}
+.env-card[aria-pressed='true'],
+.env-card[aria-selected='true'],
+.env-card[data-active='true'],
+.env-card.is-active {
+  background: var(--accent-tint-strong);
+  color: var(--accent-text);
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.env-card[aria-pressed='true'] small,
+.env-card[aria-selected='true'] small,
+.env-card[data-active='true'] small,
+.env-card.is-active small {
+  color: var(--accent-text);
+}
+.env-card:focus-visible {
+  outline-offset: 2px;
+}
+
+/* ---------- Animal note: honest FK-only explanation ---------- */
+
+.animal-note {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-m);
+  background: var(--surface-raised);
+  box-shadow: inset 0 0 0 1px var(--border);
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  line-height: 16px;
+}
+.animal-note svg {
+  flex: none;
+  margin-top: 1px;
+  color: var(--text-disabled);
+}
+
+/* ---------- Attach-to-joint banner (floating over the stage) ---------- */
+
+.attach-banner {
+  position: absolute;
+  top: max(var(--space-3), calc(var(--safe-t) + var(--space-2)));
+  left: 50%;
+  z-index: 25;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  max-width: calc(100% - var(--space-4) * 2);
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-4);
+  border-radius: 999px;
+  background: var(--surface-raised);
+  color: var(--text);
+  font-size: var(--fs-s);
+  transform: translateX(-50%);
+  box-shadow:
+    var(--shadow-pop),
+    inset 0 0 0 1px var(--accent);
+}
+.attach-banner-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding-right: var(--space-1);
+  overflow: hidden;
+  font-weight: 500;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.attach-banner .btn,
+.attach-banner-cancel {
+  flex: none;
+  min-width: var(--hit);
+  min-height: var(--hit);
+  padding: 0 var(--space-4);
+  border: 0;
+  border-radius: 999px;
+  background: var(--accent-tint-strong);
+  color: var(--accent-text);
+  font: inherit;
+  font-size: var(--fs-s);
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition:
+    background-color var(--dur) var(--ease),
+    color var(--dur) var(--ease);
+}
+@media (hover: hover) {
+  .attach-banner-cancel:hover {
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+}
+.attach-banner-cancel:active {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.attach-banner-cancel:focus-visible {
+  outline-offset: 2px;
+}
+@keyframes attach-banner-in {
+  from {
+    opacity: 0;
+  }
+}
+/* Motion is opt-in: under prefers-reduced-motion the banner simply appears. */
+@media (prefers-reduced-motion: no-preference) {
+  .attach-banner {
+    animation: attach-banner-in var(--dur) var(--ease);
+  }
 }
