@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { poseIsDefault } from '../doc/defaults';
 import type { PinEffector } from '../doc/types';
+import { characterIn } from '../doc/types';
 import type { HumanBone } from '../rig/humanBones';
 import { LIMB_GROUPS, limbOfBone } from '../rig/poseOps';
 import { useScene } from '../store/sceneStore';
@@ -54,7 +55,7 @@ export function ContextMenu() {
   const menu = useUi((s) => s.menu);
   const close = useUi((s) => s.closeMenu);
   const copiedPose = useUi((s) => s.copiedPose);
-  const charObj = useScene((s) => (menu ? s.doc.objects[menu.objectId] : undefined));
+  const charObj = useScene((s) => (menu ? characterIn(s.doc, menu.objectId) : undefined));
   const canReset = menu ? !poseIsDefault(menu.bone, charObj?.pose[menu.bone]) : false;
   const canResetLimb = menu
     ? LIMB_GROUPS[limbOfBone(menu.bone)].some((b) => !poseIsDefault(b, charObj?.pose[b]))

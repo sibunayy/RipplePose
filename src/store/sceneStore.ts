@@ -11,6 +11,8 @@ export type PoseMode = 'ik' | 'fk';
 interface SceneState {
   doc: SceneDoc;
   selection: Selection;
+  /** The figure the panels act on, even after the joint selection is cleared. Never in the doc. */
+  activeObjectId: string | null;
   tool: Tool;
   poseMode: PoseMode;
   /** Increments on every doc change; autosave watches it. */
@@ -27,6 +29,7 @@ interface SceneState {
   undo: () => void;
   redo: () => void;
   select: (sel: Selection) => void;
+  setActiveObject: (id: string | null) => void;
   setTool: (t: Tool) => void;
   setPoseMode: (mode: PoseMode) => void;
   replaceDoc: (doc: SceneDoc) => void;
@@ -45,6 +48,7 @@ const avail = () => {
 export const useScene = create<SceneState>((set, get) => ({
   doc: createDefaultDoc(),
   selection: null,
+  activeObjectId: null,
   tool: 'select',
   poseMode: 'ik',
   revision: 0,
@@ -87,12 +91,13 @@ export const useScene = create<SceneState>((set, get) => ({
     const next = history.redo(get().doc);
     if (next) set((s) => ({ doc: next, revision: s.revision + 1, ...avail() }));
   },
-  select: (selection) => set({ selection }),
+  select: (selection) => set((s) => ({ selection, activeObjectId: selection?.objectId ?? s.activeObjectId })),
+  setActiveObject: (activeObjectId) => set({ activeObjectId }),
   setTool: (tool) => set({ tool }),
   setPoseMode: (poseMode) => set({ poseMode }),
   replaceDoc: (doc) => {
     history.clear();
-    set((s) => ({ doc, selection: null, revision: s.revision + 1, ...avail() }));
+    set((s) => ({ doc, selection: null, activeObjectId: null, revision: s.revision + 1, ...avail() }));
   },
   setCamera: (camera) =>
     set((s) => ({

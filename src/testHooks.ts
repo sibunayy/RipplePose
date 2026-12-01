@@ -1,4 +1,7 @@
-import type { Quat, SceneDoc, CameraState, LimbId, PinEffector, PosingSettings } from './doc/types';
+import type { Quat, SceneDoc, CameraState, LimbId, PinEffector, PosingSettings, CharacterObject, Vec3 } from './doc/types';
+import { characterIn } from './doc/types';
+import { treeRows, worldPosition, type TreeRow } from './doc/objectOps';
+import { addCharacterToScene, deleteActiveCharacter, duplicateActiveCharacter, frameAll } from './ui/actions';
 import type { HumanBone } from './rig/humanBones';
 import { useScene, type PoseMode, type Selection } from './store/sceneStore';
 import { getJointScreenPoints } from './character/Mannequin';
@@ -17,6 +20,19 @@ export type IkEffectorName = IkHandleEffector;
 
 export interface RippleHooks {
   getDoc(): SceneDoc;
+  /** The character at `objectId` (pose, body, pins) or null when the id names another kind. */
+  getCharacter(objectId: string): CharacterObject | null;
+  /** Adds a character through the app action (respects the scene cap). Returns its id. */
+  addCharacter(): string | null;
+  duplicateSelected(): string | null;
+  deleteSelected(): boolean;
+  /** Outliner rows in draw order, children nested under their parent. */
+  getOutlinerRows(): TreeRow[];
+  getWorldPosition(objectId: string): Vec3 | null;
+  getActiveObjectId(): string | null;
+  setActiveObject(objectId: string | null): void;
+  /** Frames every character; false until they are mounted. */
+  frameAll(): boolean;
   rotateBone(objectId: string, bone: HumanBone, quat: Quat): void;
   select(sel: Selection): void;
   undo(): void;
@@ -68,9 +84,21 @@ let loseExt: WEBGL_lose_context | null = null;
 export function installTestHooks(): void {
   window.__ripple = {
     getDoc: () => useScene.getState().doc,
+    getCharacter: (objectId) => characterIn(useScene.getState().doc, objectId) ?? null,
+    addCharacter: () => addCharacterToScene(),
+    duplicateSelected: () => duplicateActiveCharacter(),
+    deleteSelected: () => deleteActiveCharacter(),
+    getOutlinerRows: () => treeRows(useScene.getState().doc),
+    getWorldPosition: (objectId) => worldPosition(useScene.getState().doc, objectId),
+    getActiveObjectId: () => {
+      const s = useScene.getState();
+      return s.selection?.objectId ?? s.activeObjectId ?? s.doc.order[0] ?? null;
+    },
+    setActiveObject: (objectId) => useScene.getState().setActiveObject(objectId),
+    frameAll: () => frameAll(),
     rotateBone: (objectId, bone, quat) =>
       useScene.getState().edit((d) => {
-        const o = d.objects[objectId];
+        const o = characterIn(d, objectId);
         if (o) o.pose[bone] = [...quat];
       }),
     select: (sel) => useScene.getState().select(sel),

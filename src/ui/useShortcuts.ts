@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import type { PinEffector } from '../doc/types';
 import { useScene } from '../store/sceneStore';
 import { togglePinEffector } from '../viewport/ikDrag';
-import { copyCharacterPose, frameCharacter, mirrorCharacterPose, pasteCharacterPose, redo, undo } from './actions';
+import { addCharacterToScene, copyCharacterPose, frameAll, frameCharacter, mirrorCharacterPose, pasteCharacterPose, redo, undo } from './actions';
 import { useUi } from './uiStore';
 
 const NON_TEXT_INPUTS = new Set(['range', 'checkbox', 'radio', 'button', 'submit', 'reset', 'color']);
@@ -62,7 +62,14 @@ export function useShortcuts(): void {
       if (e.altKey || e.metaKey || e.ctrlKey) return;
       switch (key) {
         case 'f':
-          if (frameCharacter()) e.preventDefault();
+          if (e.shiftKey ? frameAll() : frameCharacter()) e.preventDefault();
+          break;
+        case 'n':
+          // Shift+N adds a figure; plain N is reserved for later tools.
+          if (e.shiftKey) {
+            e.preventDefault();
+            void addCharacterToScene();
+          }
           break;
         case 'i':
           e.preventDefault();

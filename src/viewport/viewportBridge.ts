@@ -11,8 +11,10 @@ export interface ViewportBridge {
   getRect(): DOMRect;
   /** The shown joint under canvas point (x, y) with the viewport's own hit rules for `type`. */
   pickJointAt(x: number, y: number, type: PointerSample['type']): Extract<HitTarget, { kind: 'joint' }> | null;
-  /** Frames the selected joint's character (or the first one) and saves the view. False if nothing to frame. */
+  /** Frames the selected joint's character (or the active one) and saves the view. False if nothing to frame. */
   frame(): boolean;
+  /** Frames every character in the scene. False if nothing to frame. */
+  frameAll(): boolean;
   /** Live renderer counters (R7: leaks show up as counts that only grow). */
   getRendererInfo(): RendererInfo;
   /** Draws one frame and counts the framebuffer pixels that differ from its corner (the clear colour). Test aid. */

@@ -407,6 +407,15 @@ h2 {
 }
 .bottom-toolbar-inner {
   gap: 0;
+  max-width: 100%;
+  /* Never clip a tool on a narrow phone: the row scrolls sideways instead. */
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.bottom-toolbar-inner::-webkit-scrollbar {
+  display: none;
 }
 .bottom-toolbar .tool-sep {
   width: 1px;

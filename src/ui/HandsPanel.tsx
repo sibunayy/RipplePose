@@ -14,7 +14,7 @@ const SIDE_OPTIONS: { value: HandSide; label: string }[] = [
 
 /** Hand preset controls shared by the landscape side panel and compact bottom sheet. */
 export function HandsPanel() {
-  const targetId = useScene((s) => s.selection?.objectId ?? s.doc.order[0]);
+  const targetId = useScene((s) => s.selection?.objectId ?? s.activeObjectId ?? s.doc.order[0]);
   const [side, setSide] = useState<HandSide>('both');
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
 

@@ -1,5 +1,6 @@
 import { useId } from 'react';
 import type { PinEffector } from '../doc/types';
+import { characterIn } from '../doc/types';
 import { useScene } from '../store/sceneStore';
 import { togglePinEffector } from '../viewport/ikDrag';
 import {
@@ -24,13 +25,13 @@ const PIN_EFFECTORS: { effector: PinEffector; label: string }[] = [
 
 /** Posing controls shared by the landscape side panel and compact bottom sheet. */
 export function PosePanel() {
-  const targetId = useScene((s) => s.selection?.objectId ?? s.doc.order[0]);
+  const targetId = useScene((s) => s.selection?.objectId ?? s.activeObjectId ?? s.doc.order[0]);
   const selection = useScene((s) => s.selection);
   const poseMode = useScene((s) => s.poseMode);
   const setPoseMode = useScene((s) => s.setPoseMode);
   const jointLimits = useScene((s) => s.doc.posing.jointLimits);
   const groundContact = useScene((s) => s.doc.posing.groundContact);
-  const pins = useScene((s) => (targetId ? s.doc.objects[targetId]?.pins : undefined));
+  const pins = useScene((s) => (targetId ? characterIn(s.doc, targetId)?.pins : undefined));
   const copiedPose = useUi((s) => s.copiedPose);
 
   const limitsLabelId = useId();

@@ -30,6 +30,25 @@ export const IconSelect = () => (
   </Svg>
 );
 
+/** A figure with a plus: add another character to the scene. */
+export const IconAddFigure = () => (
+  <Svg>
+    <circle cx="10" cy="5.5" r="2.5" />
+    <path d="M5.5 20v-3a4.5 4.5 0 0 1 4.5-4.5h0.5" />
+    <path d="M18 13.5v6" />
+    <path d="M15 16.5h6" />
+  </Svg>
+);
+
+/** Two overlapping figures: duplicate the active character. */
+export const IconDuplicateFigure = () => (
+  <Svg>
+    <circle cx="9" cy="6" r="2.5" />
+    <path d="M4.5 19.5v-2.7a4.5 4.5 0 0 1 4.5-4.5h0.4" />
+    <path d="M14 11h5.5a1 1 0 0 1 1 1v7.5a1 1 0 0 1-1 1H14a1 1 0 0 1-1-1V12a1 1 0 0 1 1-1z" />
+  </Svg>
+);
+
 export const IconRotate = () => (
   <Svg>
     <path d="M19.5 12a7.5 7.5 0 0 1-12.8 5.3" />

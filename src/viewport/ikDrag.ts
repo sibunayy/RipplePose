@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { getCharacterRig, type CharacterRig } from '../character/Mannequin';
 import type { CharacterObject, LimbId, PinEffector, PinTarget, Quat, Vec3 } from '../doc/types';
+import { characterIn } from '../doc/types';
 import type { HitTarget } from '../input/gestureArbiter';
 import { HUMAN_BONES, HUMAN_PARENT, type HumanBone } from '../rig/humanBones';
 import {
@@ -52,6 +53,7 @@ const tmpPos = new THREE.Vector3();
 const tmpScale = new THREE.Vector3();
 const tmpQuat = new THREE.Quaternion();
 const tmpCharQuat = new THREE.Quaternion();
+const tmpEuler = new THREE.Euler();
 const tmpMat = new THREE.Matrix4();
 const tmpCharMatInv = new THREE.Matrix4();
 const tmpDelta = new THREE.Vector3();
@@ -83,15 +85,16 @@ export function limbForBone(bone: HumanBone): IkLimb | null {
   }
 }
 
-/** World matrix of the character's root group (translation + Y rotation, unit scale). */
+/** World matrix of the character's root group, from the doc transform (used when nothing is mounted). */
 function getCharMatrixWorld(rig: CharacterRig, obj: CharacterObject, out: THREE.Matrix4): THREE.Matrix4 {
   if (rig.root.parent) {
     rig.root.parent.updateWorldMatrix(true, false);
     return out.copy(rig.root.parent.matrixWorld);
   }
   tmpPos.set(obj.position[0], obj.position[1], obj.position[2]);
-  tmpCharQuat.setFromAxisAngle(new THREE.Vector3(0, 1, 0), obj.rotationY);
-  tmpScale.set(1, 1, 1);
+  tmpEuler.set(obj.rotation[0], obj.rotation[1], obj.rotation[2], 'XYZ');
+  tmpCharQuat.setFromEuler(tmpEuler);
+  tmpScale.set(obj.scale[0], obj.scale[1], obj.scale[2]);
   return out.compose(tmpPos, tmpCharQuat, tmpScale);
 }
 
@@ -102,7 +105,7 @@ function getCharMatrixWorld(rig: CharacterRig, obj: CharacterObject, out: THREE.
  */
 export function buildIkRigData(objectId: string): IkRigData | null {
   const rig = getCharacterRig(objectId);
-  const obj = useScene.getState().doc.objects[objectId];
+  const obj = characterIn(useScene.getState().doc, objectId);
   if (!rig || !obj) return null;
 
   const charRoot = rig.root.parent ?? rig.root;
@@ -214,7 +217,7 @@ export function getIkHandleScreenPoints(
   out: IkHandleScreenPoint[] = [],
 ): IkHandleScreenPoint[] {
   const rig = getCharacterRig(objectId);
-  const obj = useScene.getState().doc.objects[objectId];
+  const obj = characterIn(useScene.getState().doc, objectId);
   if (!rig || !obj) {
     out.length = 0;
     return out;
@@ -254,7 +257,7 @@ export function getActivePoleScreenPoint(
   if (!limb) return null;
 
   const rig = getCharacterRig(objectId);
-  const obj = useScene.getState().doc.objects[objectId];
+  const obj = characterIn(useScene.getState().doc, objectId);
   if (!rig || !obj) return null;
 
   const anchorBone = rig.boneByHuman[IK_LIMB_CHAINS[limb].lower];
@@ -292,13 +295,13 @@ export function getActivePoleScreenPoint(
  */
 export function togglePinEffector(objectId: string, effector: PinEffector): void {
   const rig = getCharacterRig(objectId);
-  const obj = useScene.getState().doc.objects[objectId];
+  const obj = characterIn(useScene.getState().doc, objectId);
   if (!obj) return;
 
   const currentlyPinned = Boolean(obj.pins[effector]?.pinned);
   if (currentlyPinned) {
     useScene.getState().edit((doc) => {
-      const o = doc.objects[objectId];
+      const o = characterIn(doc, objectId);
       if (o) delete o.pins[effector];
     });
     return;
@@ -336,7 +339,7 @@ export function togglePinEffector(objectId: string, effector: PinEffector): void
   }
 
   useScene.getState().edit((doc) => {
-    const o = doc.objects[objectId];
+    const o = characterIn(doc, objectId);
     if (!o) return;
     o.pins[effector] = {
       position,
@@ -398,7 +401,7 @@ export function beginIkHandleDrag(
   if (size.width <= 0 || size.height <= 0) return null;
   const rig = getCharacterRig(objectId);
   const ikRig = buildIkRigData(objectId);
-  const obj = useScene.getState().doc.objects[objectId];
+  const obj = characterIn(useScene.getState().doc, objectId);
   if (!rig || !ikRig || !obj) return null;
 
   const startPose: Partial<Record<HumanBone, Quat>> = {};
@@ -490,7 +493,7 @@ export function beginIkHandleDrag(
           clampBone,
         });
         useScene.getState().edit((doc) => {
-          const o = doc.objects[objectId];
+          const o = characterIn(doc, objectId);
           if (!o) return;
           o.ikPoles[limb] = targetPos;
           o.pose = nextPose;
@@ -516,7 +519,7 @@ export function beginIkHandleDrag(
           clampBone,
         });
         useScene.getState().edit((doc) => {
-          const o = doc.objects[objectId];
+          const o = characterIn(doc, objectId);
           if (!o) return;
           o.pose = nextPose;
           if (pin?.pinned && o.pins[effector]) {
@@ -543,7 +546,7 @@ export function beginIkHandleDrag(
           clampBone,
         });
         useScene.getState().edit((doc) => {
-          const o = doc.objects[objectId];
+          const o = characterIn(doc, objectId);
           if (!o) return;
           o.pose = res.pose;
           o.poseRootOffset = res.rootOffset;
@@ -576,7 +579,7 @@ export function beginIkHandleDrag(
         });
       }
       useScene.getState().edit((doc) => {
-        const o = doc.objects[objectId];
+        const o = characterIn(doc, objectId);
         if (!o) return;
         o.pose = nextPose;
       });

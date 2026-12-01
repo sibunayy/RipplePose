@@ -2,6 +2,7 @@ import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { get, keys, set, clear } from 'idb-keyval';
 import { createDefaultDoc } from '../../src/doc/defaults';
+import { characterIn } from '../../src/doc/types';
 import { loadAutosave, startAutosave, AUTOSAVE_KEY } from '../../src/persist/autosave';
 import { useScene } from '../../src/store/sceneStore';
 
@@ -41,7 +42,7 @@ describe('autosave', () => {
   it('pagehide flushes pending save', async () => {
     handle = startAutosave(useScene);
     useScene.getState().edit((d) => {
-      d.objects['char-1']!.pose.head = [0, 0.5, 0, 0.5];
+      characterIn(d, 'char-1')!.pose.head = [0, 0.5, 0, 0.5];
     });
     globalThis.dispatchEvent(new Event('pagehide'));
     await new Promise((r) => setTimeout(r, 50));
@@ -51,10 +52,10 @@ describe('autosave', () => {
   it('debounces and saves, and saved doc loads back', async () => {
     handle = startAutosave(useScene);
     useScene.getState().edit((d) => {
-      d.objects['char-1']!.rotationY = 1;
+      characterIn(d, 'char-1')!.rotation = [0, 1, 0];
     });
     await handle!.flush();
     const r = await loadAutosave();
-    expect(r.doc.objects['char-1']!.rotationY).toBe(1);
+    expect(characterIn(r.doc, 'char-1')!.rotation[1]).toBe(1);
   });
 });

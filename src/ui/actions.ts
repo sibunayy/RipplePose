@@ -1,4 +1,5 @@
 import type { LimbId, PinEffector, PinTarget, Quat, Vec3 } from '../doc/types';
+import { characterIn } from '../doc/types';
 import type { HumanBone } from '../rig/humanBones';
 import { clampPose } from '../rig/jointLimits';
 import {
@@ -13,11 +14,86 @@ import { useScene } from '../store/sceneStore';
 import { getViewportBridge } from '../viewport/viewportBridge';
 import { notify } from './notify';
 import { useUi } from './uiStore';
+import {
+  MAX_CHARACTERS,
+  addCharacter,
+  countCharacters,
+  deleteObject,
+  duplicateObject,
+} from '../doc/objectOps';
 
 /** Shared by the tool rail, bottom toolbar and keyboard shortcuts. */
 export const frameCharacter = (): boolean => getViewportBridge()?.frame() ?? false;
+/** Frames every figure at once (F when nothing is selected would otherwise frame one). */
+export const frameAll = (): boolean => getViewportBridge()?.frameAll() ?? false;
 export const undo = () => useScene.getState().undo();
 export const redo = () => useScene.getState().redo();
+
+/** Frames as soon as the new figure is mounted (a store update mounts the mannequin a tick later). */
+function frameWhenMounted(tries = 10): void {
+  if (frameAll() || tries <= 0) return;
+  requestAnimationFrame(() => frameWhenMounted(tries - 1));
+}
+
+/** Adds a figure, selects it for the panels and frames the stage. Null when the scene is full. */
+export function addCharacterToScene(): string | null {
+  const s = useScene.getState();
+  if (countCharacters(s.doc) >= MAX_CHARACTERS) {
+    notify(`A scene holds up to ${MAX_CHARACTERS} characters`);
+    return null;
+  }
+  const created: string[] = [];
+  s.edit((d) => {
+    created.push(addCharacter(d));
+  });
+  const id = created[0] ?? null;
+  if (!id) return null;
+  useScene.getState().setActiveObject(id);
+  requestAnimationFrame(() => frameWhenMounted());
+  return id;
+}
+
+/** Copies the figure the panels are acting on, in one undo step. */
+export function duplicateActiveCharacter(): string | null {
+  const s = useScene.getState();
+  const source = characterIn(s.doc, s.selection?.objectId ?? s.activeObjectId ?? s.doc.order[0]);
+  if (!source) return null;
+  if (countCharacters(s.doc) >= MAX_CHARACTERS) {
+    notify(`A scene holds up to ${MAX_CHARACTERS} characters`);
+    return null;
+  }
+  const created: string[] = [];
+  s.edit((d) => {
+    const copy = duplicateObject(d, source.id);
+    if (copy) created.push(copy);
+  });
+  const id = created[0] ?? null;
+  if (id) useScene.getState().setActiveObject(id);
+  return id;
+}
+
+/**
+ * Deletes the figure the panels are acting on (and, later, whatever it groups). The last figure
+ * stays: an empty stage has nothing to pose and no panel target.
+ */
+export function deleteActiveCharacter(): boolean {
+  const s = useScene.getState();
+  const target = characterIn(s.doc, s.selection?.objectId ?? s.activeObjectId ?? s.doc.order[0]);
+  if (!target) return false;
+  if (countCharacters(s.doc) <= 1) {
+    notify('Keep at least one figure in the scene');
+    return false;
+  }
+  s.edit((d) => {
+    deleteObject(d, target.id);
+  });
+  const next = useScene.getState();
+  next.select(null);
+  if (next.activeObjectId === target.id) {
+    next.setActiveObject(next.doc.order.find((id) => characterIn(next.doc, id)) ?? null);
+  }
+  return true;
+}
 
 const isApple = typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/.test(navigator.platform || navigator.userAgent);
 /** Shortcut hint for tooltips, e.g. mod('Z') → "⌘Z" or "Ctrl+Z". */
@@ -41,9 +117,11 @@ const MIRROR_LIMB: Record<LimbId, LimbId> = {
 };
 
 function resolveCharacterId(objectId?: string): string | undefined {
-  if (objectId) return objectId;
   const s = useScene.getState();
-  return s.selection?.objectId ?? s.doc.order[0];
+  if (objectId && characterIn(s.doc, objectId)) return objectId;
+  const selected = s.selection?.objectId;
+  if (selected && characterIn(s.doc, selected)) return selected;
+  return s.doc.order.find((id) => characterIn(s.doc, id));
 }
 
 /** Mirrors pose, root offset, pins, and IK poles across X=0 in a single undo step. */
@@ -51,7 +129,7 @@ export function mirrorCharacterPose(objectId?: string): void {
   const id = resolveCharacterId(objectId);
   if (!id) return;
   useScene.getState().edit((d) => {
-    const o = d.objects[id];
+    const o = characterIn(d, id);
     if (!o) return;
     const mirrored = mirrorPose(o.pose, o.poseRootOffset);
     o.pose = mirrored.pose;
@@ -83,7 +161,7 @@ export function mirrorCharacterPose(objectId?: string): void {
 export function copyCharacterPose(objectId?: string): void {
   const id = resolveCharacterId(objectId);
   if (!id) return;
-  const o = useScene.getState().doc.objects[id];
+  const o = characterIn(useScene.getState().doc, id);
   if (!o) return;
   const pose: Partial<Record<HumanBone, Quat>> = {};
   for (const [bone, q] of Object.entries(o.pose) as [HumanBone, Quat | undefined][]) {
@@ -103,7 +181,7 @@ export function pasteCharacterPose(objectId?: string): void {
   const id = resolveCharacterId(objectId);
   if (!id) return;
   useScene.getState().edit((d) => {
-    const o = d.objects[id];
+    const o = characterIn(d, id);
     if (!o) return;
     const cloned: Partial<Record<HumanBone, Quat>> = {};
     for (const [bone, q] of Object.entries(copied.pose) as [HumanBone, Quat | undefined][]) {
@@ -118,7 +196,7 @@ export function pasteCharacterPose(objectId?: string): void {
 /** Resets a single joint back to the relaxed starting pose in a single undo step. */
 export function resetCharacterJoint(objectId: string, bone: HumanBone): void {
   useScene.getState().edit((d) => {
-    const o = d.objects[objectId];
+    const o = characterIn(d, objectId);
     if (!o) return;
     o.pose = resetJoint(o.pose, bone);
   });
@@ -127,7 +205,7 @@ export function resetCharacterJoint(objectId: string, bone: HumanBone): void {
 /** Resets all joints in `bone`'s limb back to the relaxed starting pose in a single undo step. */
 export function resetCharacterLimb(objectId: string, bone: HumanBone): void {
   useScene.getState().edit((d) => {
-    const o = d.objects[objectId];
+    const o = characterIn(d, objectId);
     if (!o) return;
     o.pose = resetLimb(o.pose, bone);
   });
@@ -138,7 +216,7 @@ export function resetCharacterPose(objectId?: string): void {
   const id = resolveCharacterId(objectId);
   if (!id) return;
   useScene.getState().edit((d) => {
-    const o = d.objects[id];
+    const o = characterIn(d, id);
     if (!o) return;
     const { pose, rootOffset } = resetFullPose();
     o.pose = pose;
@@ -171,7 +249,7 @@ export function applyHandPresetToCharacter(
   const id = resolveCharacterId(objectId);
   if (!id) return;
   useScene.getState().edit((d) => {
-    const o = d.objects[id];
+    const o = characterIn(d, id);
     if (!o) return;
     o.pose = applyHandPose(o.pose, leftFingers, side);
   });

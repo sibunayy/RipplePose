@@ -44,7 +44,7 @@ test('pinch out dollies the camera in', async ({ page }) => {
 test('two-finger tap undoes, three-finger tap redoes', async ({ page }) => {
   const errors = await boot(page);
   await page.evaluate(() => window.__ripple!.rotateBone('char-1', 'head', [0, 0.3826834, 0, 0.9238795]));
-  const headY = () => page.evaluate(() => window.__ripple!.getDoc().objects['char-1']!.pose.head?.[1] ?? 0);
+  const headY = () => page.evaluate(() => window.__ripple!.getCharacter('char-1')!.pose.head?.[1] ?? 0);
   expect(await headY()).toBeCloseTo(0.3826834);
   await multiTap(page, 2);
   await expect.poll(headY).toBe(0);

@@ -8,6 +8,7 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from 'react';
 import type { Quat, Vec3 } from '../doc/types';
+import { characterIn } from '../doc/types';
 import {
   deleteCustomPose,
   loadCustomPoses,
@@ -110,7 +111,7 @@ function presetToItem(p: PosePreset): PoseItem {
 }
 
 export function LibraryPanel() {
-  const targetId = useScene((s) => s.selection?.objectId ?? s.doc.order[0]);
+  const targetId = useScene((s) => s.selection?.objectId ?? s.activeObjectId ?? s.doc.order[0]);
 
   const [customPoses, setCustomPoses] = useState<CustomPose[]>([]);
   const [favIds, setFavIds] = useState<string[]>([]);
@@ -200,7 +201,7 @@ export function LibraryPanel() {
 
   const applyBlendAt = (base: BlendSnapshot, target: BlendTarget, t: number) => {
     useScene.getState().edit((d) => {
-      const char = d.objects[targetId];
+      const char = characterIn(d, targetId);
       if (!char) return;
       const blended = blendPoses(
         { pose: base.pose, rootOffset: base.rootOffset },
@@ -301,7 +302,7 @@ export function LibraryPanel() {
         return;
       }
       const doc = useScene.getState().doc;
-      const char = doc.objects[targetId];
+      const char = characterIn(doc, targetId);
       if (!char) return;
       if (!blendBaseRef.current) {
         blendBaseRef.current = {
@@ -327,7 +328,7 @@ export function LibraryPanel() {
     }
 
     useScene.getState().edit((d) => {
-      const char = d.objects[targetId];
+      const char = characterIn(d, targetId);
       if (!char) return;
       if (item.handOnly) {
         const nextPose = applyHandPose(char.pose, item.pose, 'both');
@@ -364,7 +365,7 @@ export function LibraryPanel() {
   const handleSaveSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (saving) return;
-    const char = useScene.getState().doc.objects[targetId];
+    const char = characterIn(useScene.getState().doc, targetId);
     if (!char) return;
     setSaving(true);
     try {

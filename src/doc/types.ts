@@ -38,12 +38,67 @@ export interface PosingSettings {
   groundContact: boolean;
 }
 
-export interface CharacterObject {
-  kind: 'character';
+/** Prop library ids. `src/scene/props.ts` builds a mesh for each; the doc only stores the id. */
+export const PROP_KINDS = [
+  'sword',
+  'shield',
+  'staff',
+  'bow',
+  'pistol',
+  'hat',
+  'glasses',
+  'cup',
+  'phone',
+  'book',
+  'bag',
+  'umbrella',
+  'chair',
+  'table',
+  'stool',
+  'bench',
+  'cube',
+  'sphere',
+  'cylinder',
+  'cone',
+  'stairs',
+  'wall',
+] as const;
+export type PropKind = (typeof PROP_KINDS)[number];
+
+export const ANIMAL_SPECIES = ['cat', 'dog', 'bird', 'horse'] as const;
+export type AnimalSpecies = (typeof ANIMAL_SPECIES)[number];
+
+export const ENVIRONMENT_IDS = ['none', 'grid', 'studio', 'room', 'street', 'cafe', 'forest', 'rooftop'] as const;
+export type EnvironmentId = (typeof ENVIRONMENT_IDS)[number];
+
+/**
+ * Everything a scene object shares: identity, transform and the outliner's flags. A group's
+ * transform applies to its children through `parentId`, so a group can be moved as one.
+ */
+export interface SceneObjectBase {
   id: string;
   name: string;
   position: Vec3;
-  rotationY: number;
+  /** Euler XYZ, radians. */
+  rotation: Vec3;
+  scale: Vec3;
+  visible: boolean;
+  /** Locked objects are not pickable and not draggable. */
+  locked: boolean;
+  /** Parent group. Only a `group` object may be a parent; cycles are rejected by the parser. */
+  parentId?: string;
+}
+
+/** A prop held in a bone's local space, so it follows the pose. */
+export interface PropAttachment {
+  objectId: string;
+  bone: HumanBone;
+  localPosition: Vec3;
+  localQuat: Quat;
+}
+
+export interface CharacterObject extends SceneObjectBase {
+  kind: 'character';
   body: BodyParams;
   /** Local rotations relative to the bind pose; a missing bone means identity. */
   pose: Partial<Record<HumanBone, Quat>>;
@@ -55,7 +110,27 @@ export interface CharacterObject {
   ikPoles: Partial<Record<LimbId, Vec3>>;
 }
 
-export type SceneObject = CharacterObject;
+export interface PropObject extends SceneObjectBase {
+  kind: 'prop';
+  prop: PropKind;
+  /** Palette / shape variant within the prop kind. */
+  variant: number;
+  attachment?: PropAttachment;
+}
+
+export interface AnimalObject extends SceneObjectBase {
+  kind: 'animal';
+  species: AnimalSpecies;
+  /** Bone names come from the species' own rig manifest, not the humanoid set. */
+  pose: Partial<Record<string, Quat>>;
+}
+
+export interface GroupObject extends SceneObjectBase {
+  kind: 'group';
+}
+
+export type SceneObject = CharacterObject | PropObject | AnimalObject | GroupObject;
+export type SceneObjectKind = SceneObject['kind'];
 
 export interface CameraState {
   position: Vec3;
@@ -64,9 +139,28 @@ export interface CameraState {
 }
 
 export interface SceneDoc {
-  schemaVersion: 2;
+  schemaVersion: 3;
   objects: Record<string, SceneObject>;
   order: string[];
   camera: CameraState;
   posing: PosingSettings;
+  /** One backdrop at a time: a setting, not an object you group or duplicate. */
+  environment: EnvironmentId;
+  grid: boolean;
+}
+
+/** Narrowing helpers used all over the UI and viewport. */
+export const isCharacter = (o: SceneObject | undefined): o is CharacterObject => o?.kind === 'character';
+export const isProp = (o: SceneObject | undefined): o is PropObject => o?.kind === 'prop';
+export const isAnimal = (o: SceneObject | undefined): o is AnimalObject => o?.kind === 'animal';
+export const isGroup = (o: SceneObject | undefined): o is GroupObject => o?.kind === 'group';
+
+/**
+ * The character at `id`, or undefined when the id is missing or names another kind. Pose, body and
+ * IK code goes through this so a prop or group id can never be treated as a character.
+ */
+export function characterIn(doc: Pick<SceneDoc, 'objects'>, id: string | undefined | null): CharacterObject | undefined {
+  if (!id) return undefined;
+  const o = doc.objects[id];
+  return o?.kind === 'character' ? o : undefined;
 }

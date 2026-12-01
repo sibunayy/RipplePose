@@ -43,7 +43,7 @@ async function closeSheetIfCompact(page: Page) {
 }
 
 const pose = (page: Page, bone: HumanBone) =>
-  page.evaluate((b) => window.__ripple!.getDoc().objects['char-1']!.pose[b] ?? null, bone) as Promise<Quat | null>;
+  page.evaluate((b) => window.__ripple!.getCharacter('char-1')!.pose[b] ?? null, bone) as Promise<Quat | null>;
 
 function angleBetween(a: Quat | null, b: Quat | null): number {
   const qa = a ?? [0, 0, 0, 1];
@@ -152,7 +152,7 @@ test('pinning feet and dragging hips crouches the character in one undo step', a
   await expect(pinLeft).toHaveAttribute('aria-pressed', 'true');
   await expect(pinRight).toHaveAttribute('aria-pressed', 'true');
 
-  const pins = await page.evaluate(() => window.__ripple!.getDoc().objects['char-1']!.pins);
+  const pins = await page.evaluate(() => window.__ripple!.getCharacter('char-1')!.pins);
   expect(pins.leftFoot?.pinned).toBe(true);
   expect(pins.rightFoot?.pinned).toBe(true);
 
@@ -167,7 +167,7 @@ test('pinning feet and dragging hips crouches the character in one undo step', a
 
   await touchDrag(page, hips, { x: hips.x, y: hips.y + 45 }, 'touch');
 
-  const rootY = await page.evaluate(() => window.__ripple!.getDoc().objects['char-1']!.poseRootOffset[1]);
+  const rootY = await page.evaluate(() => window.__ripple!.getCharacter('char-1')!.poseRootOffset[1]);
   expect(rootY).toBeLessThan(-0.02);
   expect(angleBetween(beforeLeftUpper, await pose(page, 'leftUpperLeg'))).toBeGreaterThan(0.05);
   expect(angleBetween(beforeLeftLower, await pose(page, 'leftLowerLeg'))).toBeGreaterThan(0.05);
@@ -175,7 +175,7 @@ test('pinning feet and dragging hips crouches the character in one undo step', a
   expect(angleBetween(beforeRightLower, await pose(page, 'rightLowerLeg'))).toBeGreaterThan(0.05);
 
   await page.evaluate(() => window.__ripple!.undo());
-  await expect.poll(() => page.evaluate(() => window.__ripple!.getDoc().objects['char-1']!.poseRootOffset[1])).toBe(0);
+  await expect.poll(() => page.evaluate(() => window.__ripple!.getCharacter('char-1')!.poseRootOffset[1])).toBe(0);
   expect(errors).toEqual([]);
 });
 

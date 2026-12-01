@@ -128,12 +128,12 @@ test(`soak: ${MINUTES} min of mixed interaction, no leaks and no errors`, async 
         break;
       case 6: // reload every 4th lap: autosave round trip
         if (n % 28 === 6) {
-          const before = await page.evaluate(() => JSON.stringify(window.__ripple!.getDoc().objects['char-1']));
+          const before = await page.evaluate(() => JSON.stringify(window.__ripple!.getCharacter('char-1')));
           await flushAutosave();
           await page.waitForTimeout(500);
           await page.reload();
           await page.waitForFunction(() => !!window.__ripple?.getJointScreenPoint('char-1', 'hips'));
-          const after = await page.evaluate(() => JSON.stringify(window.__ripple!.getDoc().objects['char-1']));
+          const after = await page.evaluate(() => JSON.stringify(window.__ripple!.getCharacter('char-1')));
           expect(JSON.parse(after).pose).toEqual(JSON.parse(before).pose);
         }
         break;

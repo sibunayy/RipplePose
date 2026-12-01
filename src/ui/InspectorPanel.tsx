@@ -83,7 +83,7 @@ export function InspectorPanel() {
   const setOpen = useUi((s) => s.setPanelOpen);
   const activeTab = useUi((s) => s.activeTab);
   const name = useScene((s) => {
-    const id = s.selection?.objectId ?? s.doc.order[0];
+    const id = s.selection?.objectId ?? s.activeObjectId ?? s.doc.order[0];
     return id ? s.doc.objects[id]?.name : undefined;
   });
 

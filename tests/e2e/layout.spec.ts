@@ -16,7 +16,7 @@ async function boot(page: Page) {
 }
 
 const body = (page: Page) =>
-  page.evaluate(() => window.__ripple!.getDoc().objects['char-1']!.body) as Promise<BodyParams>;
+  page.evaluate(() => window.__ripple!.getCharacter('char-1')!.body) as Promise<BodyParams>;
 
 const LANDSCAPE = { width: 1180, height: 820 };
 const PORTRAIT = { width: 820, height: 1180 };
@@ -91,7 +91,7 @@ async function longPress(page: Page, at: { x: number; y: number }) {
 
 test('long-press on a joint opens menu and Reset joint returns it to its starting angle in one undo step', async ({ page }) => {
   const errors = await boot(page);
-  const arm = () => page.evaluate(() => window.__ripple!.getDoc().objects['char-1']!.pose.leftUpperArm ?? null);
+  const arm = () => page.evaluate(() => window.__ripple!.getCharacter('char-1')!.pose.leftUpperArm ?? null);
   const start = await arm();
   expect(start).not.toBeNull();
   const p = (await page.evaluate(() => window.__ripple!.jointScreenPoint('char-1', 'leftUpperArm')))!;

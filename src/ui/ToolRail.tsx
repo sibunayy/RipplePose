@@ -1,7 +1,17 @@
 import type { ReactNode } from 'react';
 import { useScene } from '../store/sceneStore';
-import { frameCharacter, mod, redo, undo } from './actions';
-import { FkIcon, IconBody, IconFocus, IconFrame, IconRedo, IconUndo, IkIcon } from './icons';
+import { addCharacterToScene, duplicateActiveCharacter, frameAll, frameCharacter, mod, redo, undo } from './actions';
+import {
+  FkIcon,
+  IconAddFigure,
+  IconBody,
+  IconDuplicateFigure,
+  IconFocus,
+  IconFrame,
+  IconRedo,
+  IconUndo,
+  IkIcon,
+} from './icons';
 import { useUi } from './uiStore';
 
 interface IconButtonProps {
@@ -89,8 +99,22 @@ function ToolGroups({ compact = false }: { compact?: boolean }) {
         </IconButton>
       </div>
       <div className="tool-sep" aria-hidden="true" />
+      <div className="tool-group" role="group" aria-label="Figures">
+        <IconButton label="Add figure" tip="Add figure" onClick={() => void addCharacterToScene()}>
+          <IconAddFigure />
+        </IconButton>
+        {!compact && (
+          <IconButton label="Duplicate figure" tip="Duplicate figure" onClick={() => void duplicateActiveCharacter()}>
+            <IconDuplicateFigure />
+          </IconButton>
+        )}
+      </div>
+      <div className="tool-sep" aria-hidden="true" />
       <div className="tool-group" role="group" aria-label="View">
         <IconButton label="Frame character" tip="Frame character (F)" onClick={frameCharacter}>
+          <IconFrame />
+        </IconButton>
+        <IconButton label="Frame all figures" tip="Frame the whole stage (Shift+F)" onClick={frameAll}>
           <IconFrame />
         </IconButton>
         <IconButton label="Focus mode" tip="Focus mode: hide all panels" onClick={() => setFocusMode(true)}>

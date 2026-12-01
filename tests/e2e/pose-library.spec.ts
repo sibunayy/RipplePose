@@ -35,7 +35,7 @@ async function openLibrary(page: Page) {
 }
 
 const pose = (page: Page, bone: HumanBone) =>
-  page.evaluate((b) => window.__ripple!.getDoc().objects['char-1']!.pose[b] ?? null, bone) as Promise<Quat | null>;
+  page.evaluate((b) => window.__ripple!.getCharacter('char-1')!.pose[b] ?? null, bone) as Promise<Quat | null>;
 
 function angleBetween(a: Quat | null, b: Quat | null): number {
   const qa = a ?? [0, 0, 0, 1];
@@ -82,12 +82,12 @@ test('library lists 120+ poses, filters by search & category, and applies in one
   await chairCard.getByRole('button', { name: 'Chair Upright', exact: true }).click();
 
   await expect
-    .poll(() => page.evaluate(() => window.__ripple!.getDoc().objects['char-1']!.poseRootOffset[1]))
+    .poll(() => page.evaluate(() => window.__ripple!.getCharacter('char-1')!.poseRootOffset[1]))
     .toBeLessThan(-0.2);
   expect(angleBetween(beforeLeg, await pose(page, 'leftUpperLeg'))).toBeGreaterThan(0.5);
 
   await page.evaluate(() => window.__ripple!.undo());
-  expect(await page.evaluate(() => window.__ripple!.getDoc().objects['char-1']!.poseRootOffset[1])).toBe(0);
+  expect(await page.evaluate(() => window.__ripple!.getCharacter('char-1')!.poseRootOffset[1])).toBe(0);
   expect(angleBetween(beforeLeg, await pose(page, 'leftUpperLeg'))).toBeLessThan(1e-6);
   expect(errors).toEqual([]);
 });
@@ -227,7 +227,7 @@ test('pose blend slider interpolates between poses and commits in one undo step'
   }
   await page.mouse.up();
 
-  const blendedRootY = await page.evaluate(() => window.__ripple!.getDoc().objects['char-1']!.poseRootOffset[1]);
+  const blendedRootY = await page.evaluate(() => window.__ripple!.getCharacter('char-1')!.poseRootOffset[1]);
   const blendedLeg = await pose(page, 'leftUpperLeg');
   // Strictly between relaxed standing (0) and full Chair Upright (-0.39)
   expect(blendedRootY).toBeLessThan(-0.1);
@@ -236,7 +236,7 @@ test('pose blend slider interpolates between poses and commits in one undo step'
 
   await blendBox.getByRole('button', { name: 'Apply', exact: true }).click();
   await expect(blendBox).toBeHidden();
-  expect(await page.evaluate(() => window.__ripple!.getDoc().objects['char-1']!.poseRootOffset[1])).toBeCloseTo(
+  expect(await page.evaluate(() => window.__ripple!.getCharacter('char-1')!.poseRootOffset[1])).toBeCloseTo(
     blendedRootY,
     5,
   );
@@ -244,7 +244,7 @@ test('pose blend slider interpolates between poses and commits in one undo step'
   // One undo step reverts the entire blend cleanly back to the pre-blend pose.
   await page.evaluate(() => window.__ripple!.undo());
   await expect
-    .poll(() => page.evaluate(() => window.__ripple!.getDoc().objects['char-1']!.poseRootOffset[1]))
+    .poll(() => page.evaluate(() => window.__ripple!.getCharacter('char-1')!.poseRootOffset[1]))
     .toBe(0);
   expect(errors).toEqual([]);
 });

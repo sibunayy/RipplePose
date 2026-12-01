@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { getJointObject, getSkeletonVersion } from '../character/Mannequin';
 import type { Quat } from '../doc/types';
+import { characterIn } from '../doc/types';
 import type { HumanBone } from '../rig/humanBones';
 import { clampBoneRotation } from '../rig/jointLimits';
 import { useScene } from '../store/sceneStore';
@@ -146,7 +147,7 @@ export function beginGizmoDrag(axis: GizmoAxis, x: number, y: number, camera: TH
   if (!layout) return null;
   const { objectId, bone } = layout;
   const boneObj = getJointObject(objectId, bone)!;
-  const pose0: Quat = useScene.getState().doc.objects[objectId]?.pose[bone] ?? IDENTITY;
+  const pose0: Quat = characterIn(useScene.getState().doc, objectId)?.pose[bone] ?? IDENTITY;
   // parentWorld · rest = boneWorld · pose⁻¹ (bone.quaternion = rest · pose).
   const p0 = new THREE.Quaternion(...pose0).normalize();
   const frame = boneObj.getWorldQuaternion(new THREE.Quaternion()).multiply(p0.invert());

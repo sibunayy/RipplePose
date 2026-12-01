@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { getJointScreenPoints, getSkeletonVersion, type JointScreenPoint } from '../character/Mannequin';
 import type { PinEffector } from '../doc/types';
+import { characterIn } from '../doc/types';
 import { useScene } from '../store/sceneStore';
 import {
   IK_EFFECTORS,
@@ -64,11 +65,14 @@ export function JointHandles() {
     const changed = createFrameChangeDetector();
 
     return onViewportFrame((camera, size) => {
-      const { doc, selection, poseMode, revision } = useScene.getState();
+      const { doc, selection, poseMode, revision, activeObjectId } = useScene.getState();
+      const activeId = selection?.objectId ?? activeObjectId ?? doc.order[0];
       const hoverKey = ikTargetKey(ikUi.hover);
       const activeKey = ikTargetKey(ikUi.active);
       // Nothing moved (camera, skeletons, selection, characters, mode, pins, hover): keep last frame's DOM.
-      if (!changed(camera, size, getSkeletonVersion(), selection, doc.order, poseMode, revision, hoverKey, activeKey)) {
+      if (
+        !changed(camera, size, getSkeletonVersion(), selection, doc.order, poseMode, revision, hoverKey, activeKey, activeId)
+      ) {
         return;
       }
 
@@ -79,7 +83,10 @@ export function JointHandles() {
       halo.style.display = 'none';
 
       for (const objectId of doc.order) {
-        const obj = doc.objects[objectId];
+        const obj = characterIn(doc, objectId);
+        if (!obj) continue;
+        /** Only the figure you are working on gets IK badges and full-strength handles. */
+        const isActive = objectId === activeId;
         const selBone = selection?.objectId === objectId ? selection.bone : null;
         const jointPts = getJointScreenPoints(objectId, camera, size, points);
 
@@ -96,7 +103,8 @@ export function JointHandles() {
             dots.set(key, dot);
           }
 
-          const hiddenByIk = poseMode === 'ik' && IK_EFFECTOR_SET.has(p.bone);
+          // Only the active figure's hands/feet hand over to IK badges; others keep their joint dots.
+          const hiddenByIk = poseMode === 'ik' && isActive && IK_EFFECTOR_SET.has(p.bone);
           const visible = p.depth > 0 && isJointShown(p.bone, selBone) && !hiddenByIk;
           dot.style.display = visible ? '' : 'none';
           const selected = selBone === p.bone;
@@ -104,8 +112,11 @@ export function JointHandles() {
           if (visible) {
             dot.setAttribute('cx', p.x.toFixed(1));
             dot.setAttribute('cy', p.y.toFixed(1));
-            dot.setAttribute('r', String((selected ? HANDLE_SELECTED_PX : HANDLE_PX) / 2));
-            dot.setAttribute('fill', selected ? ACCENT : 'rgba(240,242,245,0.92)');
+            dot.setAttribute('r', String((selected ? HANDLE_SELECTED_PX : isActive ? HANDLE_PX : HANDLE_PX - 4) / 2));
+            dot.setAttribute(
+              'fill',
+              selected ? ACCENT : isActive ? 'rgba(240,242,245,0.92)' : 'rgba(240,242,245,0.42)',
+            );
             dot.setAttribute('data-selected', String(selected));
           }
 
@@ -118,7 +129,7 @@ export function JointHandles() {
         }
 
         // In FK mode, show subtle amber pin rings on pinned hands/feet so pin state stays visible.
-        if (poseMode === 'fk' && obj) {
+        if (poseMode === 'fk' && isActive) {
           for (const eff of PIN_EFFECTORS) {
             if (!obj.pins[eff]?.pinned) continue;
             const jp = jointPts.find((q) => q.bone === eff);
@@ -144,7 +155,7 @@ export function JointHandles() {
           }
         }
 
-        if (poseMode === 'ik') {
+        if (poseMode === 'ik' && isActive) {
           // Active limb pole handle + dashed tether (drawn under IK badges).
           const pole = getActivePoleScreenPoint(objectId, selection, camera, size);
           if (pole && pole.depth > 0 && pole.anchorDepth > 0) {

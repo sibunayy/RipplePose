@@ -2,6 +2,7 @@ import { use, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { useScene } from '../store/sceneStore';
 import type { HumanBone } from '../rig/humanBones';
+import { characterIn } from '../doc/types';
 import { applyBody, type BindData } from './applyBody';
 import { createMannequinInstance, loadMannequinGltf, loadRigManifest, type MannequinInstance } from './mannequinAsset';
 
@@ -123,7 +124,7 @@ export function Mannequin({ objectId }: { objectId: string }) {
     };
   }, [gltf.scene, manifest]);
   const rigMetricsRef = useRef({ rootScale: 1, footSoleOffset: 0 });
-  const obj = useScene((s) => s.doc.objects[objectId]);
+  const obj = useScene((s) => characterIn(s.doc, objectId));
   const body = obj?.body;
   const pose = obj?.pose;
   const poseRootOffset = obj?.poseRootOffset;
@@ -159,7 +160,7 @@ export function Mannequin({ objectId }: { objectId: string }) {
 
   if (!obj || !inst) return null;
   return (
-    <group position={obj.position} rotation-y={obj.rotationY}>
+    <group position={obj.position} rotation={obj.rotation} scale={obj.scale}>
       <primitive object={inst.root} />
     </group>
   );

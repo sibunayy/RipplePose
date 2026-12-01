@@ -18,11 +18,12 @@ import {
 } from '../platform/quality';
 import { useScene } from '../store/sceneStore';
 import type { CameraState } from '../doc/types';
+import { characterIn } from '../doc/types';
 import { createCameraRig, type CameraRig } from './cameraRig';
 import { gizmoRingDistance, hitGizmo } from './gizmoMath';
 import { beginIkHandleDrag, getActivePoleScreenPoint, getIkHandleScreenPoints, ikUi } from './ikDrag';
 import { JointHandles } from './JointHandles';
-import { pickIkHandle, pickJoint, pickPoleHandle, resolveHit, type IkHitInfo } from './pickJoint';
+import { pickIkHandle, pickJoint, pickPoleHandle, resolveHit, TIE_PX, type IkHitInfo } from './pickJoint';
 import { RotateGizmo, beginGizmoDrag, computeGizmoLayout, gizmoUi, type GizmoDrag } from './RotateGizmo';
 import { emitViewportContextMenu, emitViewportMotion, onViewportMotion, runViewportFrame, setViewportBridge } from './viewportBridge';
 
@@ -36,12 +37,10 @@ type JointTarget = Extract<HitTarget, { kind: 'joint' }>;
 type IkTarget = Extract<HitTarget, { kind: 'ikHandle' }>;
 type PoleTarget = Extract<HitTarget, { kind: 'poleHandle' }>;
 
-/** The joint under (x, y) for this pointer type, across characters (front-most, shown joints only). */
-function pickJointAt(camera: THREE.Camera, size: Size, x: number, y: number, type: PointerSample['type']): JointTarget | null {
-  return pickJointNear(camera, size, x, y, type)?.target ?? null;
-}
-
-/** pickJointAt with the pointer's distance (px) to the picked joint. */
+/**
+ * The joint under (x, y), across characters. The figure you are working on wins when its joint is
+ * within TIE_PX of the nearest one, so two figures standing together never steal each other's taps.
+ */
 function pickJointNear(
   camera: THREE.Camera,
   size: Size,
@@ -49,17 +48,26 @@ function pickJointNear(
   y: number,
   type: PointerSample['type'],
 ): { target: JointTarget; d: number } | null {
-  const { doc, selection } = useScene.getState();
+  const { doc, selection, activeObjectId } = useScene.getState();
+  const activeId = selection?.objectId ?? activeObjectId ?? doc.order[0];
   let best: { target: JointTarget; d: number } | null = null;
+  let bestActive: { target: JointTarget; d: number } | null = null;
   for (const objectId of doc.order) {
     const points = getJointScreenPoints(objectId, camera, size);
     const bone = pickJoint(points, x, y, HIT_RADIUS[type], selection?.objectId === objectId ? selection.bone : null);
     if (!bone) continue;
     const p = points.find((q) => q.bone === bone)!;
     const d = Math.hypot(p.x - x, p.y - y);
-    if (!best || d < best.d) best = { target: { kind: 'joint', bone, objectId }, d };
+    const cand = { target: { kind: 'joint' as const, bone, objectId }, d };
+    if (!best || d < best.d) best = cand;
+    if (objectId === activeId && (!bestActive || d < bestActive.d)) bestActive = cand;
   }
+  if (bestActive && (!best || best.d - bestActive.d <= TIE_PX)) return bestActive;
   return best;
+}
+
+function pickJointAt(camera: THREE.Camera, size: Size, x: number, y: number, type: PointerSample['type']): JointTarget | null {
+  return pickJointNear(camera, size, x, y, type)?.target ?? null;
 }
 
 function pickIkNear(
@@ -69,16 +77,20 @@ function pickIkNear(
   y: number,
   type: PointerSample['type'],
 ): IkHitInfo {
-  const { doc, selection } = useScene.getState();
+  const { doc, selection, activeObjectId } = useScene.getState();
+  const activeId = selection?.objectId ?? activeObjectId ?? doc.order[0];
   const radius = HIT_RADIUS[type];
   let bestHandle: { target: IkTarget; d: number } | null = null;
   let bestPole: { target: PoleTarget; d: number } | null = null;
 
   for (const objectId of doc.order) {
-    const ikPts = getIkHandleScreenPoints(objectId, camera, size);
-    const h = pickIkHandle(ikPts, x, y, radius);
-    if (h && (!bestHandle || h.d < bestHandle.d)) {
-      bestHandle = { target: { kind: 'ikHandle', effector: h.effector, objectId }, d: h.d };
+    // IK effector badges are only drawn (and only pickable) for the figure you are working on.
+    if (objectId === activeId) {
+      const ikPts = getIkHandleScreenPoints(objectId, camera, size);
+      const h = pickIkHandle(ikPts, x, y, radius);
+      if (h && (!bestHandle || h.d < bestHandle.d)) {
+        bestHandle = { target: { kind: 'ikHandle', effector: h.effector, objectId }, d: h.d };
+      }
     }
     const polePt = getActivePoleScreenPoint(objectId, selection, camera, size);
     const pole = pickPoleHandle(polePt, x, y, radius);
@@ -255,7 +267,7 @@ function Controller() {
       // No patch until the joint has actually turned.
       if (!q) return;
       useScene.getState().edit((doc) => {
-        const o = doc.objects[d.drag.objectId];
+        const o = characterIn(doc, d.drag.objectId);
         if (o) o.pose[d.drag.bone] = q;
       });
     },
@@ -318,12 +330,29 @@ function Controller() {
       // Frames the selected joint's character, or the first character.
       frame: () => {
         if (!rig) return false;
-        const { selection, doc } = useScene.getState();
-        const id = selection?.objectId ?? doc.order[0];
+        const { selection, activeObjectId, doc } = useScene.getState();
+        const id = selection?.objectId ?? activeObjectId ?? doc.order[0];
         const box = new THREE.Box3();
         if (!id || !getCharacterBounds(id, box)) return false;
         rig.frame(box);
         // Save once the transition target is set; frame() works on end values.
+        saveCamera();
+        return true;
+      },
+      frameAll: () => {
+        if (!rig) return false;
+        const { doc } = useScene.getState();
+        const box = new THREE.Box3();
+        let any = false;
+        for (const id of doc.order) {
+          if (doc.objects[id]?.kind !== 'character') continue;
+          const b = new THREE.Box3();
+          if (!getCharacterBounds(id, b)) continue;
+          box.union(b);
+          any = true;
+        }
+        if (!any) return false;
+        rig.frame(box);
         saveCamera();
         return true;
       },
@@ -506,6 +535,9 @@ function Lights() {
 function GroundShadows() {
   const level = useQuality((s) => s.level);
   const gl = useThree((st) => st.gl);
+  // One patch under every figure, not a fixed 5 m square at the origin.
+  const { center, radius } = useStageSphere();
+  const scale = Math.min(16, Math.max(5, radius * 2));
   useEffect(() => {
     gl.shadowMap.autoUpdate = false;
     gl.shadowMap.needsUpdate = true;
@@ -536,9 +568,9 @@ function GroundShadows() {
 
   return (
     <ContactShadows
-      key={level}
-      position={[0, 0.001, 0]}
-      scale={5}
+      key={`${level}:${scale}:${center[0]}:${center[2]}`}
+      position={[center[0], 0.001, center[2]]}
+      scale={scale}
       opacity={0.55}
       blur={2.4}
       far={1.6}
@@ -644,10 +676,16 @@ class CharacterBoundary extends Component<{ children: ReactNode }, { failed: boo
 }
 
 function Characters() {
-  const order = useScene((s) => s.doc.order);
+  // Only characters mount a mannequin; props and animals get their own renderers later.
+  const ids = useScene((s) =>
+    s.doc.order.filter((id) => s.doc.objects[id]?.kind === 'character').length > 0
+      ? s.doc.order.filter((id) => s.doc.objects[id]?.kind === 'character').join('|')
+      : '',
+  );
+  const list = ids ? ids.split('|') : [];
   return (
     <>
-      {order.map((id) => (
+      {list.map((id) => (
         <CharacterBoundary key={id}>
           <Suspense fallback={null}>
             <Mannequin objectId={id} />

@@ -75,6 +75,28 @@ describe('mannequin asset', () => {
     expect(a.mesh.castShadow && a.mesh.receiveShadow).toBe(true);
   });
 
+  it('each instance owns its geometry, so unmounting one cannot blank another', () => {
+    const a = createMannequinInstance(source, manifest);
+    const b = createMannequinInstance(source, manifest);
+    expect(a.mesh.geometry).not.toBe(b.mesh.geometry);
+    expect(a.mesh.geometry.getIndex()).not.toBe(b.mesh.geometry.getIndex());
+    expect(a.mesh.geometry.getAttribute('skinWeight')).not.toBe(b.mesh.geometry.getAttribute('skinWeight'));
+
+    const bPos = b.mesh.geometry.getAttribute('position');
+    const bCount = bPos.count;
+    expect(bCount).toBeGreaterThan(0);
+
+    // What Mannequin's unmount cleanup does for the instance that is going away.
+    (a.mesh.material as THREE.Material).dispose();
+    a.mesh.geometry.dispose();
+    a.skeleton.dispose();
+
+    expect(b.mesh.geometry.getAttribute('position')).toBe(bPos);
+    expect(b.mesh.geometry.getAttribute('position').count).toBe(bCount);
+    expect(b.mesh.geometry.getIndex()!.count).toBeGreaterThan(0);
+    expect(b.mesh.geometry.getAttribute('skinIndex').count).toBe(bCount);
+  });
+
   it('child body: joints follow jointOffsets and bind-pose skin equals the morphed mesh', () => {
     const inst = createMannequinInstance(source, manifest);
     const restElbow = inst.boneByHuman.get('leftLowerArm')!.getWorldPosition(new THREE.Vector3());

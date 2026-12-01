@@ -103,5 +103,5 @@ test('context loss mid-drag leaves no open edit', async ({ page }) => {
   expect(await page.evaluate(() => JSON.stringify(window.__ripple!.getDoc()))).toBe(docBefore);
   // History is not stuck: undo takes back the head rotation made before the drag.
   await page.evaluate(() => window.__ripple!.undo());
-  expect(await page.evaluate(() => window.__ripple!.getDoc().objects['char-1']!.pose.head ?? null)).toBeNull();
+  expect(await page.evaluate(() => window.__ripple!.getCharacter('char-1')!.pose.head ?? null)).toBeNull();
 });

@@ -1,10 +1,14 @@
-import type { BodyParams, PosingSettings, Quat, SceneDoc } from './types';
+import type { BodyParams, PosingSettings, Quat, SceneDoc, Vec3 } from './types';
 import type { HumanBone } from '../rig/humanBones';
 
 export const DEFAULT_POSING: PosingSettings = {
   jointLimits: true,
   groundContact: true,
 };
+
+/** Shared defaults; every object copies these arrays, never aliases them. */
+export const IDENTITY_ROTATION: Vec3 = [0, 0, 0];
+export const UNIT_SCALE: Vec3 = [1, 1, 1];
 
 export const DEFAULT_BODY: BodyParams = {
   sex: 0.5,
@@ -49,14 +53,17 @@ export function poseIsDefault(bone: HumanBone, q: Quat | undefined): boolean {
 
 export function createDefaultDoc(): SceneDoc {
   return {
-    schemaVersion: 2,
+    schemaVersion: 3,
     objects: {
       'char-1': {
         kind: 'character',
         id: 'char-1',
         name: 'Character 1',
         position: [0, 0, 0],
-        rotationY: 0,
+        rotation: [...IDENTITY_ROTATION],
+        scale: [...UNIT_SCALE],
+        visible: true,
+        locked: false,
         body: { ...DEFAULT_BODY },
         pose: { ...RELAXED_POSE },
         poseRootOffset: [0, 0, 0],
@@ -69,5 +76,7 @@ export function createDefaultDoc(): SceneDoc {
     // the whole figure fills ~75% of the view height with even margins, portrait or landscape.
     camera: { position: [0, 1.1, 2.99], target: [0, 0.88, 0], fovDeg: 40 },
     posing: { ...DEFAULT_POSING },
+    environment: 'studio',
+    grid: true,
   };
 }

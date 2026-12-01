@@ -28,7 +28,7 @@ async function selectJoint(page: Page, bone: HumanBone): Promise<GizmoScreen> {
 }
 
 const pose = (page: Page, bone: HumanBone) =>
-  page.evaluate((bone) => window.__ripple!.getDoc().objects['char-1']!.pose[bone] ?? null, bone) as Promise<Quat | null>;
+  page.evaluate((bone) => window.__ripple!.getCharacter('char-1')!.pose[bone] ?? null, bone) as Promise<Quat | null>;
 
 /** Rotation angle between two orientations (rad). */
 function angleBetween(a: Quat | null, b: Quat | null): number {

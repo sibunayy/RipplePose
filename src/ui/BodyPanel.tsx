@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
 import { DEFAULT_BODY } from '../doc/defaults';
 import type { BodyParams, BodyStyle } from '../doc/types';
+import { characterIn } from '../doc/types';
 import { useScene } from '../store/sceneStore';
 import { IconPanelClose } from './icons';
 import { IconButton } from './ToolRail';
@@ -36,12 +37,12 @@ const STYLES: { value: BodyStyle; label: string }[] = [
 
 /** The character the body controls edit: the selected joint's, else the first. */
 function useTargetId(): string | undefined {
-  return useScene((s) => s.selection?.objectId ?? s.doc.order[0]);
+  return useScene((s) => s.selection?.objectId ?? s.activeObjectId ?? s.doc.order[0]);
 }
 
 function setBody<K extends keyof BodyParams>(id: string, key: K, value: BodyParams[K]) {
   useScene.getState().edit((d) => {
-    const o = d.objects[id];
+    const o = characterIn(d, id);
     if (o) o.body[key] = value;
   });
 }
@@ -56,7 +57,7 @@ function format(spec: SliderSpec, v: number): string {
 const DOUBLE_TAP_MS = 350;
 
 function BodySlider({ id, spec }: { id: string; spec: SliderSpec }) {
-  const value = useScene((s) => s.doc.objects[id]?.body[spec.key] ?? DEFAULT_BODY[spec.key]);
+  const value = useScene((s) => characterIn(s.doc, id)?.body[spec.key] ?? DEFAULT_BODY[spec.key]);
   const inputId = useId();
   /** True between pointerdown and its release: input events join the drag's transaction. */
   const dragging = useRef(false);
@@ -164,7 +165,7 @@ function BodySlider({ id, spec }: { id: string; spec: SliderSpec }) {
 }
 
 function StyleControl({ id }: { id: string }) {
-  const value = useScene((s) => s.doc.objects[id]?.body.style ?? DEFAULT_BODY.style);
+  const value = useScene((s) => characterIn(s.doc, id)?.body.style ?? DEFAULT_BODY.style);
   const labelId = useId();
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
   const choose = (i: number) => {
@@ -241,7 +242,7 @@ export function BodyPanel() {
   const open = useUi((s) => s.panelOpen);
   const setOpen = useUi((s) => s.setPanelOpen);
   const name = useScene((s) => {
-    const id = s.selection?.objectId ?? s.doc.order[0];
+    const id = s.selection?.objectId ?? s.activeObjectId ?? s.doc.order[0];
     return id ? s.doc.objects[id]?.name : undefined;
   });
   return (

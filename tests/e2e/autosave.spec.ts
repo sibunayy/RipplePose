@@ -30,7 +30,7 @@ test('pose survives reload', async ({ page }) => {
 
   await page.reload();
   await page.waitForFunction(() => !!window.__ripple);
-  const got = await page.evaluate(() => window.__ripple!.getDoc().objects['char-1']!.pose.leftUpperArm);
+  const got = await page.evaluate(() => window.__ripple!.getCharacter('char-1')!.pose.leftUpperArm);
   expect(got).toBeDefined();
   q.forEach((v, i) => expect(Math.abs(got![i]! - v)).toBeLessThan(1e-6));
   expect(errors).toEqual([]);
