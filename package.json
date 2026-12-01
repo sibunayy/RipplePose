@@ -10,7 +10,8 @@
     "test": "vitest run",
     "e2e": "playwright test --trace off",
     "typecheck": "tsc --noEmit",
-    "validate:mannequin": "node scripts/assets/validate-mannequin.ts"
+    "validate:mannequin": "node scripts/assets/validate-mannequin.ts",
+    "validate:animals": "node scripts/assets/validate-animals.ts"
   },
   "dependencies": {
     "@react-three/drei": "~10.7",

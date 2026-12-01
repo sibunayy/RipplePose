@@ -411,6 +411,87 @@ test('the joint menu closes when the layout changes', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+/** Opens the Scene inspector tab, in the landscape panel or the portrait/phone sheet. */
+async function openSceneTab(page: Page) {
+  const tabBtn = page.getByTestId('tab-scene');
+  if (!(await tabBtn.isVisible())) {
+    await page.getByRole('button', { name: 'Body', exact: true }).click();
+    await expect(tabBtn).toBeVisible();
+  }
+  if ((await tabBtn.getAttribute('aria-selected')) !== 'true') {
+    await tabBtn.scrollIntoViewIfNeeded();
+    await tabBtn.click();
+    await expect(tabBtn).toHaveAttribute('aria-selected', 'true');
+  }
+  await expect(page.getByTestId('scene-panel')).toBeVisible();
+  await settled(page);
+}
+
+/**
+ * The Props picker must sit fully inside its scroll container: no sideways scroll,
+ * and the first two tiles on one row, both inside the visible panel/sheet width.
+ */
+async function expectPropsFitContainer(page: Page) {
+  // Wide layout scrolls in the 320px panel; compact layout scrolls in the bottom sheet.
+  const containerSel = await page.evaluate(() =>
+    document.querySelector('[data-testid="app-shell"]')!.getAttribute('data-layout') === 'wide'
+      ? '.panel-scroll'
+      : '.sheet-scroll',
+  );
+  const scroll = page.locator(containerSel);
+  await expect(scroll).toBeVisible();
+  const widths = await scroll.evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth }));
+  expect(widths.scroll, `${containerSel} must not scroll sideways`).toBeLessThanOrEqual(widths.client + 1);
+
+  const grid = page.locator('.prop-picker-grid');
+  await expect(grid).toBeVisible();
+  const tiles = grid.locator('.prop-btn');
+  expect(await tiles.count()).toBeGreaterThanOrEqual(2);
+  await tiles.nth(0).scrollIntoViewIfNeeded();
+  await settled(page);
+
+  const b0 = (await tiles.nth(0).boundingBox())!;
+  const b1 = (await tiles.nth(1).boundingBox())!;
+  const box = (await grid.boundingBox())!;
+  const outer = (await scroll.boundingBox())!;
+
+  // Two columns, left then right, on the same row.
+  expect(b0.x).toBeLessThan(b1.x);
+  expect(Math.abs(b0.y - b1.y)).toBeLessThan(4);
+  // Both tiles are fully inside the picker grid...
+  expect(b0.x).toBeGreaterThanOrEqual(box.x - 1);
+  expect(b1.x + b1.width).toBeLessThanOrEqual(box.x + box.width + 1);
+  // ...and fully inside the visible panel / sheet.
+  expect(b0.x).toBeGreaterThanOrEqual(outer.x - 1);
+  expect(b1.x + b1.width).toBeLessThanOrEqual(outer.x + outer.width + 1);
+}
+
+test('Scene Props tab shows 2 columns with no horizontal panel overflow', async ({ page }) => {
+  await page.setViewportSize(LANDSCAPE);
+  const errors = await boot(page);
+
+  // Wide: the 320px right panel.
+  await openSceneTab(page);
+  const propsTab = page.getByTestId('add-tab-props');
+  await propsTab.scrollIntoViewIfNeeded();
+  await propsTab.click();
+  await expect(propsTab).toHaveAttribute('aria-selected', 'true');
+  await settled(page);
+  await expectPropsFitContainer(page);
+
+  // Compact: the same tab inside the portrait / phone bottom sheet.
+  await page.setViewportSize(PORTRAIT);
+  await expect(page.getByTestId('bottom-toolbar')).toBeVisible();
+  await openSceneTab(page);
+  await propsTab.scrollIntoViewIfNeeded();
+  await propsTab.click();
+  await expect(propsTab).toHaveAttribute('aria-selected', 'true');
+  await settled(page);
+  await expectPropsFitContainer(page);
+
+  expect(errors).toEqual([]);
+});
+
 test('a slider drag ends only with its own pointer', async ({ page }) => {
   const errors = await boot(page);
   await openBody(page);

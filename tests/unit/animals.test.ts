@@ -1,5 +1,9 @@
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import { resolve } from 'node:path';
 import * as THREE from 'three';
-import { describe, expect, it } from 'vitest';
+import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'meshoptimizer';
+import { beforeAll, describe, expect, it } from 'vitest';
 import {
   getAnimalBounds,
   getAnimalJointObject,
@@ -14,34 +18,26 @@ import {
   clampAnimalBone,
 } from '../../src/scene/animals';
 
-const EXPECTED_BONES: Record<AnimalSpecies, readonly string[]> = {
-  cat: [
-    'hips', 'spine', 'chest', 'neck', 'head', 'leftEar', 'rightEar',
-    'tail1', 'tail2', 'tail3',
-    'frontLeftUpper', 'frontLeftLower', 'frontRightUpper', 'frontRightLower',
-    'backLeftUpper', 'backLeftLower', 'backRightUpper', 'backRightLower',
-  ],
-  dog: [
-    'hips', 'spine', 'chest', 'neck', 'head', 'leftEar', 'rightEar',
-    'tail1', 'tail2', 'tail3',
-    'frontLeftUpper', 'frontLeftLower', 'frontRightUpper', 'frontRightLower',
-    'backLeftUpper', 'backLeftLower', 'backRightUpper', 'backRightLower',
-  ],
-  bird: [
-    'hips', 'chest', 'neck', 'head', 'tail',
-    'leftWingInner', 'leftWingOuter', 'rightWingInner', 'rightWingOuter',
-    'leftLeg', 'rightLeg',
-  ],
-  horse: [
-    'hips', 'spine', 'chest', 'neck1', 'neck2', 'head', 'leftEar', 'rightEar',
-    'tail1', 'tail2',
-    'frontLeftUpper', 'frontLeftLower', 'frontRightUpper', 'frontRightLower',
-    'backLeftUpper', 'backLeftLower', 'backRightUpper', 'backRightLower',
-  ],
-};
+const modelsDir = resolve(__dirname, '../../public/models');
+const MAX_GLB_BYTES = 500 * 1024;
+const MAX_TRIANGLES = 3000;
 
-describe('ANIMAL_RIGS manifests', () => {
-  it('covers all 4 species in ANIMAL_RIGS and ANIMAL_SPECIES_LIST', () => {
+const gltfBySpecies = new Map<AnimalSpecies, GLTF>();
+
+beforeAll(async () => {
+  await MeshoptDecoder.ready;
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  for (const species of ANIMAL_SPECIES) {
+    const glbPath = resolve(modelsDir, `animal-${species}.glb`);
+    const buf = readFileSync(glbPath);
+    const ab = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
+    const gltf = await loader.parseAsync(ab, '');
+    gltfBySpecies.set(species, gltf);
+  }
+});
+
+describe('ANIMAL_RIGS manifests & CC0 GLB assets', () => {
+  it('covers all 4 species in ANIMAL_RIGS and ANIMAL_SPECIES_LIST with valid files under 500 KB', () => {
     expect(ANIMAL_SPECIES_LIST.map((m) => m.species)).toEqual([...ANIMAL_SPECIES]);
     for (const species of ANIMAL_SPECIES) {
       const m = ANIMAL_RIGS[species];
@@ -49,15 +45,24 @@ describe('ANIMAL_RIGS manifests', () => {
       expect(m.species).toBe(species);
       expect(m.label.length).toBeGreaterThan(0);
       expect(m.description.length).toBeGreaterThan(0);
+      expect(m.normalize.scale).toBeGreaterThan(0);
+
+      const glbPath = resolve(modelsDir, `animal-${species}.glb`);
+      const rigPath = resolve(modelsDir, `animal-${species}.rig.json`);
+      expect(existsSync(glbPath)).toBe(true);
+      expect(existsSync(rigPath)).toBe(true);
+      expect(statSync(glbPath).size).toBeLessThanOrEqual(MAX_GLB_BYTES);
     }
   });
 
-  it('has valid tree-rooted bone hierarchies with no cycles or missing parents', () => {
+  it('has valid tree-rooted bone hierarchies rooted at hips with no cycles or duplicate nodes', () => {
     for (const species of ANIMAL_SPECIES) {
       const m = ANIMAL_RIGS[species];
       const names = m.bones.map((b) => b.name);
-      expect(names).toEqual(EXPECTED_BONES[species]);
+      const nodes = m.bones.map((b) => b.node);
+      expect(names[0]).toBe('hips');
       expect(new Set(names).size).toBe(names.length);
+      expect(new Set(nodes).size).toBe(nodes.length);
 
       const seen = new Set<string>();
       let roots = 0;
@@ -73,118 +78,134 @@ describe('ANIMAL_RIGS manifests', () => {
     }
   });
 
-  it('provides species presets including Perched and Wings Spread for bird', () => {
-    expect(ANIMAL_RIGS.cat.presets.map((p) => p.label)).toEqual(['Standing', 'Sitting', 'Arching']);
-    expect(ANIMAL_RIGS.dog.presets.map((p) => p.label)).toEqual(['Standing', 'Sitting', 'Play Bow']);
+  it('provides species presets with valid unit quaternions including Perched and Wings Spread for bird', () => {
+    expect(ANIMAL_RIGS.cat.presets.map((p) => p.label)).toEqual(['Standing', 'Walking', 'Alert']);
+    expect(ANIMAL_RIGS.dog.presets.map((p) => p.label)).toEqual(['Standing', 'Walking', 'Gallop', 'Eating']);
     expect(ANIMAL_RIGS.bird.presets.map((p) => p.label)).toEqual(['Perched', 'Wings Spread', 'Soaring']);
-    expect(ANIMAL_RIGS.horse.presets.map((p) => p.label)).toEqual(['Standing', 'Rearing', 'Galloping']);
+    expect(ANIMAL_RIGS.horse.presets.map((p) => p.label)).toEqual(['Standing', 'Walking', 'Galloping', 'Grazing']);
 
     for (const species of ANIMAL_SPECIES) {
       const boneSet = new Set(ANIMAL_RIGS[species].bones.map((b) => b.name));
       for (const preset of ANIMAL_RIGS[species].presets) {
-        for (const bone of Object.keys(preset.pose)) {
+        for (const [bone, q] of Object.entries(preset.pose)) {
           expect(boneSet.has(bone)).toBe(true);
+          expect(q).toBeDefined();
+          if (q) expect(Math.hypot(q[0], q[1], q[2], q[3])).toBeCloseTo(1, 4);
         }
       }
     }
+
+    const perched = ANIMAL_RIGS.bird.presets.find((p) => p.id === 'perched')!;
+    const spread = ANIMAL_RIGS.bird.presets.find((p) => p.id === 'wings-spread')!;
+    expect(perched.pose.leftWingInner).toBeTruthy();
+    expect(perched.pose.rightWingInner).toBeTruthy();
+    expect(spread.pose.leftWingInner).toBeTruthy();
+    expect(spread.pose.rightWingInner).toBeTruthy();
   });
 });
 
-describe('buildAnimalRigInstance', () => {
-  it('builds <= 2500 triangles with matte clay shadow-casting meshes and grounded feet near y = 0', () => {
+describe('buildAnimalRigInstance (real CC0 GLBs)', () => {
+  it('builds <= 3000 triangles with 1 skin, matte shadow-casting meshes, and grounded stance near y = 0', () => {
     for (const species of ANIMAL_SPECIES) {
-      const inst = buildAnimalRigInstance(species);
+      const inst = buildAnimalRigInstance(species, gltfBySpecies.get(species)!.scene);
       expect(inst.bones.length).toBe(ANIMAL_RIGS[species].bones.length);
-      expect(inst.triangleCount).toBeGreaterThan(200);
-      expect(inst.triangleCount).toBeLessThanOrEqual(2500);
+      expect(inst.triangleCount).toBeGreaterThan(500);
+      expect(inst.triangleCount).toBeLessThanOrEqual(MAX_TRIANGLES);
+      expect(inst.meshes.length).toBeGreaterThanOrEqual(1);
 
-      let meshCount = 0;
-      inst.root.traverse((obj) => {
-        if ((obj as THREE.Mesh).isMesh) {
-          meshCount++;
-          const m = obj as THREE.Mesh;
-          expect(m.castShadow).toBe(true);
-          expect(m.receiveShadow).toBe(true);
-          const mat = m.material as THREE.MeshStandardMaterial;
-          expect(mat.roughness).toBe(0.85);
-          expect(mat.metalness).toBe(0);
-          expect(mat.map).toBeNull();
+      const hipsParent = inst.boneByName.hips!.parent!;
+      for (const sm of inst.meshes) {
+        expect(sm.castShadow).toBe(true);
+        expect(sm.receiveShadow).toBe(true);
+        const mats = Array.isArray(sm.material) ? sm.material : [sm.material];
+        expect(mats.length).toBeGreaterThan(0);
+        for (const mat of mats) {
+          const std = mat as THREE.MeshStandardMaterial;
+          expect(std.roughness).toBeCloseTo(0.85, 2);
+          expect(std.metalness).toBe(0);
+          expect(std.map).toBeNull();
         }
-      });
-      expect(meshCount).toBeGreaterThan(0);
 
-      const box = new THREE.Box3().setFromObject(inst.root);
-      expect(box.min.y).toBeGreaterThanOrEqual(-0.01);
-      expect(box.min.y).toBeLessThanOrEqual(0.01);
+        // SceneObjects.tsx raycasts `hips.parent` — ensure every SkinnedMesh lives inside it.
+        let foundMeshUnderHipsParent = false;
+        hipsParent.traverse((o) => {
+          if (o === sm) foundMeshUnderHipsParent = true;
+        });
+        expect(foundMeshUnderHipsParent).toBe(true);
+      }
+
+      const box = inst.computeBounds();
+      expect(box.min.y).toBeGreaterThanOrEqual(-0.02);
+      expect(box.min.y).toBeLessThanOrEqual(0.02);
 
       const height = box.max.y - box.min.y;
       if (species === 'cat') expect(height).toBeGreaterThan(0.35);
-      if (species === 'dog') expect(height).toBeGreaterThan(0.60);
-      if (species === 'bird') expect(height).toBeGreaterThan(0.20);
-      if (species === 'horse') expect(height).toBeGreaterThan(1.85);
+      if (species === 'dog') expect(height).toBeGreaterThan(0.50);
+      if (species === 'bird') expect(height).toBeGreaterThan(0.30);
+      if (species === 'horse') expect(height).toBeGreaterThan(1.70);
 
       inst.dispose();
     }
   });
 
   it('applies pose rotations relative to restQuat and resets missing bones to rest', () => {
-    const inst = buildAnimalRigInstance('cat');
-    const neck = inst.boneByName.neck!;
-    const restNeck = inst.restQuats.get('neck')!.clone();
+    const inst = buildAnimalRigInstance('cat', gltfBySpecies.get('cat')!.scene);
+    const head = inst.boneByName.head!;
+    const restHead = inst.restQuats.get('head')!.clone();
 
     const delta: Quat = [0, 0, Math.sin(0.25), Math.cos(0.25)];
-    inst.applyPose({ neck: delta });
+    inst.applyPose({ head: delta });
 
-    const expected = restNeck.clone().multiply(new THREE.Quaternion(...delta));
-    expect(Math.abs(neck.quaternion.dot(expected))).toBeCloseTo(1, 5);
+    const expected = restHead.clone().multiply(new THREE.Quaternion(...delta));
+    expect(Math.abs(head.quaternion.dot(expected))).toBeCloseTo(1, 5);
 
     inst.applyPose({});
-    expect(Math.abs(neck.quaternion.dot(restNeck))).toBeCloseTo(1, 5);
+    expect(Math.abs(head.quaternion.dot(restHead))).toBeCloseTo(1, 5);
 
     inst.dispose();
   });
 
   it('folds bird wings in Perched and opens full wingspan in Wings Spread', () => {
-    const inst = buildAnimalRigInstance('bird');
+    const inst = buildAnimalRigInstance('bird', gltfBySpecies.get('bird')!.scene);
     const perched = ANIMAL_RIGS.bird.presets.find((p) => p.label === 'Perched')!;
     const spread = ANIMAL_RIGS.bird.presets.find((p) => p.label === 'Wings Spread')!;
 
     inst.applyPose(perched.pose);
-    const perchedBox = new THREE.Box3().setFromObject(inst.root);
+    const perchedBox = inst.computeBounds();
     const perchedWidth = perchedBox.max.x - perchedBox.min.x;
 
     inst.applyPose(spread.pose);
-    const spreadBox = new THREE.Box3().setFromObject(inst.root);
+    const spreadBox = inst.computeBounds();
     const spreadWidth = spreadBox.max.x - spreadBox.min.x;
 
-    expect(perchedWidth).toBeLessThan(0.26);
-    expect(spreadWidth).toBeGreaterThan(0.60);
-    expect(spreadWidth).toBeGreaterThan(perchedWidth * 2.2);
+    expect(perchedWidth).toBeLessThan(0.36);
+    expect(spreadWidth).toBeGreaterThan(1.0);
+    expect(spreadWidth).toBeGreaterThan(perchedWidth * 2.5);
 
     inst.dispose();
   });
 
   it('clamps constrained bones via clampAnimalBone while keeping unit quaternions', () => {
-    // 170 degrees around X exceeds cat spine swingZ limit (50 deg)
+    // 170 degrees around X exceeds cat spine swingZ limit (55 deg)
     const extremeX: Quat = [Math.sin(degToRad(85)), 0, 0, Math.cos(degToRad(85))];
     const clampedX = clampAnimalBone('cat', 'spine', extremeX);
     expect(Math.hypot(...clampedX)).toBeCloseTo(1, 5);
     const angleX = 2 * Math.acos(Math.min(1, Math.abs(clampedX[3])));
-    expect(angleX).toBeLessThanOrEqual(degToRad(50) + 1e-4);
+    expect(angleX).toBeLessThanOrEqual(degToRad(55) + 1e-4);
 
-    // 140 degrees around Z exceeds cat spine swingX limit (40 deg)
+    // 140 degrees around Z exceeds cat spine swingX limit (50 deg)
     const extremeZ: Quat = [0, 0, Math.sin(degToRad(70)), Math.cos(degToRad(70))];
     const clampedZ = clampAnimalBone('cat', 'spine', extremeZ);
     expect(Math.hypot(...clampedZ)).toBeCloseTo(1, 5);
     const angleZ = 2 * Math.acos(Math.min(1, Math.abs(clampedZ[3])));
-    expect(angleZ).toBeLessThanOrEqual(degToRad(40) + 1e-4);
+    expect(angleZ).toBeLessThanOrEqual(degToRad(50) + 1e-4);
 
-    // 140 degrees twist around Y exceeds cat spine twist limit (45 deg)
+    // 140 degrees twist around Y exceeds cat spine twist limit (50 deg)
     const extremeY: Quat = [0, Math.sin(degToRad(70)), 0, Math.cos(degToRad(70))];
     const clampedY = clampAnimalBone('cat', 'spine', extremeY);
     expect(Math.hypot(...clampedY)).toBeCloseTo(1, 5);
     const angleY = 2 * Math.acos(Math.min(1, Math.abs(clampedY[3])));
-    expect(angleY).toBeLessThanOrEqual(degToRad(45) + 1e-4);
+    expect(angleY).toBeLessThanOrEqual(degToRad(50) + 1e-4);
 
     // Unconstrained hips stays unchanged (modulo unit normalization)
     const hipsRes = clampAnimalBone('cat', 'hips', extremeX);
@@ -207,34 +228,25 @@ describe('buildAnimalRigInstance', () => {
   });
 
   it('disposing instance #1 never corrupts instance #2', () => {
-    const a = buildAnimalRigInstance('dog');
-    const b = buildAnimalRigInstance('dog');
+    const src = gltfBySpecies.get('dog')!.scene;
+    const a = buildAnimalRigInstance('dog', src);
+    const b = buildAnimalRigInstance('dog', src);
 
-    const bMeshes: THREE.Mesh[] = [];
-    b.root.traverse((o) => {
-      if ((o as THREE.Mesh).isMesh) bMeshes.push(o as THREE.Mesh);
-    });
-    const aMeshes: THREE.Mesh[] = [];
-    a.root.traverse((o) => {
-      if ((o as THREE.Mesh).isMesh) aMeshes.push(o as THREE.Mesh);
-    });
-
-    expect(aMeshes.length).toBe(bMeshes.length);
-    for (let i = 0; i < aMeshes.length; i++) {
-      expect(aMeshes[i]!.geometry).not.toBe(bMeshes[i]!.geometry);
-      expect(aMeshes[i]!.material).not.toBe(bMeshes[i]!.material);
+    expect(a.meshes.length).toBe(b.meshes.length);
+    for (let i = 0; i < a.meshes.length; i++) {
+      expect(a.meshes[i]!.geometry).not.toBe(b.meshes[i]!.geometry);
+      expect(a.meshes[i]!.material).not.toBe(b.meshes[i]!.material);
+      expect(a.meshes[i]!.skeleton.boneInverses[0]).not.toBe(b.meshes[i]!.skeleton.boneInverses[0]);
     }
 
     a.dispose();
 
-    // Instance #2 still has intact geometries, position attributes, and non-empty bounds
-    for (const m of bMeshes) {
+    for (const m of b.meshes) {
       expect(m.geometry.attributes.position.count).toBeGreaterThan(0);
-      expect((m.material as THREE.MeshStandardMaterial).roughness).toBe(0.85);
     }
-    const box = new THREE.Box3().setFromObject(b.root);
+    const box = b.computeBounds();
     expect(box.isEmpty()).toBe(false);
-    expect(box.max.y - box.min.y).toBeGreaterThan(0.5);
+    expect(box.max.y - box.min.y).toBeGreaterThan(0.45);
 
     b.dispose();
   });

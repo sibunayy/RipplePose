@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { isEffectivelyHidden, worldMatrix } from '../doc/objectOps';
 import type { AnimalSpecies } from '../doc/types';
-import { buildAnimalRigInstance, type AnimalInstance } from '../scene/animals';
+import { ANIMAL_RIGS, loadAnimalRigInstance, type AnimalInstance } from '../scene/animals';
 import { useScene } from '../store/sceneStore';
 
 interface RegistryEntry {
@@ -80,11 +80,10 @@ export function getAnimalBounds(objectId: string, out: THREE.Box3 = new THREE.Bo
   if (!entry) return null;
   const target = entry.group ?? entry.inst.root;
   target.updateMatrixWorld(true);
-  out.setFromObject(entry.inst.root);
-  return out;
+  return entry.inst.computeBounds(out);
 }
 
-/** Renders a rigged procedural clay animal driven by its `AnimalObject` in `useScene`. */
+/** Renders a rigged Quaternius CC0 animal driven by its `AnimalObject` in `useScene`. */
 export function AnimalFigure({ objectId }: { objectId: string }) {
   const species = useScene((s): AnimalSpecies | null => {
     const o = s.doc.objects[objectId];
@@ -104,25 +103,41 @@ export function AnimalFigure({ objectId }: { objectId: string }) {
 
   const hidden = worldKey === 'hidden' || worldKey === 'none';
 
-  // Created and disposed in an effect so StrictMode's double mount never leaks GPU resources.
+  // Loaded and disposed in an effect so StrictMode's double mount never leaks GPU resources.
   const [inst, setInst] = useState<AnimalInstance | null>(null);
-  useLayoutEffect(() => {
+  useEffect(() => {
     if (!species) {
       setInst(null);
       return;
     }
-    const created = buildAnimalRigInstance(species);
-    setInst(created);
+    let cancelled = false;
+    let created: AnimalInstance | null = null;
+    void loadAnimalRigInstance(species).then(
+      (loaded) => {
+        if (cancelled) {
+          loaded.dispose();
+          return;
+        }
+        created = loaded;
+        setInst(loaded);
+      },
+      () => {
+        // loadAnimalGltf reports user-facing error via notify()
+      },
+    );
     return () => {
-      created.dispose();
-      setInst((cur) => (cur === created ? null : cur));
+      cancelled = true;
+      if (created) {
+        created.dispose();
+        setInst((cur) => (cur === created ? null : cur));
+      }
     };
   }, [species]);
 
   const groupRef = useRef<THREE.Group>(null);
 
   useLayoutEffect(() => {
-    if (!inst || hidden) return;
+    if (!inst || !species || hidden) return;
     const grp = groupRef.current;
     if (grp) {
       const m = worldMatrix(useScene.getState().doc, objectId, tmpMat);
@@ -133,10 +148,11 @@ export function AnimalFigure({ objectId }: { objectId: string }) {
         grp.scale.copy(tmpScale);
       }
     }
-    inst.applyPose(pose ?? {});
+    const effectivePose = pose && Object.keys(pose).length > 0 ? pose : (ANIMAL_RIGS[species].defaultPose ?? {});
+    inst.applyPose(effectivePose);
     if (grp) grp.updateMatrixWorld(true);
     animalVersion++;
-  }, [objectId, inst, hidden, worldKey, pose]);
+  }, [objectId, species, inst, hidden, worldKey, pose]);
 
   useEffect(() => {
     if (!inst || hidden) {

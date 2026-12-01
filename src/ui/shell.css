@@ -210,7 +210,11 @@ h2 {
 }
 .panel-scroll {
   flex: 1;
+  min-width: 0;
   min-height: 0;
+  /* Never pan sideways inside the panel: a too-wide child is clipped, not scrolled
+     (its own inner strips, like .pose-chips, keep their horizontal scroll). */
+  overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
   touch-action: pan-y;
@@ -497,7 +501,10 @@ h2 {
 }
 .sheet-scroll {
   flex: 1;
+  min-width: 0;
   min-height: 0;
+  /* Same rule as .panel-scroll: the sheet scrolls down only, never sideways. */
+  overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
   touch-action: pan-y;
@@ -1181,6 +1188,9 @@ h2 {
 .pose-chips {
   display: flex;
   gap: var(--space-2);
+  /* A strip that scrolls sideways on its own, but never widens its parent. */
+  max-width: 100%;
+  min-width: 0;
   margin: var(--space-2) 0 var(--space-3);
   padding: 0 0 2px;
   overflow-x: auto;
@@ -1473,10 +1483,29 @@ h2 {
 
 /* ---------- Scene sections (headers with a count and actions) ---------- */
 
+/* The scene tab is a stack of sections. BOTH the wrapper and each section are
+   single-column grids with minmax(0, 1fr): an implicit grid column is
+   minmax(auto, 1fr), so one wide child (the nowrap prop chips) would widen the
+   whole panel and push the second prop column off-screen. */
+.scene-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  max-width: 100%;
+}
+
 .scene-section {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-2);
   margin-top: var(--space-3);
+  min-width: 0;
+  max-width: 100%;
+}
+/* Direct children are grid items too (their min-width defaults to auto). */
+.scene-section > * {
+  min-width: 0;
+  max-width: 100%;
 }
 .scene-section + .scene-section {
   padding-top: var(--space-3);
@@ -1527,6 +1556,8 @@ h2 {
   display: flex;
   align-items: center;
   gap: 2px;
+  min-width: 0;
+  max-width: 100%;
   min-height: var(--hit);
   padding: 0 2px 0 calc(8px + var(--depth, 0) * 16px);
   border-radius: var(--radius-m);
@@ -1726,6 +1757,8 @@ h2 {
 
 .transform-card {
   display: grid;
+  min-width: 0;
+  max-width: 100%;
   gap: var(--space-1);
   margin-top: var(--space-2);
   padding: var(--space-2) var(--space-3) var(--space-1);
@@ -1753,6 +1786,8 @@ h2 {
 .add-tabs {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
+  min-width: 0;
+  max-width: 100%;
   gap: 2px;
   margin: var(--space-2) 0;
   padding: 2px;
@@ -1817,6 +1852,8 @@ h2 {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-2);
   margin-top: var(--space-2);
+  min-width: 0;
+  max-width: 100%;
 }
 .prop-btn {
   display: flex;
@@ -1825,7 +1862,9 @@ h2 {
   justify-content: center;
   gap: 2px;
   min-width: var(--hit);
+  max-width: 100%;
   min-height: 56px;
+  overflow: hidden;
   padding: var(--space-2) var(--space-1);
   border: 0;
   border-radius: var(--radius-m);
@@ -1878,6 +1917,8 @@ h2 {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-2);
   margin-top: var(--space-2);
+  min-width: 0;
+  max-width: 100%;
 }
 /* Any button dropped straight into either grid still gets a full 44px target. */
 .prop-picker-grid > button,
@@ -1891,7 +1932,9 @@ h2 {
   justify-content: flex-end;
   gap: 2px;
   min-width: var(--hit);
+  max-width: 100%;
   min-height: 60px;
+  overflow: hidden;
   padding: var(--space-2) var(--space-3);
   border: 0;
   border-radius: var(--radius-m);

@@ -1,0 +1,714 @@
+{
+  "version": 1,
+  "species": "cat",
+  "label": "Cat",
+  "description": "Quaternius CC0 rigged feline with articulated spine, head, limbs, paws, and 4-segment tail.",
+  "normalize": {
+    "scale": 0.108243,
+    "rotationY": -1.570796,
+    "offsetY": 0.001253
+  },
+  "bones": [
+    {
+      "name": "hips",
+      "label": "Hips",
+      "node": "Bone",
+      "parent": null,
+      "position": [
+        -1.295009,
+        2.215528,
+        0.000001
+      ],
+      "restQuat": [
+        0,
+        0,
+        -0.790865,
+        0.611991
+      ]
+    },
+    {
+      "name": "spine",
+      "label": "Spine / Chest",
+      "node": "Bone.001",
+      "parent": "hips",
+      "limit": {
+        "swingX": 0.8726646259971648,
+        "swingZ": 0.9599310885968813,
+        "twist": 0.8726646259971648
+      },
+      "position": [
+        0,
+        0.928077,
+        0
+      ],
+      "restQuat": [
+        0.096399,
+        -0.700505,
+        0.096399,
+        0.700505
+      ]
+    },
+    {
+      "name": "neck",
+      "label": "Neck",
+      "node": "Bone.002",
+      "parent": "spine",
+      "limit": {
+        "swingX": 0.9599310885968813,
+        "swingZ": 1.0471975511965976,
+        "twist": 0.8726646259971648
+      },
+      "position": [
+        0,
+        1.443431,
+        0
+      ],
+      "restQuat": [
+        0.292104,
+        0,
+        0,
+        0.956387
+      ]
+    },
+    {
+      "name": "head",
+      "label": "Head",
+      "node": "Bone.003",
+      "parent": "neck",
+      "limit": {
+        "swingX": 0.9599310885968813,
+        "swingZ": 1.0471975511965976,
+        "twist": 1.1344640137963142
+      },
+      "position": [
+        0,
+        1.179925,
+        0
+      ],
+      "restQuat": [
+        -0.366172,
+        0,
+        0,
+        0.930547
+      ]
+    },
+    {
+      "name": "tail1",
+      "label": "Tail Base",
+      "node": "Bone.004",
+      "parent": "hips",
+      "limit": {
+        "swingX": 1.3089969389957472,
+        "swingZ": 1.4835298641951802,
+        "twist": 0.6981317007977318
+      },
+      "position": [
+        -0.047301,
+        -0.560222,
+        -0.003948
+      ],
+      "restQuat": [
+        -0.637059,
+        0.306849,
+        0.637059,
+        0.306849
+      ]
+    },
+    {
+      "name": "tail2",
+      "label": "Tail Lower",
+      "node": "Bone.005",
+      "parent": "tail1",
+      "limit": {
+        "swingX": 1.3089969389957472,
+        "swingZ": 1.3962634015954636,
+        "twist": 0.6981317007977318
+      },
+      "position": [
+        0,
+        0.496289,
+        0
+      ],
+      "restQuat": [
+        0.082648,
+        0.000001,
+        0,
+        0.996579
+      ]
+    },
+    {
+      "name": "tail3",
+      "label": "Tail Mid",
+      "node": "Bone.006",
+      "parent": "tail2",
+      "limit": {
+        "swingX": 1.3089969389957472,
+        "swingZ": 1.3962634015954636,
+        "twist": 0.6981317007977318
+      },
+      "position": [
+        0,
+        0.557279,
+        0
+      ],
+      "restQuat": [
+        -0.006271,
+        0,
+        0,
+        0.99998
+      ]
+    },
+    {
+      "name": "tail4",
+      "label": "Tail Tip",
+      "node": "Bone.007",
+      "parent": "tail3",
+      "limit": {
+        "swingX": 1.3089969389957472,
+        "swingZ": 1.3962634015954636,
+        "twist": 0.6981317007977318
+      },
+      "position": [
+        0,
+        0.575026,
+        0
+      ],
+      "restQuat": [
+        0.178282,
+        0,
+        0,
+        0.983979
+      ]
+    },
+    {
+      "name": "frontLeftUpper",
+      "label": "Front Left Upper",
+      "node": "Bone.017",
+      "parent": "spine",
+      "limit": {
+        "swingX": 0.8726646259971648,
+        "swingZ": 1.8325957145940461,
+        "twist": 0.7853981633974483
+      },
+      "position": [
+        -0.395227,
+        1.507594,
+        -0.349341
+      ],
+      "restQuat": [
+        -0.473703,
+        -0.497743,
+        0.494317,
+        0.532454
+      ]
+    },
+    {
+      "name": "frontLeftLower",
+      "label": "Front Left Lower",
+      "node": "Bone.018",
+      "parent": "frontLeftUpper",
+      "limit": {
+        "swingX": 1.0471975511965976,
+        "swingZ": 2.1816615649929116,
+        "twist": 0.7853981633974483
+      },
+      "position": [
+        0,
+        0.914154,
+        0
+      ],
+      "restQuat": [
+        -0.01023,
+        -0.017471,
+        0.068026,
+        0.997478
+      ]
+    },
+    {
+      "name": "frontLeftPaw",
+      "label": "Front Left Paw",
+      "node": "Bone.019",
+      "parent": "frontLeftLower",
+      "limit": {
+        "swingX": 1.0471975511965976,
+        "swingZ": 1.6580627893946132,
+        "twist": 0.6981317007977318
+      },
+      "position": [
+        0,
+        0.712443,
+        0
+      ],
+      "restQuat": [
+        0.523285,
+        0.486253,
+        -0.524298,
+        0.463512
+      ]
+    },
+    {
+      "name": "frontRightUpper",
+      "label": "Front Right Upper",
+      "node": "Bone.014",
+      "parent": "spine",
+      "limit": {
+        "swingX": 0.8726646259971648,
+        "swingZ": 1.8325957145940461,
+        "twist": 0.7853981633974483
+      },
+      "position": [
+        0.400493,
+        1.507594,
+        -0.349341
+      ],
+      "restQuat": [
+        -0.503462,
+        -0.525013,
+        0.469184,
+        0.500754
+      ]
+    },
+    {
+      "name": "frontRightLower",
+      "label": "Front Right Lower",
+      "node": "Bone.015",
+      "parent": "frontRightUpper",
+      "limit": {
+        "swingX": 1.0471975511965976,
+        "swingZ": 2.1816615649929116,
+        "twist": 0.7853981633974483
+      },
+      "position": [
+        0,
+        0.914079,
+        0
+      ],
+      "restQuat": [
+        0.00971,
+        -0.019016,
+        0.064724,
+        0.997675
+      ]
+    },
+    {
+      "name": "frontRightPaw",
+      "label": "Front Right Paw",
+      "node": "Bone.016",
+      "parent": "frontRightLower",
+      "limit": {
+        "swingX": 0.9599310885968813,
+        "swingZ": 1.6580627893946132,
+        "twist": 0.6108652381980153
+      },
+      "position": [
+        0,
+        0.712337,
+        0
+      ],
+      "restQuat": [
+        0.49534,
+        0.461662,
+        -0.550085,
+        0.488787
+      ]
+    },
+    {
+      "name": "backLeftUpper",
+      "label": "Back Left Upper",
+      "node": "Bone.008",
+      "parent": "hips",
+      "limit": {
+        "swingX": 0.8726646259971648,
+        "swingZ": 1.9198621771937625,
+        "twist": 0.7853981633974483
+      },
+      "position": [
+        0.4929,
+        0.097172,
+        -0.527071
+      ],
+      "restQuat": [
+        0.472042,
+        0.526272,
+        -0.529057,
+        0.469374
+      ]
+    },
+    {
+      "name": "backLeftLower",
+      "label": "Back Left Lower",
+      "node": "Bone.009",
+      "parent": "backLeftUpper",
+      "limit": {
+        "swingX": 0.6108652381980153,
+        "swingZ": 2.1816615649929116,
+        "twist": 0.6108652381980153
+      },
+      "position": [
+        0,
+        0.884659,
+        0
+      ],
+      "restQuat": [
+        0.114267,
+        0.000015,
+        0.121035,
+        0.986049
+      ]
+    },
+    {
+      "name": "backLeftPaw",
+      "label": "Back Left Paw",
+      "node": "Bone.010",
+      "parent": "backLeftLower",
+      "limit": {
+        "swingX": 0.9599310885968813,
+        "swingZ": 1.6580627893946132,
+        "twist": 0.6108652381980153
+      },
+      "position": [
+        0,
+        0.938506,
+        0
+      ],
+      "restQuat": [
+        -0.028528,
+        -0.514752,
+        0.855551,
+        0.047415
+      ]
+    },
+    {
+      "name": "backRightUpper",
+      "label": "Back Right Upper",
+      "node": "Bone.011",
+      "parent": "hips",
+      "limit": {
+        "swingX": 0.8726646259971648,
+        "swingZ": 1.9198621771937625,
+        "twist": 0.7853981633974483
+      },
+      "position": [
+        0.489925,
+        0.108648,
+        0.525321
+      ],
+      "restQuat": [
+        0.49502,
+        0.499188,
+        -0.498316,
+        0.507392
+      ]
+    },
+    {
+      "name": "backRightLower",
+      "label": "Back Right Lower",
+      "node": "Bone.012",
+      "parent": "backRightUpper",
+      "limit": {
+        "swingX": 0.6108652381980153,
+        "swingZ": 2.1816615649929116,
+        "twist": 0.6108652381980153
+      },
+      "position": [
+        0,
+        0.881325,
+        0
+      ],
+      "restQuat": [
+        0.136824,
+        0.015237,
+        -0.011765,
+        0.990408
+      ]
+    },
+    {
+      "name": "backRightPaw",
+      "label": "Back Right Paw",
+      "node": "Bone.013",
+      "parent": "backRightLower",
+      "limit": {
+        "swingX": 0.9599310885968813,
+        "swingZ": 1.6580627893946132,
+        "twist": 0.6108652381980153
+      },
+      "position": [
+        0,
+        0.937022,
+        0
+      ],
+      "restQuat": [
+        0.005842,
+        0.511858,
+        -0.859012,
+        0.008108
+      ]
+    }
+  ],
+  "presets": [
+    {
+      "id": "standing",
+      "label": "Standing",
+      "pose": {
+        "spine": [
+          -0.009618,
+          0,
+          0,
+          0.999954
+        ],
+        "neck": [
+          -0.011673,
+          0,
+          0,
+          0.999932
+        ],
+        "head": [
+          0.039669,
+          0,
+          0,
+          0.999213
+        ],
+        "tail2": [
+          0.024567,
+          0,
+          0,
+          0.999698
+        ],
+        "tail3": [
+          0.06757,
+          0,
+          0,
+          0.997715
+        ],
+        "tail4": [
+          -0.032389,
+          -0.000066,
+          -0.000114,
+          0.999475
+        ],
+        "frontLeftUpper": [
+          0.015672,
+          -0.000453,
+          -0.088766,
+          0.995929
+        ],
+        "frontLeftLower": [
+          -0.027596,
+          0.000239,
+          0.176485,
+          0.983916
+        ],
+        "frontRightUpper": [
+          -0.013051,
+          0.00047,
+          -0.090236,
+          0.995835
+        ],
+        "frontRightLower": [
+          0.035052,
+          -0.000278,
+          0.17772,
+          0.983457
+        ],
+        "backLeftUpper": [
+          -0.014467,
+          0.000201,
+          -0.01639,
+          0.999761
+        ],
+        "backLeftLower": [
+          0.031332,
+          -0.000078,
+          0.03192,
+          0.998999
+        ],
+        "backRightUpper": [
+          -0.024852,
+          -0.000011,
+          0.002588,
+          0.999688
+        ],
+        "backRightLower": [
+          0.051646,
+          0.000011,
+          -0.003537,
+          0.998659
+        ]
+      }
+    },
+    {
+      "id": "walking",
+      "label": "Walking",
+      "pose": {
+        "head": [
+          0.008505,
+          0,
+          0,
+          0.999964
+        ],
+        "tail1": [
+          -0.06473,
+          0,
+          0,
+          0.997903
+        ],
+        "tail2": [
+          -0.011323,
+          0,
+          0,
+          0.999936
+        ],
+        "tail4": [
+          0.049166,
+          0,
+          0,
+          0.998791
+        ],
+        "frontLeftUpper": [
+          0.008802,
+          0.00715,
+          0.080105,
+          0.996722
+        ],
+        "frontLeftLower": [
+          -0.014722,
+          0.00035,
+          0.252896,
+          0.967381
+        ],
+        "frontLeftPaw": [
+          0.179279,
+          -0.000321,
+          0.031664,
+          0.983289
+        ],
+        "frontRightUpper": [
+          -0.073619,
+          0.014481,
+          -0.335182,
+          0.939161
+        ],
+        "frontRightLower": [
+          0.173425,
+          -0.005846,
+          0.39759,
+          0.901006
+        ],
+        "frontRightPaw": [
+          -0.209817,
+          0.004431,
+          0.022647,
+          0.977468
+        ],
+        "backLeftUpper": [
+          -0.108063,
+          0.001246,
+          -0.051226,
+          0.992823
+        ],
+        "backLeftLower": [
+          0.371214,
+          -0.02364,
+          0.107268,
+          0.922027
+        ],
+        "backLeftPaw": [
+          0.038159,
+          0.001837,
+          0.003033,
+          0.999265
+        ],
+        "backRightUpper": [
+          -0.469597,
+          0.001185,
+          0.050661,
+          0.881425
+        ],
+        "backRightLower": [
+          0.477202,
+          -0.00151,
+          -0.044589,
+          0.87766
+        ],
+        "backRightPaw": [
+          0.054069,
+          -0.004426,
+          -0.019399,
+          0.998339
+        ]
+      }
+    },
+    {
+      "id": "alert",
+      "label": "Alert",
+      "pose": {
+        "hips": [
+          0,
+          0,
+          0.087156,
+          0.996195
+        ],
+        "spine": [
+          0.121869,
+          0,
+          0,
+          0.992546
+        ],
+        "neck": [
+          0.087156,
+          0,
+          0,
+          0.996195
+        ],
+        "head": [
+          -0.155268,
+          0.035929,
+          0.116453,
+          0.980326
+        ],
+        "tail1": [
+          -0.156434,
+          0,
+          0,
+          0.987688
+        ],
+        "tail2": [
+          0,
+          0.115246,
+          0.105783,
+          0.987688
+        ],
+        "tail3": [
+          0,
+          0.138941,
+          0.130781,
+          0.981627
+        ],
+        "frontLeftUpper": [
+          -0.003286,
+          0.011401,
+          0.207573,
+          0.978148
+        ],
+        "frontRightUpper": [
+          -0.001758,
+          -0.012216,
+          0.207545,
+          0.978148
+        ],
+        "backLeftUpper": [
+          0.08659,
+          0.009912,
+          -0.000037,
+          0.996195
+        ],
+        "backRightUpper": [
+          0.087149,
+          -0.000421,
+          -0.001005,
+          0.996195
+        ]
+      }
+    }
+  ]
+}

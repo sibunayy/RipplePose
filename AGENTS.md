@@ -15,6 +15,7 @@ Browser-based 3D posing studio (Vite + React + React Three Fiber + Three.js + Zu
 - `npm run e2e` — Playwright; its webServer auto-runs `build` + `preview --port 4173`
 - `npm run build` — production build to `dist/`
 - `npm run validate:mannequin` — asserts the mannequin asset contract
+- `npm run validate:animals` — asserts all 4 CC0 animal GLB + rig.json contracts
 
 CI runs in parallel: `check` (`validate:mannequin` → `typecheck` → `test` → `build`) → 4 parallel `e2e` matrix jobs (`chromium-desktop`, `chromium-ipad`, `webkit-ipad`, `webkit-iphone`) + `soak` on `main` → `deploy`.
 

@@ -9,8 +9,9 @@
 - Snap a prop to a joint: one tap drops a sword into a hand, a hat onto a head, or glasses onto a face (or tap any joint you like). The prop then moves automatically with your pose. Detach it any time and it stays exactly where it looks.
 - Touch-friendly placement: drag an unlocked prop smoothly along the floor with a finger or the Pencil, then fine-tune **Height**, **Position**, **Turn** and **Size** with sliders in the Scene panel.
 - 8 backdrops plus a perspective grid you can switch on and off: Photo Studio cyclorama, Corner Room, City Street, Corner Café, Forest Clearing, City Rooftop, Grid-only, or None. Switching backdrops never moves your camera.
-- 4 rigged, posable animals: Cat, Dog, Bird (with **Perched**, **Wings Spread** and **Soaring** presets) and Horse. Each has working spine, neck, head, ear, tail, leg and wing joints you can turn one at a time.
+- 4 real, rigged CC0 low-poly animals by Quaternius: Cat, Dog (Shiba Inu), Bird (Eagle — with **Perched**, **Wings Spread** and **Soaring** poses) and Horse. All matte studio-shaded, real-world scale, and posable joint-by-joint: each has working spine, neck, head, ear, tail, leg and wing joints you can turn one at a time.
 - A **Scene & Outliner** tab: a clean list of everything in your scene with one-tap **Hide/Show**, **Lock/Unlock**, **Rename**, **Duplicate**, **Group/Ungroup** and **Delete** — all touch-sized (44pt or more) whether your iPad is in landscape or portrait.
+- iPad polish: the Props panel now fits both columns of props side by side cleanly, with zero sideways scrolling.
 
 ### Not done yet
 
@@ -18,7 +19,8 @@ Coming in Phases 4 to 8: your own lights and 12 lighting presets, HDRI skies, dr
 
 A note about the placeholders, said honestly:
 
-- All 22 props, 8 backdrops and 4 animals are built in code from clean matte-clay shapes, so they match the mannequin, load instantly without internet, and keep your iPad's memory safe. They read clearly in silhouette for drawing reference. Because everything is data-driven, we can swap any prop or animal for a sculpted model later without changing how the app works.
+- The 22 props and 8 backdrops are built in code from clean matte-clay shapes, so they match the mannequin, load instantly without internet, and keep your iPad's memory safe. They read clearly in silhouette for drawing reference. Because they're data-driven, we can swap any prop or backdrop for a sculpted model later without changing how the app works.
+- The 4 animals are no longer placeholders — they're real, rigged CC0 low-poly models by Quaternius.
 - Animals are posed joint-by-joint with the rotation rings. The human pose presets, drag-to-pose and the pose library don't apply to them.
 
 ### Try this on your iPad
