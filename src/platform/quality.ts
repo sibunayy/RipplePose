@@ -15,6 +15,15 @@ export const CONTACT_SHADOW_RESOLUTION: Record<Level, number> = { low: 256, medi
 /** Frames that must pass between two contact-shadow re-renders while the pose is changing. */
 export const CONTACT_SHADOW_MIN_FRAMES: Record<Level, number> = { low: 4, medium: 3, high: 2, ultra: 2 };
 
+/** Maximum simultaneous shadow-casting lights per quality level. */
+export const MAX_SHADOW_CASTERS: Record<Level, number> = { low: 1, medium: 2, high: 3, ultra: 4 };
+
+/** Whether depth-of-field post-processing is allowed at each quality level. */
+export const DOF_ALLOWED: Record<Level, boolean> = { low: false, medium: true, high: true, ultra: true };
+
+/** Point-light cubemap shadow resolution (kept <=512 to stay safe on iPad memory). */
+export const POINT_SHADOW_MAP: Record<Level, number> = { low: 256, medium: 512, high: 512, ultra: 512 };
+
 const ORDER: Level[] = ['low', 'medium', 'high', 'ultra'];
 const cap = (a: Level, max: Level): Level => (ORDER.indexOf(a) > ORDER.indexOf(max) ? max : a);
 

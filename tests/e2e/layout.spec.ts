@@ -176,7 +176,7 @@ test('all interactive controls are ≥44×44', async ({ page, isMobile }) => {
     await page.getByRole('button', { name: 'Body', exact: true }).click();
     await expect(page.getByTestId('tab-pose')).toBeVisible();
   }
-  for (const tab of ['scene', 'pose', 'hands', 'library', 'body'] as const) {
+  for (const tab of ['scene', 'pose', 'hands', 'library', 'body', 'studio'] as const) {
     const tabBtn = page.getByTestId(`tab-${tab}`);
     await tabBtn.scrollIntoViewIfNeeded();
     await tabBtn.click();
@@ -190,6 +190,13 @@ test('all interactive controls are ≥44×44', async ({ page, isMobile }) => {
         await expect(subBtn).toHaveAttribute('aria-selected', 'true');
         await check();
       }
+    }
+    if (tab === 'studio') {
+      const camSubtab = page.getByTestId('studio-subtab-camera');
+      await camSubtab.scrollIntoViewIfNeeded();
+      await camSubtab.click();
+      await expect(camSubtab).toHaveAttribute('aria-selected', 'true');
+      await check();
     }
   }
   expect(errors).toEqual([]);
@@ -506,5 +513,90 @@ test('a slider drag ends only with its own pointer', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeDisabled();
   await page.evaluate(() => window.dispatchEvent(new PointerEvent('pointerup', { pointerId: 7 })));
   await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeEnabled();
+  expect(errors).toEqual([]);
+});
+
+test('Studio Light & Camera tabs have zero horizontal overflow and 6 tabs fit cleanly with >=44px targets', async ({
+  page,
+}) => {
+  const expectNoHorizontalOverflow = async () => {
+    const containerSel = await page.evaluate(() =>
+      document.querySelector('[data-testid="app-shell"]')!.getAttribute('data-layout') === 'wide'
+        ? '.panel-scroll'
+        : '.sheet-scroll',
+    );
+    const scroll = page.locator(containerSel);
+    await expect(scroll).toBeVisible();
+    const widths = await scroll.evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth }));
+    expect(widths.scroll, `${containerSel} must not scroll sideways`).toBeLessThanOrEqual(widths.client + 1);
+  };
+
+  const expectSixTabsFit = async () => {
+    const tabList = page.locator('.inspector-tabs');
+    await expect(tabList).toBeVisible();
+    const metrics = await tabList.evaluate((el) => {
+      const listRect = el.getBoundingClientRect();
+      const tabs = [...el.querySelectorAll<HTMLElement>('[role="tab"]')].map((t) => {
+        const r = t.getBoundingClientRect();
+        return {
+          id: t.getAttribute('data-testid'),
+          w: r.width,
+          h: r.height,
+          left: r.left,
+          right: r.right,
+        };
+      });
+      return {
+        scrollWidth: el.scrollWidth,
+        clientWidth: el.clientWidth,
+        listLeft: listRect.left,
+        listRight: listRect.right,
+        tabs,
+      };
+    });
+    expect(metrics.tabs.length).toBe(6);
+    expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.clientWidth + 1);
+    for (const t of metrics.tabs) {
+      expect(t.w, `${t.id} width >= 44`).toBeGreaterThanOrEqual(44);
+      expect(t.h, `${t.id} height >= 44`).toBeGreaterThanOrEqual(44);
+      expect(t.left, `${t.id} inside tablist left`).toBeGreaterThanOrEqual(metrics.listLeft - 1);
+      expect(t.right, `${t.id} inside tablist right`).toBeLessThanOrEqual(metrics.listRight + 1);
+    }
+  };
+
+  const checkStudioInCurrentLayout = async () => {
+    const studioTab = page.getByTestId('tab-studio');
+    if (!(await studioTab.isVisible())) {
+      await page.getByRole('button', { name: 'Body', exact: true }).click();
+      await expect(studioTab).toBeVisible();
+    }
+    await settled(page);
+    await expectSixTabsFit();
+
+    await studioTab.click();
+    await expect(studioTab).toHaveAttribute('aria-selected', 'true');
+    const lightSubtab = page.getByTestId('studio-subtab-light');
+    await lightSubtab.click();
+    await expect(lightSubtab).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByTestId('light-panel')).toBeVisible();
+    await settled(page);
+    await expectNoHorizontalOverflow();
+
+    const camSubtab = page.getByTestId('studio-subtab-camera');
+    await camSubtab.click();
+    await expect(camSubtab).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByTestId('camera-panel')).toBeVisible();
+    await settled(page);
+    await expectNoHorizontalOverflow();
+  };
+
+  await page.setViewportSize(LANDSCAPE);
+  const errors = await boot(page);
+  await checkStudioInCurrentLayout();
+
+  await page.setViewportSize(PORTRAIT);
+  await expect(page.getByTestId('bottom-toolbar')).toBeVisible();
+  await checkStudioInCurrentLayout();
+
   expect(errors).toEqual([]);
 });

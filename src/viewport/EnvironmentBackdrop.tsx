@@ -1,14 +1,7 @@
-import { useEffect, useLayoutEffect, useState } from 'react';
-import * as THREE from 'three';
-import { useThree } from '@react-three/fiber';
+import { useLayoutEffect, useState } from 'react';
 import { Grid } from '@react-three/drei';
 import { buildEnvironment, type BuiltEnvironment } from '../scene/environments';
 import { useScene } from '../store/sceneStore';
-
-function readDefaultCanvasColor(): string {
-  if (typeof document === 'undefined' || typeof getComputedStyle === 'undefined') return '#1e1f23';
-  return getComputedStyle(document.documentElement).getPropertyValue('--canvas').trim() || '#1e1f23';
-}
 
 /**
  * Renders the active procedural backdrop (`doc.environment`), subtle mood ambient fill,
@@ -17,7 +10,7 @@ function readDefaultCanvasColor(): string {
 export function EnvironmentBackdrop() {
   const environment = useScene((s) => s.doc.environment);
   const grid = useScene((s) => s.doc.grid);
-  const scene = useThree((s) => s.scene);
+  const ambientIntensity = useScene((s) => s.doc.lighting.ambientIntensity);
 
   // Created and disposed in an effect so StrictMode's double mount never leaks or double-disposes GPU resources.
   const [env, setEnv] = useState<BuiltEnvironment | null>(null);
@@ -30,26 +23,12 @@ export function EnvironmentBackdrop() {
     };
   }, [environment]);
 
-  useEffect(() => {
-    if (!env) return;
-    const keepDefault = env.meta.id === 'studio' || env.meta.id === 'grid' || env.meta.id === 'none';
-    if (keepDefault) {
-      if (!scene.background) {
-        scene.background = new THREE.Color(readDefaultCanvasColor());
-      }
-      return;
-    }
-    scene.background = new THREE.Color(env.meta.backgroundColor);
-    return () => {
-      scene.background = new THREE.Color(readDefaultCanvasColor());
-    };
-  }, [scene, env]);
-
   const showGrid = environment === 'grid' || grid;
+  const moodScale = Math.min(1, ambientIntensity / 0.45);
 
   return (
     <>
-      {env && <ambientLight color={env.meta.ambientTint} intensity={env.meta.ambientIntensity} />}
+      {env && <ambientLight color={env.meta.ambientTint} intensity={env.meta.ambientIntensity * moodScale} />}
       {env && env.group.children.length > 0 && <primitive object={env.group} />}
       <mesh rotation-x={-Math.PI / 2} receiveShadow>
         <planeGeometry args={[30, 30]} />

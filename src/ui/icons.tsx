@@ -427,3 +427,84 @@ export const EditIcon = () => (
     <path d="m11.9 5.5 2.6 2.6" />
   </Glyph>
 );
+
+/* ---------- Studio tab: lighting & camera ---------- */
+
+/** Studio lamp + rays: the Studio inspector tab. */
+export const StudioIcon = () => (
+  <Glyph>
+    <circle cx="10" cy="10" r="3.2" />
+    <path d="M10 3v2" />
+    <path d="M10 15v2" />
+    <path d="M3 10h2" />
+    <path d="M15 10h2" />
+    <path d="m5.1 5.1 1.4 1.4" />
+    <path d="m13.5 13.5 1.4 1.4" />
+    <path d="m14.9 5.1-1.4 1.4" />
+    <path d="m6.5 13.5-1.4 1.4" />
+  </Glyph>
+);
+
+/** Sun: directional light and Light sub-tab. */
+export const SunIcon = () => (
+  <Glyph>
+    <circle cx="10" cy="10" r="3.5" />
+    <path d="M10 2.8v1.8" />
+    <path d="M10 15.4v1.8" />
+    <path d="M2.8 10h1.8" />
+    <path d="M15.4 10h1.8" />
+    <path d="m4.9 4.9 1.3 1.3" />
+    <path d="m13.8 13.8 1.3 1.3" />
+    <path d="m15.1 4.9-1.3 1.3" />
+    <path d="m6.2 13.8-1.3 1.3" />
+  </Glyph>
+);
+
+/** Camera body + lens: Camera sub-tab and shot controls. */
+export const CameraIcon = () => (
+  <Glyph>
+    <path d="M3.2 7.2a1.6 1.6 0 0 1 1.6-1.6h2l1.2-1.8h4l1.2 1.8h2a1.6 1.6 0 0 1 1.6 1.6v7.6a1.6 1.6 0 0 1-1.6 1.6H4.8a1.6 1.6 0 0 1-1.6-1.6z" />
+    <circle cx="10" cy="11" r="2.7" />
+  </Glyph>
+);
+
+/** Light wand / sparkle: Drag-to-Light CTA. */
+export const WandLightIcon = () => (
+  <Glyph>
+    <path d="m4 16 8.2-8.2" />
+    <path d="M13.5 3.2v2.6" />
+    <path d="M12.2 4.5h2.6" />
+    <path d="M16.4 8.2v2" />
+    <path d="M15.4 9.2h2" />
+    <path d="M9.8 4.4v1.8" />
+    <path d="M8.9 5.3h1.8" />
+  </Glyph>
+);
+
+/** Reticle / target: Tap-to-Focus CTA. */
+export const TargetFocusIcon = () => (
+  <Glyph>
+    <circle cx="10" cy="10" r="5.5" />
+    <circle cx="10" cy="10" r="1.6" />
+    <path d="M10 2.5v2" />
+    <path d="M10 15.5v2" />
+    <path d="M2.5 10h2" />
+    <path d="M15.5 10h2" />
+  </Glyph>
+);
+
+/** Bookmark ribbon: saved camera views. */
+export const BookmarkIcon = () => (
+  <Glyph>
+    <path d="M5.5 3.6h9a1 1 0 0 1 1 1v12.2L10 13.5l-5.5 3.3V4.6a1 1 0 0 1 1-1z" />
+  </Glyph>
+);
+
+/** Isometric cube frame: Orthographic projection. */
+export const OrthoIcon = () => (
+  <Glyph>
+    <path d="m10 3 6 3.5v7L10 17l-6-3.5v-7z" />
+    <path d="m4 6.5 6 3.5 6-3.5" />
+    <path d="M10 10v7" />
+  </Glyph>
+);

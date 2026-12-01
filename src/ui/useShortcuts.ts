@@ -2,7 +2,19 @@ import { useEffect } from 'react';
 import type { PinEffector } from '../doc/types';
 import { useScene } from '../store/sceneStore';
 import { togglePinEffector } from '../viewport/ikDrag';
-import { addCharacterToScene, copyCharacterPose, frameAll, frameCharacter, mirrorCharacterPose, pasteCharacterPose, redo, undo } from './actions';
+import {
+  addCharacterToScene,
+  copyCharacterPose,
+  frameAll,
+  frameCharacter,
+  mirrorCharacterPose,
+  pasteCharacterPose,
+  redo,
+  setCameraModeAction,
+  setCameraProjectionAction,
+  toggleDragToLightAction,
+  undo,
+} from './actions';
 import { useUi } from './uiStore';
 
 const NON_TEXT_INPUTS = new Set(['range', 'checkbox', 'radio', 'button', 'submit', 'reset', 'color']);
@@ -87,6 +99,20 @@ export function useShortcuts(): void {
           e.preventDefault();
           mirrorCharacterPose();
           break;
+        case 'l':
+          e.preventDefault();
+          toggleDragToLightAction();
+          break;
+        case 'o':
+          e.preventDefault();
+          setCameraProjectionAction(
+            s.doc.camera.projection === 'perspective' ? 'orthographic' : 'perspective',
+          );
+          break;
+        case 'c':
+          e.preventDefault();
+          setCameraModeAction(useUi.getState().cameraMode === 'shot' ? 'free' : 'shot');
+          break;
         case 'p':
           if (s.selection && isPinEffector(s.selection.bone)) {
             e.preventDefault();
@@ -95,6 +121,10 @@ export function useShortcuts(): void {
           break;
         case 'escape': {
           const ui = useUi.getState();
+          if (ui.canvasTool !== 'pose') {
+            ui.setCanvasTool('pose');
+            return;
+          }
           if (ui.attachingPropId) {
             ui.setAttachingPropId(null);
             return;

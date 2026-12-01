@@ -10,7 +10,17 @@ export const SHEET_SNAP: Record<Exclude<SheetSnap, 'closed'>, number> = { peek: 
 export type JointMenu = { x: number; y: number; objectId: string; bone: HumanBone };
 
 /** Sections of the shared inspector, in the right panel and the bottom sheet. */
-export type InspectorTab = 'scene' | 'pose' | 'hands' | 'library' | 'body';
+export type InspectorTab = 'scene' | 'pose' | 'hands' | 'library' | 'body' | 'studio';
+
+export type StudioSubTab = 'light' | 'camera';
+export type CanvasTool = 'pose' | 'dragLight' | 'tapFocus';
+export type CameraMode = 'shot' | 'free';
+
+export interface FreeCameraState {
+  position: Vec3;
+  target: Vec3;
+  orthoHeight: number;
+}
 
 /** A pose copied in memory: bone rotations plus the hips offset that goes with them. */
 export interface CopiedPose {
@@ -33,6 +43,16 @@ interface UiState {
   selectedIds: string[];
   /** The prop waiting for a joint tap ("Attach to joint" mode); null when not attaching. */
   attachingPropId: string | null;
+  /** Phase 4 Studio tab sub-section. */
+  studioSubTab: StudioSubTab;
+  /** Currently selected light id in the Studio Light editor. */
+  selectedLightId: string | null;
+  /** Active canvas interaction tool. */
+  canvasTool: CanvasTool;
+  /** Whether the viewport is locked to the doc's Shot camera or in Free preview mode. */
+  cameraMode: CameraMode;
+  /** Ephemeral Free camera pose when `cameraMode === 'free'`. */
+  freeCamera: FreeCameraState | null;
   setFocusMode: (on: boolean) => void;
   setPanelOpen: (open: boolean) => void;
   setSheet: (s: SheetSnap) => void;
@@ -43,6 +63,11 @@ interface UiState {
   toggleSelectedId: (id: string) => void;
   clearSelectedIds: () => void;
   setAttachingPropId: (id: string | null) => void;
+  setStudioSubTab: (tab: StudioSubTab) => void;
+  setSelectedLightId: (id: string | null) => void;
+  setCanvasTool: (tool: CanvasTool) => void;
+  setCameraMode: (mode: CameraMode) => void;
+  setFreeCamera: (cam: FreeCameraState | null) => void;
 }
 
 /** View-only UI state: never saved, never in undo history. */
@@ -55,6 +80,11 @@ export const useUi = create<UiState>((set) => ({
   copiedPose: null,
   selectedIds: [],
   attachingPropId: null,
+  studioSubTab: 'light',
+  selectedLightId: 'key',
+  canvasTool: 'pose',
+  cameraMode: 'shot',
+  freeCamera: null,
   setFocusMode: (focusMode) => set({ focusMode, menu: null }),
   setPanelOpen: (panelOpen) => set({ panelOpen }),
   setSheet: (sheet) => set({ sheet }),
@@ -69,5 +99,18 @@ export const useUi = create<UiState>((set) => ({
         : [...s.selectedIds, id],
     })),
   clearSelectedIds: () => set({ selectedIds: [] }),
-  setAttachingPropId: (attachingPropId) => set({ attachingPropId }),
+  setAttachingPropId: (attachingPropId) =>
+    set((s) => ({
+      attachingPropId,
+      canvasTool: attachingPropId !== null ? 'pose' : s.canvasTool,
+    })),
+  setStudioSubTab: (studioSubTab) => set({ studioSubTab }),
+  setSelectedLightId: (selectedLightId) => set({ selectedLightId }),
+  setCanvasTool: (canvasTool) =>
+    set((s) => ({
+      canvasTool,
+      attachingPropId: canvasTool !== 'pose' ? null : s.attachingPropId,
+    })),
+  setCameraMode: (cameraMode) => set({ cameraMode }),
+  setFreeCamera: (freeCamera) => set({ freeCamera }),
 }));

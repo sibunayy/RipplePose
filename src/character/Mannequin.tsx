@@ -16,6 +16,17 @@ interface RegistryEntry {
 
 /** Mounted mannequins by object id; set on mount, cleared on unmount. */
 const registry = new Map<string, RegistryEntry>();
+/** Mounted mannequin root objects by object id for surface raycasting. */
+const characterMeshRegistry = new Map<string, THREE.Object3D>();
+
+/** Returns all currently mounted character roots for direct surface raycasting. */
+export function getCharacterMeshes(): Array<{ objectId: string; root: THREE.Object3D }> {
+  const out: Array<{ objectId: string; root: THREE.Object3D }> = [];
+  for (const [objectId, root] of characterMeshRegistry) {
+    out.push({ objectId, root });
+  }
+  return out;
+}
 
 /** Bumps whenever a mounted skeleton is (re)posed, mounted or unmounted. */
 let skeletonVersion = 0;
@@ -180,9 +191,11 @@ export function Mannequin({ objectId }: { objectId: string }) {
       rootScale: rigMetricsRef.current.rootScale,
       footSoleOffset: rigMetricsRef.current.footSoleOffset,
     });
+    characterMeshRegistry.set(objectId, inst.root);
     skeletonVersion++;
     return () => {
       if (registry.get(objectId)?.inst.skeleton === inst.skeleton) registry.delete(objectId);
+      if (characterMeshRegistry.get(objectId) === inst.root) characterMeshRegistry.delete(objectId);
       skeletonVersion++;
     };
   }, [objectId, inst]);

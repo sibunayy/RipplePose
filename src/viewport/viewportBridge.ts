@@ -2,6 +2,7 @@ import type * as THREE from 'three';
 import { useQuality, type Level } from '../platform/quality';
 import type { HitTarget, PointerSample } from '../input/gestureArbiter';
 import type { HumanBone } from '../rig/humanBones';
+import type { ViewfinderRect } from './cameraMath';
 
 /** Access to the live viewport for code outside the R3F tree (UI, test hooks, later tools). */
 export interface ViewportBridge {
@@ -10,6 +11,8 @@ export interface ViewportBridge {
   getSize(): { width: number; height: number };
   /** The canvas' client rect (to turn canvas px into page px). */
   getRect(): DOMRect;
+  /** The active viewfinder rectangle in canvas CSS px. */
+  getViewfinderRect(): ViewfinderRect;
   /** The shown joint under canvas point (x, y) with the viewport's own hit rules for `type`. */
   pickJointAt(x: number, y: number, type: PointerSample['type']): Extract<HitTarget, { kind: 'joint' }> | null;
   /** Frames the selected joint's character (or the active one) and saves the view. False if nothing to frame. */

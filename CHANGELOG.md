@@ -1,5 +1,48 @@
 # Changelog
 
+## Phase 4 — Light & Camera
+
+### What's new
+
+- A new **Studio** tab at the end of the inspector, with a **Light / Camera** switch at the top. Everything for lighting and shooting lives in one tidy place, so the other tabs stay uncluttered on iPad and iPhone.
+- **12 lighting presets**, one tap each: Studio 3-Point, Rembrandt, Butterfly, Split, Loop, Rim/Backlit, Noir, Golden Hour, Overcast, Neon (with two-colour gels), Campfire, and Moonlight. Each one sets up the lights and the sky for you, and you can adjust anything afterwards.
+- **Your own lights** — up to 8 per scene. Choose a **Sun** (a big directional light), a **Spot**, a **Bulb**, or a **Softbox**, then set the warmth from warm to cool, add a colour gel tint, change the brightness, move it around, and soften its shadow. The app automatically keeps the number of shadow-casting lights within what your iPad handles well.
+- **5 real skies you can light by**, free to use and bundled so they work with no internet: Studio, Golden Hour, Overcast, Moonlight and Warm Room (by Poly Haven). Each has a brightness slider, a 360° turn so you can choose which way the light falls, and an optional **sky backdrop** you can show or hide.
+- **Drag-to-light:** tap **Drag on Figure to Aim Light**, then drag a finger or the Pencil straight across the figure. The light swings round to light exactly the spot you touched. The whole drag counts as one undo step, so two-finger tap undoes it cleanly.
+- **A real camera lens:** a **14–200 mm** focal length slider, plus photographer's quick chips at **24, 35, 50, 85 and 135 mm**. One tap switches between a normal **Perspective** view and a flat **Orthographic** view (the look of a technical or pattern drawing).
+- **A viewfinder frame** that dims everything outside your shot, so you can see exactly what will be in the picture. Choose **Free**, **A4 Portrait**, **A4 Landscape**, **16:9**, **1:1 Square**, or type your own pixel size.
+- **5 composition overlays** you can switch on and off: **Rule of Thirds**, **Golden Ratio**, **Centre Lines**, **Safe Margins**, and a live **Horizon & Vanishing** guide that follows your camera as you orbit.
+- **Camera bookmarks:** save up to **12 views** of your shot and jump back to any of them in one tap. There's also a **Free Camera / Shot Camera** switch: pose and orbit freely with the Free Camera while your framed Shot Camera stays exactly where you left it, with a light wireframe in the 3D view showing where your shot is looking. When you're happy, **match shot** in one tap.
+- **Depth of field:** soft, photographic background blur, with **Tap on Subject to Focus** — tap the figure and that spot stays sharp while the background softens. This is available on Medium picture quality and above, so Low-quality devices stay smooth.
+- **Your saved work just works:** any Phase 3 scene you already have at the test link opens and quietly upgrades to Phase 4 the first time you load it.
+
+### Not done yet
+
+Coming in Phases 5 to 8: render styles (clay, toon, line art, silhouette, normals, depth), effects like bloom, grain, vignette and colour grading, saving your own looks, layered PSD/PNG export, and importing your own 3D models.
+
+Known limits for now:
+
+- Depth of field is switched off automatically on Low picture quality, so older or smaller devices keep moving smoothly.
+- Shadows are shared out automatically between your lights — with a big scene, the app keeps the most important lights casting shadows and lets the rest light without them.
+- The Softbox light glows softly rather than casting a sharp-edged shadow, because that's how a real softbox behaves.
+
+### Try this on your iPad
+
+1. Open https://sibunayy.github.io/RipplePose/ on your iPad, then tap the new **Studio** tab at the end of the inspector. You should see a **Light / Camera** switch at the top.
+2. On the Light side, tap through a few presets — try **Rembrandt**, then **Noir**, then **Golden Hour**. The lighting on the figure should change each time, and the preset you picked should stay highlighted.
+3. Add a light with **Sun**, **Spot**, **Bulb** and **Softbox**, one at a time. Slide **Warmth (Kelvin)** from warm to cool and watch the colour of the light change.
+4. Add a colour gel tint, then drag **Brightness** and **Shadow softness**. The shadows should get softer as you slide.
+5. Pick the **Golden Hour** sky and slide its brightness. Turn the **sky backdrop** on — the sky should appear behind the figure. Turn it off again.
+6. Tap **Drag on Figure to Aim Light**, then drag your finger or Pencil across the figure's face. The light should swing round and land on that spot. Two-finger tap — the whole drag should undo in one go.
+7. Still in Studio, tap **Camera**. Slide the focal length from 14 mm to 200 mm — the view should widen and then zoom in. Tap the **50 mm** and **85 mm** chips.
+8. Switch to **Orthographic**. The view should flatten into a drawing-like look. Switch back to **Perspective**.
+9. Turn the **viewfinder frame** on and pick **A4 Portrait**, then **16:9**. Everything outside the frame should dim.
+10. Switch on **Rule of Thirds**, then **Golden Ratio**, then **Horizon & Vanishing**, and orbit the camera slowly — the horizon guide should follow the view.
+11. Save a camera bookmark, orbit away, then tap the bookmark. The camera should jump straight back. Now switch to **Free Camera**, pose the figure, and check the wireframe showing your shot — then tap **match shot**.
+12. Turn on **Depth of field** and tap **Tap on Subject to Focus**, then tap the figure's face. The background should soften while the face stays sharp.
+13. Open a scene you saved in Phase 3. It should load and upgrade quietly, with your pose and props intact.
+14. Two-finger tap to undo your last change, and three-finger tap to redo it.
+
 ## Phase 3 — Scene
 
 ### What's new

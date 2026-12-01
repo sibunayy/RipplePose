@@ -53,6 +53,7 @@ export type HitTarget =
       objectId: string;
     }
   | { kind: 'poleHandle'; limb: 'leftArm' | 'rightArm' | 'leftLeg' | 'rightLeg'; objectId: string }
+  | { kind: 'dragLight'; lightId: string }
   | { kind: 'object'; objectId: string };
 
 export type Intent =
@@ -170,6 +171,16 @@ export function createGestureArbiter(hitTest: HitTestFn): GestureArbiter {
         if (taps) taps.valid = false;
         startPanZoom(others[0]![0], s.id, false);
         return out;
+      }
+      if (mode.k === 'handle' && mode.target.kind === 'dragLight') {
+        // A second finger while aiming a light hands over to pinch/pan: end the light drag
+        // cleanly rather than leaving it stuck under the first finger.
+        const first = mode.id;
+        ptrs.set(s.id, p);
+        if (taps) taps.valid = false;
+        const cancelled = abandon();
+        startPanZoom(first, s.id, false);
+        return cancelled;
       }
       if (mode.k === 'handle' || mode.k === 'done') {
         // A stray finger during a touch handle drag (or a finished gesture) is ignored.
@@ -363,6 +374,8 @@ export function createGestureArbiter(hitTest: HitTestFn): GestureArbiter {
     if (mode.target?.kind === 'gizmo' && mode.target.axis !== 'free') return [];
     if (mode.target?.kind === 'poleHandle') return [];
     if (mode.target?.kind === 'object' || mode.target?.kind === 'animalJoint') return [];
+    // A finger held on a light is aiming it, not asking for a menu.
+    if (mode.target?.kind === 'dragLight') return [];
     const p = ptrs.get(mode.id);
     if (!p || p.type !== 'touch') return [];
     if (t - p.st < LONG_PRESS_MS || p.maxD > LONG_PRESS_SLOP_PX) return [];

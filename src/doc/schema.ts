@@ -1,13 +1,34 @@
-import { createDefaultDoc, DEFAULT_BODY, DEFAULT_POSING, IDENTITY_ROTATION, UNIT_SCALE } from './defaults';
+import {
+  createDefaultCamera,
+  createDefaultLighting,
+  DEFAULT_BODY,
+  DEFAULT_POSING,
+  IDENTITY_ROTATION,
+  UNIT_SCALE,
+} from './defaults';
+import { fovDegToFocalLength, orthoHeightFromPerspective } from '../viewport/cameraMath';
 import type {
   AnimalObject,
   BodyParams,
   BodyStyle,
+  CameraBookmark,
+  CameraProjection,
   CameraState,
   CharacterObject,
+  DofState,
   EnvironmentId,
+  FramePresetId,
+  FrameSpec,
   GroupObject,
+  HdriId,
+  HdriState,
+  LightingPresetId,
+  LightingState,
+  LightKind,
+  LightRole,
+  LightSpec,
   LimbId,
+  OverlayState,
   PinEffector,
   PinTarget,
   PosingSettings,
@@ -19,10 +40,19 @@ import type {
   SceneObject,
   Vec3,
 } from './types';
-import { ANIMAL_SPECIES, ENVIRONMENT_IDS, PROP_KINDS } from './types';
+import {
+  ANIMAL_SPECIES,
+  ENVIRONMENT_IDS,
+  FRAME_PRESET_IDS,
+  HDRI_IDS,
+  LIGHT_KINDS,
+  LIGHT_ROLES,
+  LIGHTING_PRESET_IDS,
+  PROP_KINDS,
+} from './types';
 import { HUMAN_BONES, type HumanBone } from '../rig/humanBones';
 
-export const CURRENT_SCHEMA = 3;
+export const CURRENT_SCHEMA = 4;
 
 const isObj = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -90,6 +120,38 @@ export const MIGRATIONS: Record<number, (d: any) => any> = {
       grid: typeof d?.grid === 'boolean' ? d.grid : true,
     };
   },
+  /**
+   * v3 → v4: focalLengthMm replaces fovDeg, adds projection/orthoHeight/frame/dof/overlays/bookmarks
+   * on camera, and adds scene-wide lighting state.
+   */
+  3: (d) => {
+    const defCam = createDefaultCamera();
+    const rawCam = isObj(d?.camera) ? { ...d.camera } : {};
+    const fovDeg = isNum(rawCam.fovDeg) ? rawCam.fovDeg : 40;
+    delete rawCam.fovDeg;
+
+    const pos = isVec3(rawCam.position) ? rawCam.position : defCam.position;
+    const target = isVec3(rawCam.target) ? rawCam.target : defCam.target;
+    const dist = Math.hypot(pos[0] - target[0], pos[1] - target[1], pos[2] - target[2]);
+    const focalLengthMm = isNum(rawCam.focalLengthMm) ? rawCam.focalLengthMm : fovDegToFocalLength(fovDeg);
+    const orthoHeight = isNum(rawCam.orthoHeight)
+      ? rawCam.orthoHeight
+      : orthoHeightFromPerspective(dist > 0 ? dist : 3.0, focalLengthMm);
+
+    return {
+      ...d,
+      schemaVersion: 4,
+      camera: {
+        ...defCam,
+        ...rawCam,
+        position: [...pos],
+        target: [...target],
+        focalLengthMm,
+        orthoHeight,
+      },
+      lighting: isObj(d?.lighting) ? d.lighting : createDefaultLighting(),
+    };
+  },
 };
 
 export type ParseResult =
@@ -103,6 +165,12 @@ const LIMB_IDS = new Set<string>(['leftArm', 'rightArm', 'leftLeg', 'rightLeg'])
 const PROP_KIND_SET = new Set<string>(PROP_KINDS);
 const ANIMAL_SET = new Set<string>(ANIMAL_SPECIES);
 const ENVIRONMENT_SET = new Set<string>(ENVIRONMENT_IDS);
+const LIGHT_ROLE_SET = new Set<string>(LIGHT_ROLES);
+const LIGHT_KIND_SET = new Set<string>(LIGHT_KINDS);
+const HDRI_SET = new Set<string>(HDRI_IDS);
+const LIGHTING_PRESET_SET = new Set<string>(LIGHTING_PRESET_IDS);
+const FRAME_PRESET_SET = new Set<string>(FRAME_PRESET_IDS);
+const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 
 const SCALE_MIN = 0.05;
 const SCALE_MAX = 20;
@@ -222,9 +290,69 @@ function parseAttachment(raw: unknown): PropAttachment | undefined {
   };
 }
 
+function parseProjection(raw: unknown, fallback: CameraProjection): CameraProjection {
+  return raw === 'perspective' || raw === 'orthographic' ? raw : fallback;
+}
+
+function parseFrame(raw: unknown, fallback: FrameSpec): FrameSpec {
+  const f = isObj(raw) ? raw : {};
+  return {
+    preset: typeof f.preset === 'string' && FRAME_PRESET_SET.has(f.preset) ? (f.preset as FramePresetId) : fallback.preset,
+    widthPx: Math.round(clamp(f.widthPx, 256, 8192, fallback.widthPx)),
+    heightPx: Math.round(clamp(f.heightPx, 256, 8192, fallback.heightPx)),
+  };
+}
+
+function parseDof(raw: unknown, fallback: DofState): DofState {
+  const d = isObj(raw) ? raw : {};
+  return {
+    enabled: typeof d.enabled === 'boolean' ? d.enabled : fallback.enabled,
+    focusDistance: clamp(d.focusDistance, 0.2, 30, fallback.focusDistance),
+    aperture: clamp(d.aperture, 1.4, 16, fallback.aperture),
+  };
+}
+
+function parseOverlays(raw: unknown, fallback: OverlayState): OverlayState {
+  const o = isObj(raw) ? raw : {};
+  return {
+    thirds: typeof o.thirds === 'boolean' ? o.thirds : fallback.thirds,
+    golden: typeof o.golden === 'boolean' ? o.golden : fallback.golden,
+    center: typeof o.center === 'boolean' ? o.center : fallback.center,
+    safe: typeof o.safe === 'boolean' ? o.safe : fallback.safe,
+    horizon: typeof o.horizon === 'boolean' ? o.horizon : fallback.horizon,
+  };
+}
+
+function parseBookmarks(raw: unknown): CameraBookmark[] {
+  if (!Array.isArray(raw)) return [];
+  const out: CameraBookmark[] = [];
+  const seenIds = new Set<string>();
+  const seenNames = new Set<string>();
+  for (const item of raw) {
+    if (out.length >= 12) break;
+    if (!isObj(item)) continue;
+    const id = typeof item.id === 'string' ? item.id.trim() : '';
+    const name = typeof item.name === 'string' ? item.name.trim() : '';
+    if (!id || !name || seenIds.has(id) || seenNames.has(name)) continue;
+    if (!isVec3(item.position) || !isVec3(item.target)) continue;
+    seenIds.add(id);
+    seenNames.add(name);
+    out.push({
+      id,
+      name,
+      position: [item.position[0], item.position[1], item.position[2]],
+      target: [item.target[0], item.target[1], item.target[2]],
+      focalLengthMm: clamp(item.focalLengthMm, 14, 200, 33),
+      projection: parseProjection(item.projection, 'perspective'),
+      orthoHeight: clamp(item.orthoHeight, 0.3, 30, 2.18),
+    });
+  }
+  return out;
+}
+
 function parseCamera(raw: unknown): CameraState {
   const c = isObj(raw) ? raw : {};
-  const d = createDefaultDoc().camera;
+  const d = createDefaultCamera();
   let position = vec3(c.position, d.position);
   let target = vec3(c.target, d.target);
   // A camera sitting on its own target cannot look anywhere.
@@ -232,7 +360,95 @@ function parseCamera(raw: unknown): CameraState {
     position = [...d.position];
     target = [...d.target];
   }
-  return { position, target, fovDeg: clamp(c.fovDeg, 10, 120, d.fovDeg) };
+  return {
+    position,
+    target,
+    focalLengthMm: clamp(c.focalLengthMm, 14, 200, d.focalLengthMm),
+    projection: parseProjection(c.projection, d.projection),
+    orthoHeight: clamp(c.orthoHeight, 0.3, 30, d.orthoHeight),
+    frame: parseFrame(c.frame, d.frame),
+    dof: parseDof(c.dof, d.dof),
+    overlays: parseOverlays(c.overlays, d.overlays),
+    bookmarks: parseBookmarks(c.bookmarks),
+  };
+}
+
+function wrapAzimuth(v: unknown, fallback: number): number {
+  if (!isNum(v)) return fallback;
+  if (v >= -180 && v <= 180) return v;
+  const wrapped = ((((v + 180) % 360) + 360) % 360) - 180;
+  return wrapped === -180 && v > 0 ? 180 : wrapped;
+}
+
+function wrapDeg360(v: unknown, fallback: number): number {
+  if (!isNum(v)) return fallback;
+  return ((v % 360) + 360) % 360;
+}
+
+function parseLight(raw: unknown, seenIds: Set<string>): LightSpec | null {
+  if (!isObj(raw)) return null;
+  const id = typeof raw.id === 'string' && raw.id.trim() ? raw.id.trim() : '';
+  if (!id || seenIds.has(id)) return null;
+  seenIds.add(id);
+  const name = typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim() : id;
+  const areaRaw = Array.isArray(raw.areaSize) && raw.areaSize.length === 2 ? raw.areaSize : [1.5, 1.5];
+  const spec: LightSpec = {
+    id,
+    name,
+    role: typeof raw.role === 'string' && LIGHT_ROLE_SET.has(raw.role) ? (raw.role as LightRole) : 'custom',
+    kind: typeof raw.kind === 'string' && LIGHT_KIND_SET.has(raw.kind) ? (raw.kind as LightKind) : 'directional',
+    enabled: typeof raw.enabled === 'boolean' ? raw.enabled : true,
+    kelvin: clamp(raw.kelvin, 1800, 12000, 5500),
+    intensity: clamp(raw.intensity, 0, 10, 1),
+    azimuthDeg: wrapAzimuth(raw.azimuthDeg, 0),
+    elevationDeg: clamp(raw.elevationDeg, -45, 90, 35),
+    distance: clamp(raw.distance, 0.8, 12, 6),
+    castShadow: typeof raw.castShadow === 'boolean' ? raw.castShadow : false,
+    softness: clamp(raw.softness, 0, 1, 0.5),
+    spotAngleDeg: clamp(raw.spotAngleDeg, 10, 85, 35),
+    areaSize: [clamp(areaRaw[0], 0.3, 6, 1.5), clamp(areaRaw[1], 0.3, 6, 1.5)],
+  };
+  if (typeof raw.color === 'string' && HEX_COLOR_RE.test(raw.color)) {
+    spec.color = raw.color;
+  }
+  return spec;
+}
+
+function parseHdri(raw: unknown, fallback: HdriState): HdriState {
+  const h = isObj(raw) ? raw : {};
+  return {
+    id: typeof h.id === 'string' && HDRI_SET.has(h.id) ? (h.id as HdriId) : fallback.id,
+    intensity: clamp(h.intensity, 0, 3, fallback.intensity),
+    rotationDeg: wrapDeg360(h.rotationDeg, fallback.rotationDeg),
+    showBackground: typeof h.showBackground === 'boolean' ? h.showBackground : fallback.showBackground,
+  };
+}
+
+function parseLighting(raw: unknown): LightingState {
+  const d = createDefaultLighting();
+  if (!isObj(raw)) return d;
+  const preset: LightingPresetId | 'custom' =
+    typeof raw.preset === 'string' && (raw.preset === 'custom' || LIGHTING_PRESET_SET.has(raw.preset))
+      ? (raw.preset as LightingPresetId | 'custom')
+      : d.preset;
+  let lights: LightSpec[];
+  if (Array.isArray(raw.lights)) {
+    lights = [];
+    const seenIds = new Set<string>();
+    for (const item of raw.lights) {
+      if (lights.length >= 8) break;
+      const parsed = parseLight(item, seenIds);
+      if (parsed) lights.push(parsed);
+    }
+  } else {
+    lights = d.lights;
+  }
+  return {
+    preset,
+    lights,
+    hdri: parseHdri(raw.hdri, d.hdri),
+    ambientIntensity: clamp(raw.ambientIntensity, 0, 2, d.ambientIntensity),
+  };
 }
 
 interface BaseFields {
@@ -391,6 +607,7 @@ export function parseSceneDoc(raw: unknown): ParseResult {
       objects,
       order,
       camera: parseCamera(data.camera),
+      lighting: parseLighting(data.lighting),
       posing: parsePosing(data.posing),
       environment: parseEnvironment(data.environment),
       grid: typeof data.grid === 'boolean' ? data.grid : true,

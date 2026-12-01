@@ -1,4 +1,4 @@
-import type { BodyParams, PosingSettings, Quat, SceneDoc, Vec3 } from './types';
+import type { BodyParams, CameraState, LightingState, PosingSettings, Quat, SceneDoc, Vec3 } from './types';
 import type { HumanBone } from '../rig/humanBones';
 
 export const DEFAULT_POSING: PosingSettings = {
@@ -51,9 +51,83 @@ export function poseIsDefault(bone: HumanBone, q: Quat | undefined): boolean {
   return n > 0 && Math.abs(dot) / n >= 1 - POSE_TOLERANCE * POSE_TOLERANCE;
 }
 
+export function createDefaultLighting(): LightingState {
+  return {
+    preset: 'studio-3point',
+    lights: [
+      {
+        id: 'key',
+        name: 'Key',
+        role: 'key',
+        kind: 'directional',
+        enabled: true,
+        kelvin: 5500,
+        intensity: 2.2,
+        azimuthDeg: 38,
+        elevationDeg: 42,
+        distance: 6,
+        castShadow: true,
+        softness: 0.55,
+        spotAngleDeg: 35,
+        areaSize: [1.5, 1.5],
+      },
+      {
+        id: 'fill',
+        name: 'Fill',
+        role: 'fill',
+        kind: 'directional',
+        enabled: true,
+        kelvin: 6500,
+        intensity: 0.75,
+        azimuthDeg: -50,
+        elevationDeg: 22,
+        distance: 6,
+        castShadow: false,
+        softness: 0.7,
+        spotAngleDeg: 45,
+        areaSize: [2, 2],
+      },
+      {
+        id: 'rim',
+        name: 'Rim',
+        role: 'rim',
+        kind: 'directional',
+        enabled: true,
+        kelvin: 7000,
+        intensity: 1.15,
+        azimuthDeg: -145,
+        elevationDeg: 38,
+        distance: 6,
+        castShadow: false,
+        softness: 0.5,
+        spotAngleDeg: 35,
+        areaSize: [1.5, 1.5],
+      },
+    ],
+    hdri: { id: 'studio', intensity: 0.55, rotationDeg: 0, showBackground: false },
+    ambientIntensity: 0.45,
+  };
+}
+
+export function createDefaultCamera(): CameraState {
+  return {
+    // Orbit about the 1.66 m figure's centre (≈0.88 m) from ≈3.0 m, slightly above: at 33 mm (~40° vfov)
+    // the whole figure fills ~75% of the view height with even margins, portrait or landscape.
+    position: [0, 1.1, 2.99],
+    target: [0, 0.88, 0],
+    focalLengthMm: 33,
+    projection: 'perspective',
+    orthoHeight: 2.18,
+    frame: { preset: 'free', widthPx: 1920, heightPx: 1080 },
+    dof: { enabled: false, focusDistance: 3.0, aperture: 2.8 },
+    overlays: { thirds: false, golden: false, center: false, safe: false, horizon: false },
+    bookmarks: [],
+  };
+}
+
 export function createDefaultDoc(): SceneDoc {
   return {
-    schemaVersion: 3,
+    schemaVersion: 4,
     objects: {
       'char-1': {
         kind: 'character',
@@ -72,11 +146,12 @@ export function createDefaultDoc(): SceneDoc {
       },
     },
     order: ['char-1'],
-    // Orbit about the 1.66 m figure's centre (≈0.88 m) from ≈3.0 m, slightly above: at 40° vfov
-    // the whole figure fills ~75% of the view height with even margins, portrait or landscape.
-    camera: { position: [0, 1.1, 2.99], target: [0, 0.88, 0], fovDeg: 40 },
+    camera: createDefaultCamera(),
+    lighting: createDefaultLighting(),
     posing: { ...DEFAULT_POSING },
     environment: 'studio',
     grid: true,
   };
 }
+
+export const createDefaultSceneDoc = createDefaultDoc;

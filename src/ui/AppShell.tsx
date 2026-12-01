@@ -7,6 +7,7 @@ import { ContextMenu } from './ContextMenu';
 import { IconExitFocus } from './icons';
 import { InspectorPanel, InspectorTabContent, InspectorTabs, TAB_LABELS } from './InspectorPanel';
 import { BottomToolbar, IconButton, ToolRail } from './ToolRail';
+import { matchShotToFreeAction, setCameraModeAction } from './actions';
 import { useLayout } from './useLayout';
 import { useShortcuts } from './useShortcuts';
 import { useUi } from './uiStore';
@@ -45,8 +46,14 @@ export function AppShell() {
   const activeTab = useUi((s) => s.activeTab);
   const attachingPropId = useUi((s) => s.attachingPropId);
   const setAttachingPropId = useUi((s) => s.setAttachingPropId);
+  const canvasTool = useUi((s) => s.canvasTool);
+  const setCanvasTool = useUi((s) => s.setCanvasTool);
+  const selectedLightId = useUi((s) => s.selectedLightId);
+  const cameraMode = useUi((s) => s.cameraMode);
   const objects = useScene((s) => s.doc.objects);
+  const lights = useScene((s) => s.doc.lighting.lights);
   const attachingProp = attachingPropId ? objects[attachingPropId] : undefined;
+  const activeLight = lights.find((l) => l.id === selectedLightId) ?? lights[0];
   const wide = layout === 'wide';
 
   return (
@@ -73,6 +80,52 @@ export function AppShell() {
               onClick={() => setAttachingPropId(null)}
             >
               Cancel
+            </button>
+          </div>
+        )}
+        {!attachingProp && canvasTool === 'dragLight' && (
+          <div className="attach-banner" role="status" data-testid="banner-drag-light">
+            <span className="attach-banner-text">
+              Drag on figure to aim <strong>{activeLight?.name ?? 'Light'}</strong>
+            </span>
+            <button
+              type="button"
+              className="btn btn-quiet attach-banner-cancel"
+              onClick={() => setCanvasTool('pose')}
+            >
+              Done
+            </button>
+          </div>
+        )}
+        {!attachingProp && canvasTool === 'tapFocus' && (
+          <div className="attach-banner" role="status" data-testid="banner-tap-focus">
+            <span className="attach-banner-text">Tap on the figure to set focus</span>
+            <button
+              type="button"
+              className="btn btn-quiet attach-banner-cancel"
+              onClick={() => setCanvasTool('pose')}
+            >
+              Cancel
+            </button>
+          </div>
+        )}
+        {!attachingProp && canvasTool === 'pose' && cameraMode === 'free' && (
+          <div className="attach-banner stage-free-banner" role="status" data-testid="banner-free-camera">
+            <span className="attach-banner-text">Free Camera</span>
+            <button
+              type="button"
+              className="btn btn-quiet attach-banner-cancel"
+              data-testid="btn-back-to-shot"
+              onClick={() => setCameraModeAction('shot')}
+            >
+              Back to Shot
+            </button>
+            <button
+              type="button"
+              className="btn btn-accent attach-banner-cancel stage-banner-primary"
+              onClick={matchShotToFreeAction}
+            >
+              Match Shot
             </button>
           </div>
         )}

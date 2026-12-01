@@ -71,6 +71,106 @@ export type AnimalSpecies = (typeof ANIMAL_SPECIES)[number];
 export const ENVIRONMENT_IDS = ['none', 'grid', 'studio', 'room', 'street', 'cafe', 'forest', 'rooftop'] as const;
 export type EnvironmentId = (typeof ENVIRONMENT_IDS)[number];
 
+export const LIGHT_ROLES = ['key', 'fill', 'rim', 'custom'] as const;
+export type LightRole = (typeof LIGHT_ROLES)[number];
+
+export const LIGHT_KINDS = ['directional', 'point', 'spot', 'area'] as const;
+export type LightKind = (typeof LIGHT_KINDS)[number];
+
+export const HDRI_IDS = ['none', 'studio', 'golden', 'overcast', 'moonlight', 'warm-room'] as const;
+export type HdriId = (typeof HDRI_IDS)[number];
+
+export const LIGHTING_PRESET_IDS = [
+  'studio-3point',
+  'rembrandt',
+  'butterfly',
+  'split',
+  'loop',
+  'rim',
+  'noir',
+  'golden-hour',
+  'overcast',
+  'neon',
+  'campfire',
+  'moonlight',
+] as const;
+export type LightingPresetId = (typeof LIGHTING_PRESET_IDS)[number];
+
+export interface LightSpec {
+  id: string;
+  name: string;
+  role: LightRole;
+  kind: LightKind;
+  enabled: boolean;
+  /** Color temperature in Kelvin (1800..12000). */
+  kelvin: number;
+  intensity: number;
+  /** Degrees (-180..180). */
+  azimuthDeg: number;
+  /** Degrees (-45..90). */
+  elevationDeg: number;
+  /** Metres from subject (0.8..12). */
+  distance: number;
+  castShadow: boolean;
+  /** 0..1 */
+  softness: number;
+  /** Degrees (10..85) for spotlights. */
+  spotAngleDeg: number;
+  /** [width, height] in metres (0.3..6) for area lights. */
+  areaSize: [number, number];
+  /** Optional #rrggbb color override. */
+  color?: string;
+}
+
+export interface HdriState {
+  id: HdriId;
+  intensity: number;
+  rotationDeg: number;
+  showBackground: boolean;
+}
+
+export interface LightingState {
+  preset: LightingPresetId | 'custom';
+  lights: LightSpec[];
+  hdri: HdriState;
+  ambientIntensity: number;
+}
+
+export type CameraProjection = 'perspective' | 'orthographic';
+
+export const FRAME_PRESET_IDS = ['free', 'a4-portrait', 'a4-landscape', '16:9', '1:1', 'custom'] as const;
+export type FramePresetId = (typeof FRAME_PRESET_IDS)[number];
+
+export interface FrameSpec {
+  preset: FramePresetId;
+  widthPx: number;
+  heightPx: number;
+}
+
+export interface DofState {
+  enabled: boolean;
+  focusDistance: number;
+  aperture: number;
+}
+
+export interface OverlayState {
+  thirds: boolean;
+  golden: boolean;
+  center: boolean;
+  safe: boolean;
+  horizon: boolean;
+}
+
+export interface CameraBookmark {
+  id: string;
+  name: string;
+  position: Vec3;
+  target: Vec3;
+  focalLengthMm: number;
+  projection: CameraProjection;
+  orthoHeight: number;
+}
+
 /**
  * Everything a scene object shares: identity, transform and the outliner's flags. A group's
  * transform applies to its children through `parentId`, so a group can be moved as one.
@@ -135,14 +235,21 @@ export type SceneObjectKind = SceneObject['kind'];
 export interface CameraState {
   position: Vec3;
   target: Vec3;
-  fovDeg: number;
+  focalLengthMm: number;
+  projection: CameraProjection;
+  orthoHeight: number;
+  frame: FrameSpec;
+  dof: DofState;
+  overlays: OverlayState;
+  bookmarks: CameraBookmark[];
 }
 
 export interface SceneDoc {
-  schemaVersion: 3;
+  schemaVersion: 4;
   objects: Record<string, SceneObject>;
   order: string[];
   camera: CameraState;
+  lighting: LightingState;
   posing: PosingSettings;
   /** One backdrop at a time: a setting, not an object you group or duplicate. */
   environment: EnvironmentId;

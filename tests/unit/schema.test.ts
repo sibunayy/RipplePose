@@ -57,9 +57,11 @@ describe('parseSceneDoc', () => {
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(r.migrated).toBe(true);
-    expect(r.doc.schemaVersion).toBe(3);
+    expect(r.doc.schemaVersion).toBe(4);
     expect(r.doc.posing).toEqual(DEFAULT_POSING);
-    expect(r.doc.camera).toEqual(v1.camera);
+    expect(r.doc.camera.position).toEqual(v1.camera.position);
+    expect(r.doc.camera.target).toEqual(v1.camera.target);
+    expect(r.doc.camera.focalLengthMm).toBe(29);
     expect(r.doc.order).toEqual(['char-1']);
     const ch = characterIn(r.doc, 'char-1')!;
     expect(ch.name).toBe('Hero');
@@ -93,13 +95,13 @@ describe('parseSceneDoc', () => {
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(r.migrated).toBe(true);
-    expect(r.doc.schemaVersion).toBe(3);
+    expect(r.doc.schemaVersion).toBe(4);
     expect(r.doc.objects['char-1']?.kind).toBe('character');
     expect(r.doc.objects['char-1']?.name).toBe('Legacy');
   });
 
   it('rejects future schemaVersion', () => {
-    const r = parseSceneDoc({ ...createDefaultDoc(), schemaVersion: 4 });
+    const r = parseSceneDoc({ ...createDefaultDoc(), schemaVersion: 5 });
     expect(r.ok).toBe(false);
   });
 
@@ -176,19 +178,19 @@ describe('parsePose / parseCamera hardening', () => {
 
   it('camera falls back to the default doc camera values', () => {
     const doc = parse((raw) => {
-      raw.camera = { position: 'x', target: [1], fovDeg: 'wide' };
+      raw.camera = { position: 'x', target: [1], focalLengthMm: 'wide' };
     });
     expect(doc.camera).toEqual(createDefaultDoc().camera);
   });
 
   it('camera with position equal to target falls back to the default position and target', () => {
     const doc = parse((raw) => {
-      raw.camera = { position: [1, 2, 3], target: [1, 2, 3], fovDeg: 55 };
+      raw.camera = { position: [1, 2, 3], target: [1, 2, 3], focalLengthMm: 50 };
     });
     const d = createDefaultDoc().camera;
     expect(doc.camera.position).toEqual(d.position);
     expect(doc.camera.target).toEqual(d.target);
-    expect(doc.camera.fovDeg).toBe(55);
+    expect(doc.camera.focalLengthMm).toBe(50);
   });
 
   it('sanitizes posing settings, poseRootOffset, pins and ikPoles', () => {
@@ -267,7 +269,7 @@ describe('schema v3 — scene objects', () => {
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(r.migrated).toBe(true);
-    expect(r.doc.schemaVersion).toBe(3);
+    expect(r.doc.schemaVersion).toBe(4);
     const ch = characterIn(r.doc, 'char-1')!;
     expect(ch.rotation).toEqual([0, 0.75, 0]);
     expect(ch.scale).toEqual([1, 1, 1]);

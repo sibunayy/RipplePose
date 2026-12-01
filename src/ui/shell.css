@@ -2080,3 +2080,433 @@ h2 {
     animation: attach-banner-in var(--dur) var(--ease);
   }
 }
+
+/* ==================================================================
+   Phase 4 Studio UI: Light & Camera sub-tabs, presets, Kelvin slider,
+   light list, camera projection, frame presets, overlays & bookmarks.
+   ================================================================== */
+
+.studio-root,
+.studio-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  max-width: 100%;
+}
+.studio-root > *,
+.studio-panel > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.segmented-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.studio-subtabs {
+  margin-top: 0;
+  margin-bottom: var(--space-3);
+}
+.studio-subtab,
+.segmented-2 .segment {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.studio-subtab[aria-selected='true'] {
+  background: var(--accent-tint-strong);
+  color: var(--accent-text);
+}
+
+.studio-cta {
+  width: 100%;
+  min-height: var(--hit);
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.studio-head-btn {
+  min-height: var(--hit);
+  padding: 0 var(--space-2);
+  font-size: var(--fs-xs);
+}
+
+/* ---------- Lighting presets (2-column compact cards) ---------- */
+
+.light-preset-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+  min-width: 0;
+  max-width: 100%;
+}
+.light-preset-card {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  max-width: 100%;
+  min-height: var(--hit);
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-m);
+  background: var(--surface-raised);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: inset 0 0 0 1px var(--border);
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color var(--dur) var(--ease),
+    color var(--dur) var(--ease),
+    box-shadow var(--dur) var(--ease);
+}
+@media (hover: hover) {
+  .light-preset-card:hover {
+    background: var(--surface-hover);
+  }
+}
+.light-preset-card[aria-pressed='true'] {
+  background: var(--accent-tint-strong);
+  color: var(--accent-text);
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.light-preset-swatches {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+}
+.light-preset-swatches .light-swatch-dot + .light-swatch-dot {
+  margin-left: -4px;
+}
+.light-swatch-dot {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--border-strong);
+}
+.light-preset-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* ---------- Lights list ---------- */
+
+.light-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  min-width: 0;
+  max-width: 100%;
+}
+.light-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  max-width: 100%;
+  min-height: var(--hit);
+  padding: 0 2px 0 var(--space-2);
+  border-radius: var(--radius-m);
+  transition:
+    background-color var(--dur) var(--ease),
+    box-shadow var(--dur) var(--ease),
+    opacity var(--dur) var(--ease);
+}
+.light-row.is-off {
+  opacity: 0.55;
+}
+.light-row[data-active='true'] {
+  background: var(--accent-tint);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.light-row-select {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  min-height: var(--hit);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-m);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.light-row-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--fs-s);
+  font-weight: 500;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.light-role-badge {
+  flex: none;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: var(--surface-raised);
+  box-shadow: inset 0 0 0 1px var(--border);
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  line-height: 14px;
+}
+
+/* ---------- Selected light & sub-cards ---------- */
+
+.studio-card,
+.studio-subcard {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-1);
+  min-width: 0;
+  max-width: 100%;
+  margin-top: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-m);
+  background: var(--surface-raised);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+.studio-card > *,
+.studio-subcard > * {
+  min-width: 0;
+  max-width: 100%;
+}
+.studio-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.studio-card-title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  font-size: var(--fs-s);
+  font-weight: 600;
+}
+.studio-card-title span:last-child {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* Kelvin rainbow-temperature track */
+.slider-kelvin::-webkit-slider-runnable-track {
+  background: linear-gradient(90deg, #ff8a2b, #ffd5a8, #ffffff, #b5d4ff);
+}
+.slider-kelvin::-moz-range-track {
+  background: linear-gradient(90deg, #ff8a2b, #ffd5a8, #ffffff, #b5d4ff);
+}
+
+.light-tint-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: var(--hit);
+}
+.light-tint-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--hit);
+  font-size: var(--fs-s);
+  font-weight: 500;
+  color: var(--text);
+}
+.light-color-input {
+  width: var(--hit);
+  height: var(--hit);
+  min-height: var(--hit);
+  padding: 2px;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: var(--bg);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+  cursor: pointer;
+}
+.light-kelvin-reset {
+  min-height: var(--hit);
+  padding: 0 var(--space-2);
+  font-size: var(--fs-xs);
+}
+
+.studio-two-col {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+  min-width: 0;
+  max-width: 100%;
+}
+.studio-divider {
+  margin-top: var(--space-1);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border);
+}
+.studio-delete-btn {
+  margin-top: var(--space-2);
+  width: 100%;
+  color: var(--text-muted);
+}
+
+/* ---------- HDRI grid ---------- */
+
+.hdri-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+  min-width: 0;
+  max-width: 100%;
+}
+.hdri-chip {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---------- Camera panel ---------- */
+
+.studio-note-box {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-m);
+  background: var(--surface-raised);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+.studio-note-text {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  line-height: 16px;
+}
+
+.focal-chips,
+.frame-preset-grid,
+.overlay-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  min-width: 0;
+  max-width: 100%;
+}
+.focal-chip,
+.frame-preset-btn,
+.overlay-chip {
+  flex: 1 1 auto;
+  min-width: var(--hit);
+}
+
+.frame-custom-row {
+  margin-top: var(--space-1);
+}
+.frame-dim-field {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+.frame-dim-input {
+  width: 100%;
+  min-width: 0;
+  min-height: var(--hit);
+  box-sizing: border-box;
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-s);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+}
+
+/* ---------- Saved camera views (bookmarks) ---------- */
+
+.bookmark-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  min-width: 0;
+  max-width: 100%;
+}
+.bookmark-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  max-width: 100%;
+  min-height: var(--hit);
+  padding-left: var(--space-2);
+  border-radius: var(--radius-m);
+  background: var(--surface-raised);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+.bookmark-jump-btn {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  min-height: var(--hit);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.bookmark-jump-btn svg {
+  flex: none;
+  color: var(--text-muted);
+}
+.bookmark-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--fs-s);
+  font-weight: 500;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.bookmark-meta {
+  flex: none;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.stage-free-banner .stage-banner-primary {
+  background: var(--accent);
+  color: var(--on-accent);
+}

@@ -10,6 +10,7 @@ import { guardContextLoss, retireRestoredRenderer, watchContextLoss } from '../p
 import {
   CONTACT_SHADOW_MIN_FRAMES,
   CONTACT_SHADOW_RESOLUTION,
+  DOF_ALLOWED,
   QUALITY,
   createMotionGate,
   detectDevice,
@@ -25,19 +26,24 @@ import {
   worldMatrix,
   worldPosition,
 } from '../doc/objectOps';
-import type { CameraState, Vec3 } from '../doc/types';
+import type { CameraState, SceneDoc, Vec3 } from '../doc/types';
 import { isCharacter } from '../doc/types';
+import { aimLightFromHit, updateLight } from '../lighting/lightOps';
 import type { HumanBone } from '../rig/humanBones';
 import { useScene } from '../store/sceneStore';
 import { notify } from '../ui/notify';
 import { useUi } from '../ui/uiStore';
-import { createCameraRig, type CameraRig } from './cameraRig';
+import { createCameraRig, type CameraRig, type RigCamera } from './cameraRig';
+import { computeViewfinderRect, focalLengthToFovDeg } from './cameraMath';
+import { DofComposer } from './DofComposer';
 import { EnvironmentBackdrop } from './EnvironmentBackdrop';
 import { gizmoRingDistance, hitGizmo } from './gizmoMath';
+import { HdriEnvironment } from './HdriEnvironment';
 import { beginIkHandleDrag, getActivePoleScreenPoint, getIkHandleScreenPoints, ikUi } from './ikDrag';
 import { JointHandles } from './JointHandles';
 import { pickAnimalJoint, pickIkHandle, pickJoint, pickPoleHandle, resolveHit, TIE_PX, type IkHitInfo } from './pickJoint';
 import { RotateGizmo, beginGizmoDrag, computeGizmoLayout, gizmoUi, type GizmoDrag } from './RotateGizmo';
+import { SceneLights } from './SceneLights';
 import {
   SceneObjects,
   getAllSceneBounds,
@@ -46,12 +52,16 @@ import {
   getSceneObjectsVersion,
   raycastPickableObject,
 } from './SceneObjects';
+import { ShotCameraHelper } from './ShotCameraHelper';
+import { raycastFocusDistance, raycastSceneSurface } from './surfaceRaycast';
+import { ViewfinderOverlay, pulseFocusReticle } from './ViewfinderOverlay';
 import { emitViewportContextMenu, emitViewportMotion, onViewportMotion, runViewportFrame, setViewportBridge } from './viewportBridge';
 
+/** Stage bounding sphere margin for GroundShadows. */
+const CHARACTER_RADIUS = 1.45;
+const SHADOW_MARGIN = 0.25;
 /** Soft, blurred edges (VSM filters and blurs the map) instead of PCF's per-pixel-noisy taps. */
 const SHADOW_TYPE = 'variance';
-const SHADOW_RADIUS = 12;
-const SHADOW_BLUR_SAMPLES = 16;
 
 type Size = { width: number; height: number };
 type JointTarget = Extract<HitTarget, { kind: 'joint' }>;
@@ -155,9 +165,38 @@ function pickIkNear(
   };
 }
 
+function resolveDragLightId(doc: SceneDoc): string | null {
+  const { lights } = doc.lighting;
+  const selectedId = useUi.getState().selectedLightId;
+  if (selectedId && lights.some((l) => l.id === selectedId)) return selectedId;
+  return lights.find((l) => l.enabled)?.id ?? lights[0]?.id ?? null;
+}
+
+function getStageCenter(doc: SceneDoc): Vec3 {
+  const pts: Vec3[] = [];
+  for (const id of doc.order) {
+    const o = doc.objects[id];
+    if (!o || o.kind === 'group' || isEffectivelyHidden(doc, id) || (o.kind === 'prop' && o.attachment)) continue;
+    pts.push(worldPosition(doc, id) ?? [0, 0, 0]);
+  }
+  if (pts.length === 0) return [0, 1, 0];
+  const cx = (Math.min(...pts.map((p) => p[0])) + Math.max(...pts.map((p) => p[0]))) / 2;
+  const cz = (Math.min(...pts.map((p) => p[2])) + Math.max(...pts.map((p) => p[2]))) / 2;
+  return [cx, 1, cz];
+}
+
 /** What a pointer at (x, y) would act on, in resolveHit's single hit order (taps and drags alike). */
 function hitTestAt(camera: THREE.Camera, size: Size, x: number, y: number, type: PointerSample['type']): HitTarget | null {
   const { doc, selection, poseMode } = useScene.getState();
+  const canvasTool = useUi.getState().canvasTool;
+  if (canvasTool === 'dragLight') {
+    const lightId = resolveDragLightId(doc);
+    return lightId ? { kind: 'dragLight', lightId } : null;
+  }
+  if (canvasTool === 'tapFocus') {
+    return null;
+  }
+
   const layout = computeGizmoLayout(camera, size);
   const gizmo = layout ? hitGizmo(layout, x, y) : null;
   const joint = pickJointNear(camera, size, x, y, type);
@@ -195,21 +234,34 @@ function intersectGroundPlane(
   return tmpRaycaster.ray.intersectPlane(plane, out) !== null;
 }
 
-function sameCamera(a: CameraState, b: CameraState, eps = 1e-5) {
+function sameCamera(
+  a: Pick<CameraState, 'position' | 'target' | 'focalLengthMm' | 'orthoHeight'>,
+  b: Pick<CameraState, 'position' | 'target' | 'focalLengthMm' | 'orthoHeight'>,
+  eps = 1e-5,
+) {
   const close = (u: readonly number[], v: readonly number[]) => u.every((x, i) => Math.abs(x - v[i]!) < eps);
-  return close(a.position, b.position) && close(a.target, b.target) && Math.abs(a.fovDeg - b.fovDeg) < eps;
+  return (
+    close(a.position, b.position) &&
+    close(a.target, b.target) &&
+    Math.abs(a.focalLengthMm - b.focalLengthMm) < eps &&
+    Math.abs(a.orthoHeight - b.orthoHeight) < eps
+  );
 }
 
 type ActiveDrag =
   | { kind: 'gizmo'; drag: GizmoDrag }
   | { kind: 'ik'; move(px: [number, number]): void; label: string }
-  | { kind: 'object'; move(x: number, y: number): void; label: string };
+  | { kind: 'object'; move(x: number, y: number): void; label: string }
+  | { kind: 'dragLight'; lightId: string };
 
 /** Owns the camera rig, the gesture arbiter and the canvas input wiring. */
 function Controller() {
-  const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera;
   const canvas = useThree((s) => s.gl.domElement);
+  const size = useThree((s) => s.size);
   const get = useThree((s) => s.get);
+  const set = useThree((s) => s.set);
+  const perspCamRef = useRef<THREE.PerspectiveCamera | null>(null);
+  const orthoCamRef = useRef<THREE.OrthographicCamera | null>(null);
   const [rig, setRig] = useState<CameraRig | null>(null);
   /** The doc camera this rig last wrote or applied; anything else came from outside (load, reset). */
   const synced = useRef<CameraState | null>(null);
@@ -217,8 +269,21 @@ function Controller() {
   const drag = useRef<ActiveDrag | null>(null);
 
   useLayoutEffect(() => {
-    const r = createCameraRig(camera, () => get().size);
+    const currentCam = get().camera;
+    if (!perspCamRef.current && (currentCam as THREE.PerspectiveCamera).isPerspectiveCamera) {
+      perspCamRef.current = currentCam as THREE.PerspectiveCamera;
+    }
     const cam = useScene.getState().doc.camera;
+    let startCam: RigCamera = perspCamRef.current ?? (currentCam as THREE.PerspectiveCamera);
+    if (cam.projection === 'orthographic') {
+      if (!orthoCamRef.current) {
+        orthoCamRef.current = new THREE.OrthographicCamera(-1, 1, 1, -1, -50, 200);
+      }
+      startCam = orthoCamRef.current;
+      set({ camera: startCam });
+    }
+    const r = createCameraRig(startCam, () => get().size);
+    r.setViewportSize(get().size.width, get().size.height);
     r.setState(cam);
     synced.current = cam;
     setRig(r);
@@ -226,7 +291,7 @@ function Controller() {
       r.dispose();
       setRig((cur) => (cur === r ? null : cur));
     };
-  }, [camera, get]);
+  }, [get, set]);
 
   // The canvas going away (context-loss remount, unmount) must not leave a drag's edit open.
   useEffect(
@@ -240,13 +305,85 @@ function Controller() {
     [],
   );
 
-  const docCamera = useScene((s) => s.doc.camera);
   useEffect(() => {
-    if (rig && docCamera !== synced.current) {
-      rig.setState(docCamera);
+    rig?.setViewportSize(size.width, size.height);
+  }, [rig, size.width, size.height]);
+
+  const docCamera = useScene((s) => s.doc.camera);
+  const cameraMode = useUi((s) => s.cameraMode);
+
+  useEffect(() => {
+    rig?.setFocalLength(docCamera.focalLengthMm);
+  }, [rig, docCamera.focalLengthMm]);
+
+  useEffect(() => {
+    if (!rig) return;
+    if (rig.getProjection() === docCamera.projection) return;
+    let nextCam: RigCamera;
+    if (docCamera.projection === 'orthographic') {
+      if (!orthoCamRef.current) {
+        orthoCamRef.current = new THREE.OrthographicCamera(-1, 1, 1, -1, -50, 200);
+      }
+      nextCam = orthoCamRef.current;
+    } else {
+      nextCam = perspCamRef.current!;
+    }
+    set({ camera: nextCam });
+    rig.setProjection(docCamera.projection, nextCam, {
+      orthoHeight: cameraMode === 'free' ? undefined : docCamera.orthoHeight,
+      focalLengthMm: docCamera.focalLengthMm,
+    });
+    if (useUi.getState().cameraMode === 'shot') {
       synced.current = docCamera;
     }
-  }, [rig, docCamera]);
+  }, [rig, docCamera.projection, docCamera.orthoHeight, docCamera.focalLengthMm, docCamera, set]);
+
+  useEffect(() => {
+    if (!rig || cameraMode !== 'shot') return;
+    if (rig.getProjection() === 'orthographic' && Math.abs(rig.getOrthoHeight() - docCamera.orthoHeight) > 1e-4) {
+      rig.setOrthoHeight(docCamera.orthoHeight);
+    }
+  }, [rig, cameraMode, docCamera.orthoHeight]);
+
+  const prevCameraMode = useRef(cameraMode);
+  useEffect(() => {
+    if (!rig) return;
+    const prev = prevCameraMode.current;
+    prevCameraMode.current = cameraMode;
+    if (prev === cameraMode) return;
+
+    const cam = useScene.getState().doc.camera;
+    if (cameraMode === 'free') {
+      let free = useUi.getState().freeCamera;
+      if (!free) {
+        free = {
+          position: [...cam.position],
+          target: [...cam.target],
+          orthoHeight: cam.orthoHeight,
+        };
+        useUi.getState().setFreeCamera(free);
+      }
+      rig.setState({
+        position: free.position,
+        target: free.target,
+        orthoHeight: free.orthoHeight,
+        focalLengthMm: cam.focalLengthMm,
+      });
+    } else {
+      rig.setState(cam);
+      synced.current = cam;
+    }
+  }, [rig, cameraMode]);
+
+  useEffect(() => {
+    if (!rig || cameraMode !== 'shot') return;
+    if (docCamera !== synced.current) {
+      if (!sameCamera(rig.getState(), docCamera)) {
+        rig.setState(docCamera);
+      }
+      synced.current = docCamera;
+    }
+  }, [rig, docCamera, cameraMode]);
 
   useFrame((state, delta) => {
     rig?.update(delta);
@@ -263,10 +400,38 @@ function Controller() {
   const saveCamera = useCallback(() => {
     if (!rig) return;
     const next = rig.getState();
+    if (useUi.getState().cameraMode === 'free') {
+      useUi.getState().setFreeCamera({
+        position: next.position,
+        target: next.target,
+        orthoHeight: next.orthoHeight,
+      });
+      return;
+    }
     if (synced.current && sameCamera(next, synced.current)) return;
     useScene.getState().setCamera(next);
     synced.current = useScene.getState().doc.camera;
   }, [rig]);
+
+  const aimLightAt = useCallback(
+    (lightId: string, x: number, y: number) => {
+      const { camera, size: curSize, scene } = get();
+      if (curSize.width <= 0 || curSize.height <= 0) return;
+      const ndcX = (x / curSize.width) * 2 - 1;
+      const ndcY = -(y / curSize.height) * 2 + 1;
+      const doc = useScene.getState().doc;
+      const light = doc.lighting.lights.find((l) => l.id === lightId);
+      if (!light) return;
+      const hit = raycastSceneSurface(ndcX, ndcY, camera, scene, getStageCenter(doc), 1.1);
+      if (!hit) return;
+      const camPos: Vec3 = [camera.position.x, camera.position.y, camera.position.z];
+      const { azimuthDeg, elevationDeg } = aimLightFromHit(light, hit.point, hit.normal, camPos);
+      useScene.getState().edit((d) => {
+        updateLight(d, lightId, { azimuthDeg, elevationDeg });
+      });
+    },
+    [get],
+  );
 
   const endDrag = () => {
     drag.current = null;
@@ -335,6 +500,12 @@ function Controller() {
       s.beginEdit();
       return;
     }
+    if (i.target.kind === 'dragLight') {
+      drag.current = { kind: 'dragLight', lightId: i.target.lightId };
+      s.beginEdit();
+      aimLightAt(i.target.lightId, i.x, i.y);
+      return;
+    }
     const d = beginGizmoDrag(i.target.axis, i.x, i.y, get().camera, get().size);
     if (!d) return;
     drag.current = { kind: 'gizmo', drag: d };
@@ -357,11 +528,32 @@ function Controller() {
       rig?.wheelZoom(i.delta);
     },
     tap: (i) => {
+      const { camera, size, scene } = get();
+      const ui = useUi.getState();
+      if (ui.canvasTool === 'tapFocus') {
+        if (size.width <= 0 || size.height <= 0) return;
+        const ndcX = (i.x / size.width) * 2 - 1;
+        const ndcY = -(i.y / size.height) * 2 + 1;
+        const activeTarget = rig ? rig.getState().target : useScene.getState().doc.camera.target;
+        const res = raycastFocusDistance(ndcX, ndcY, camera, scene, activeTarget);
+        const dist = Math.round(res.distance * 100) / 100;
+        useScene.getState().edit((d) => {
+          d.camera.dof.focusDistance = dist;
+          d.camera.dof.enabled = true;
+        });
+        pulseFocusReticle(i.x, i.y);
+        notify(`Focused at ${res.distance.toFixed(1)} m`);
+        ui.setCanvasTool('pose');
+        return;
+      }
+
       // Same hit order as drags: a tap on a ring (or the selected joint's disc) keeps the
       // selection, a joint/ikHandle selects it (or completes attach-to-joint mode), empty space clears it.
-      const { camera, size } = get();
       const hit = hitTestAt(camera, size, i.x, i.y, i.type);
-      const ui = useUi.getState();
+      if (hit?.kind === 'dragLight') {
+        aimLightAt(hit.lightId, i.x, i.y);
+        return;
+      }
       const attachingPropId = ui.attachingPropId;
       if (attachingPropId && (hit?.kind === 'joint' || hit?.kind === 'ikHandle')) {
         const targetBone = hit.kind === 'joint' ? hit.bone : hit.effector;
@@ -391,6 +583,11 @@ function Controller() {
     handleDrag: (i) => {
       const d = drag.current;
       if (!d) return;
+      if (d.kind === 'dragLight') {
+        aimLightAt(d.lightId, i.x, i.y);
+        emitViewportMotion(true);
+        return;
+      }
       if (d.kind === 'object') {
         d.move(i.x, i.y);
         emitViewportMotion(true);
@@ -414,7 +611,12 @@ function Controller() {
       const d = drag.current;
       if (!d) return;
       endDrag();
-      const label = d.kind === 'ik' || d.kind === 'object' ? d.label : `Rotate ${d.drag.bone}`;
+      const label =
+        d.kind === 'ik' || d.kind === 'object'
+          ? d.label
+          : d.kind === 'dragLight'
+            ? 'Drag to light'
+            : `Rotate ${d.drag.bone}`;
       useScene.getState().commitEdit(label);
     },
     handleDragCancel: () => {
@@ -465,6 +667,7 @@ function Controller() {
       getCamera: () => get().camera,
       getSize: () => get().size,
       getRect: () => canvas.getBoundingClientRect(),
+      getViewfinderRect: () => computeViewfinderRect(get().size, useScene.getState().doc.camera.frame),
       pickJointAt: (x, y, type) => pickJointAt(get().camera, get().size, x, y, type),
       // Frames the selected joint's object, or the active object.
       frame: () => {
@@ -581,28 +784,6 @@ function Controller() {
   return null;
 }
 
-/** The canvas clear colour follows the `--canvas` theme token (dark default, light via data-theme). */
-function CanvasBackground() {
-  const [color, setColor] = useState(readCanvasToken);
-  useEffect(() => {
-    const mo = new MutationObserver(() => setColor(readCanvasToken()));
-    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
-    return () => mo.disconnect();
-  }, []);
-  return <color attach="background" args={[color]} />;
-}
-
-function readCanvasToken(): string {
-  return getComputedStyle(document.documentElement).getPropertyValue('--canvas').trim() || '#1e1f23';
-}
-
-/** Where the key light sits relative to the point it looks at (unit direction x distance). */
-const KEY_DIR = new THREE.Vector3(2.5, 5, 3).normalize();
-const KEY_DISTANCE = 10;
-/** A character fits in a sphere of this radius around its (x, 1, z); the margin keeps penumbra and reach inside the shadow frustum. */
-const CHARACTER_RADIUS = 1.45;
-const SHADOW_MARGIN = 0.25;
-
 /** Bounding sphere of every character's reach, from the doc's placements (not the live pose, so it never jitters). */
 function useStageSphere(): { center: [number, number, number]; radius: number } {
   const key = useScene((s) =>
@@ -626,64 +807,6 @@ function useStageSphere(): { center: [number, number, number]; radius: number } 
     const reach = Math.max(...pts.map((p) => Math.hypot(p[0] - c[0], p[2] - c[2])));
     return { center: c, radius: reach + CHARACTER_RADIUS + SHADOW_MARGIN };
   }, [key]);
-}
-
-function Lights() {
-  const size = QUALITY[useQuality((s) => s.level)].shadowMap;
-  const { center, radius } = useStageSphere();
-  const light = useRef<THREE.DirectionalLight>(null);
-  const gl = useThree((st) => st.gl);
-  const target = useMemo(() => new THREE.Object3D(), []);
-
-  // The key light follows the characters and its shadow frustum hugs them: the same texels cover
-  // less ground, so edges stay crisp and fewer stray caster samples reach the figure's own skin.
-  useLayoutEffect(() => {
-    const l = light.current;
-    if (!l) return;
-    target.position.set(...center);
-    target.updateMatrixWorld();
-    l.position.copy(KEY_DIR).multiplyScalar(KEY_DISTANCE).add(target.position);
-    const cam = l.shadow.camera;
-    cam.left = -radius;
-    cam.right = radius;
-    cam.top = radius;
-    cam.bottom = -radius;
-    cam.near = KEY_DISTANCE - radius;
-    cam.far = KEY_DISTANCE + radius;
-    cam.updateProjectionMatrix();
-    gl.shadowMap.needsUpdate = true;
-  }, [center, radius, target, gl]);
-
-  // three sizes the shadow map once; a new size needs the old target dropped so it is rebuilt.
-  useLayoutEffect(() => {
-    const sh = light.current?.shadow;
-    if (!sh) return;
-    sh.mapSize.set(size, size);
-    sh.map?.dispose();
-    sh.map = null;
-    sh.mapPass?.dispose();
-    sh.mapPass = null;
-    gl.shadowMap.needsUpdate = true;
-  }, [size, gl]);
-
-  return (
-    <>
-      <hemisphereLight args={['#dfe6f0', '#3b352e', 1.4]} />
-      <directionalLight
-        ref={light}
-        target={target}
-        intensity={2.4}
-        castShadow
-        shadow-mapSize={[size, size]}
-        shadow-bias={-0.0006}
-        shadow-normalBias={0.03}
-        shadow-radius={SHADOW_RADIUS}
-        shadow-blurSamples={SHADOW_BLUR_SAMPLES}
-      />
-      <primitive object={target} />
-      <directionalLight position={[-3, 2.5, -2]} intensity={0.5} />
-    </>
-  );
 }
 
 /**
@@ -836,8 +959,12 @@ type ViewStatus = 'ok' | 'restoring' | 'stuck';
 
 /** The 3D viewport: lit stage, characters and the touch-first camera. */
 export function Viewport() {
-  const fov = useScene.getState().doc.camera.fovDeg;
+  const fov = focalLengthToFovDeg(useScene.getState().doc.camera.focalLengthMm);
   const level = useQuality((s) => s.level);
+  const dofEnabled = useScene((s) => s.doc.camera.dof.enabled);
+  const projection = useScene((s) => s.doc.camera.projection);
+  const cameraMode = useUi((s) => s.cameraMode);
+  const dofActive = dofEnabled && projection === 'perspective' && DOF_ALLOWED[level];
   const [status, setStatus] = useState<ViewStatus>('ok');
   // A new key builds a new canvas, renderer and GL context; the scene rebuilds from the doc.
   const [canvasKey, setCanvasKey] = useState(0);
@@ -862,17 +989,20 @@ export function Viewport() {
         shadows={SHADOW_TYPE}
         camera={{ fov, near: 0.05, far: 200 }}
       >
-        <CanvasBackground />
-        <Lights />
+        <HdriEnvironment />
+        <SceneLights />
         <EnvironmentBackdrop />
         <GroundShadows />
         <Characters />
         <SceneObjects />
+        {cameraMode === 'free' && <ShotCameraHelper />}
         <Controller />
+        {dofActive && <DofComposer />}
         <QualityProbe />
         <DprGovernor />
         <ContextWatcher onLost={onLost} onRestored={onRestored} onStuck={onStuck} />
       </Canvas>
+      <ViewfinderOverlay />
       <svg className="pose-overlay" aria-hidden="true">
         <JointHandles />
         <RotateGizmo />

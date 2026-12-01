@@ -1,7 +1,15 @@
 import type {
   AnimalSpecies,
+  CameraProjection,
+  DofState,
   EnvironmentId,
+  FramePresetId,
+  HdriState,
+  LightKind,
+  LightSpec,
+  LightingPresetId,
   LimbId,
+  OverlayState,
   PinEffector,
   PinTarget,
   PropKind,
@@ -9,6 +17,16 @@ import type {
   Vec3,
 } from '../doc/types';
 import { characterIn } from '../doc/types';
+import {
+  MAX_LIGHTS,
+  addLight,
+  applyLightingPreset,
+  removeLight,
+  setAmbientIntensity,
+  setHdri,
+  updateLight,
+} from '../lighting/lightOps';
+import { LIGHTING_PRESETS } from '../lighting/presets';
 import type { HumanBone } from '../rig/humanBones';
 import { clampPose } from '../rig/jointLimits';
 import {
@@ -22,6 +40,12 @@ import {
 import { attachmentWorldPose } from '../scene/attachment';
 import { PROP_LIBRARY } from '../scene/props';
 import { useScene } from '../store/sceneStore';
+import {
+  FRAME_PRESET_SIZES,
+  MAX_FOCAL_MM,
+  MIN_FOCAL_MM,
+  orthoHeightFromPerspective,
+} from '../viewport/cameraMath';
 import { getViewportBridge } from '../viewport/viewportBridge';
 import { notify } from './notify';
 import { useUi } from './uiStore';
@@ -569,4 +593,299 @@ export function resetAnimalPose(objectId: string): void {
     const o = d.objects[objectId];
     if (o && o.kind === 'animal') o.pose = {};
   });
+}
+
+/* ---------- Phase 4 lighting & camera actions (all single-undo-step) ---------- */
+
+const clampNum = (v: number, lo: number, hi: number, fallback: number): number =>
+  Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : fallback;
+
+/** Applies a lighting preset, selects its first light, and shows its name. */
+export function applyLightingPresetAction(presetId: LightingPresetId): void {
+  useScene.getState().edit((d) => {
+    applyLightingPreset(d, presetId);
+  });
+  const firstId = useScene.getState().doc.lighting.lights[0]?.id ?? null;
+  useUi.getState().setSelectedLightId(firstId);
+  notify(LIGHTING_PRESETS[presetId].name);
+}
+
+/** Updates a single light in one undo step. */
+export function updateLightAction(lightId: string, patch: Partial<Omit<LightSpec, 'id'>>): void {
+  useScene.getState().edit((d) => {
+    updateLight(d, lightId, patch);
+  });
+}
+
+/** Begins a continuous light slider drag transaction. */
+export function beginLightSliderEdit(): void {
+  useScene.getState().beginEdit();
+}
+
+/** Applies an intermediate light slider value inside an open transaction (or standalone). */
+export function editLightSlider(lightId: string, patch: Partial<Omit<LightSpec, 'id'>>): void {
+  useScene.getState().edit((d) => {
+    updateLight(d, lightId, patch);
+  });
+}
+
+/** Commits an open light slider drag transaction as one undo step. */
+export function commitLightSliderEdit(label: string): void {
+  useScene.getState().commitEdit(label);
+}
+
+/** Adds a light up to MAX_LIGHTS (8), selects it, and toasts if at cap. */
+export function addLightAction(kind?: LightKind): string | null {
+  const s = useScene.getState();
+  if (s.doc.lighting.lights.length >= MAX_LIGHTS) {
+    notify(`Up to ${MAX_LIGHTS} lights per scene`);
+    return null;
+  }
+  let createdId: string | null = null;
+  s.edit((d) => {
+    const created = addLight(d, kind);
+    createdId = created?.id ?? null;
+  });
+  if (createdId) {
+    useUi.getState().setSelectedLightId(createdId);
+  }
+  return createdId;
+}
+
+/** Removes a light and selects a remaining light if the active one was removed. */
+export function removeLightAction(lightId: string): boolean {
+  let removed = false;
+  useScene.getState().edit((d) => {
+    removed = removeLight(d, lightId);
+  });
+  if (!removed) return false;
+  const ui = useUi.getState();
+  if (ui.selectedLightId === lightId) {
+    const fallback = useScene.getState().doc.lighting.lights[0]?.id ?? null;
+    ui.setSelectedLightId(fallback);
+    if (!fallback && ui.canvasTool === 'dragLight') {
+      ui.setCanvasTool('pose');
+    }
+  }
+  return true;
+}
+
+/** Updates HDRI sky settings in one undo step. */
+export function setHdriAction(patch: Partial<HdriState>): void {
+  useScene.getState().edit((d) => {
+    setHdri(d, patch);
+  });
+}
+
+/** Updates base ambient fill intensity in one undo step. */
+export function setAmbientIntensityAction(intensity: number): void {
+  useScene.getState().edit((d) => {
+    setAmbientIntensity(d, intensity);
+  });
+}
+
+/** Toggles Drag-to-Light mode, ensuring a valid light is selected. */
+export function toggleDragToLightAction(): void {
+  const ui = useUi.getState();
+  if (ui.canvasTool === 'dragLight') {
+    ui.setCanvasTool('pose');
+    return;
+  }
+  const lights = useScene.getState().doc.lighting.lights;
+  if (lights.length === 0) {
+    notify('Add a light first');
+    return;
+  }
+  const hasSelected = Boolean(ui.selectedLightId && lights.some((l) => l.id === ui.selectedLightId));
+  if (!hasSelected) {
+    ui.setSelectedLightId(lights[0]!.id);
+  }
+  ui.setCanvasTool('dragLight');
+}
+
+/** Sets the camera focal length (14–200 mm) in one undo step. */
+export function setFocalLengthAction(mm: number): void {
+  useScene.getState().edit((d) => {
+    d.camera.focalLengthMm = clampNum(mm, MIN_FOCAL_MM, MAX_FOCAL_MM, d.camera.focalLengthMm);
+  });
+}
+
+/** Switches between Perspective and Orthographic projection seamlessly in one undo step. */
+export function setCameraProjectionAction(projection: CameraProjection): void {
+  useScene.getState().edit((d) => {
+    if (projection === 'orthographic' && d.camera.projection === 'perspective') {
+      const dist = Math.hypot(
+        d.camera.position[0] - d.camera.target[0],
+        d.camera.position[1] - d.camera.target[1],
+        d.camera.position[2] - d.camera.target[2],
+      );
+      d.camera.orthoHeight = orthoHeightFromPerspective(dist, d.camera.focalLengthMm);
+    }
+    d.camera.projection = projection;
+  });
+  if (projection === 'orthographic' && useUi.getState().canvasTool === 'tapFocus') {
+    useUi.getState().setCanvasTool('pose');
+  }
+}
+
+/** Sets the orthographic framing height (0.3–30 m) in one undo step. */
+export function setOrthoHeightAction(height: number): void {
+  useScene.getState().edit((d) => {
+    d.camera.orthoHeight = clampNum(height, 0.3, 30, d.camera.orthoHeight);
+  });
+}
+
+/** Sets the canvas frame preset (and updates dimensions for standard presets) in one undo step. */
+export function setFramePresetAction(preset: FramePresetId): void {
+  useScene.getState().edit((d) => {
+    d.camera.frame.preset = preset;
+    if (preset !== 'free' && preset !== 'custom') {
+      const sz = FRAME_PRESET_SIZES[preset];
+      d.camera.frame.widthPx = sz.widthPx;
+      d.camera.frame.heightPx = sz.heightPx;
+    }
+  });
+}
+
+/** Sets custom frame dimensions (256–8192 px) and switches preset to 'custom' in one undo step. */
+export function setCustomFrameSizeAction(widthPx: number, heightPx: number): void {
+  useScene.getState().edit((d) => {
+    d.camera.frame.preset = 'custom';
+    d.camera.frame.widthPx = Math.round(clampNum(widthPx, 256, 8192, d.camera.frame.widthPx));
+    d.camera.frame.heightPx = Math.round(clampNum(heightPx, 256, 8192, d.camera.frame.heightPx));
+  });
+}
+
+/** Toggles a composition overlay guide in one undo step. */
+export function toggleOverlayAction(key: keyof OverlayState): void {
+  useScene.getState().edit((d) => {
+    d.camera.overlays[key] = !d.camera.overlays[key];
+  });
+}
+
+/** Updates depth-of-field settings in one undo step. */
+export function setDofAction(patch: Partial<DofState>): void {
+  useScene.getState().edit((d) => {
+    if (patch.enabled !== undefined) d.camera.dof.enabled = Boolean(patch.enabled);
+    if (patch.focusDistance !== undefined) {
+      d.camera.dof.focusDistance = clampNum(patch.focusDistance, 0.2, 30, d.camera.dof.focusDistance);
+    }
+    if (patch.aperture !== undefined) {
+      d.camera.dof.aperture = clampNum(patch.aperture, 1.4, 16, d.camera.dof.aperture);
+    }
+  });
+}
+
+/** Toggles Tap-to-Focus mode; explains if the camera is currently Orthographic. */
+export function toggleTapToFocusAction(): void {
+  const ui = useUi.getState();
+  if (ui.canvasTool === 'tapFocus') {
+    ui.setCanvasTool('pose');
+    return;
+  }
+  if (useScene.getState().doc.camera.projection === 'orthographic') {
+    notify('Depth of field works in Perspective view');
+    return;
+  }
+  ui.setCanvasTool('tapFocus');
+}
+
+export const MAX_BOOKMARKS = 12;
+
+/** Saves the current Shot (or Free) camera view as a bookmark in one undo step. */
+export function saveCameraBookmarkAction(name?: string): string | null {
+  const s = useScene.getState();
+  if (s.doc.camera.bookmarks.length >= MAX_BOOKMARKS) {
+    notify(`Up to ${MAX_BOOKMARKS} saved views`);
+    return null;
+  }
+  const ui = useUi.getState();
+  const src = ui.cameraMode === 'free' && ui.freeCamera ? ui.freeCamera : s.doc.camera;
+
+  const existingIds = new Set(s.doc.camera.bookmarks.map((b) => b.id));
+  const existingNames = new Set(s.doc.camera.bookmarks.map((b) => b.name));
+  let idx = s.doc.camera.bookmarks.length + 1;
+  while (existingNames.has(`View ${idx}`)) idx++;
+  const finalName = name?.trim() || `View ${idx}`;
+
+  let n = 1;
+  while (existingIds.has(`view-${n}`)) n++;
+  const id = `view-${n}`;
+
+  s.edit((d) => {
+    d.camera.bookmarks.push({
+      id,
+      name: finalName,
+      position: [src.position[0], src.position[1], src.position[2]],
+      target: [src.target[0], src.target[1], src.target[2]],
+      focalLengthMm: d.camera.focalLengthMm,
+      projection: d.camera.projection,
+      orthoHeight: src.orthoHeight,
+    });
+  });
+  notify(`Saved ${finalName}`);
+  return id;
+}
+
+/** Switches to Shot mode and restores a saved camera bookmark in one undo step. */
+export function applyCameraBookmarkAction(id: string): void {
+  const exists = useScene.getState().doc.camera.bookmarks.some((b) => b.id === id);
+  if (!exists) return;
+  useScene.getState().edit((d) => {
+    const b = d.camera.bookmarks.find((item) => item.id === id);
+    if (!b) return;
+    d.camera.position = [b.position[0], b.position[1], b.position[2]];
+    d.camera.target = [b.target[0], b.target[1], b.target[2]];
+    d.camera.focalLengthMm = b.focalLengthMm;
+    d.camera.projection = b.projection;
+    d.camera.orthoHeight = b.orthoHeight;
+  });
+  useUi.getState().setCameraMode('shot');
+}
+
+/** Renames a saved camera bookmark in one undo step. */
+export function renameCameraBookmarkAction(id: string, name: string): void {
+  const trimmed = name.trim();
+  if (!trimmed) return;
+  useScene.getState().edit((d) => {
+    const b = d.camera.bookmarks.find((item) => item.id === id);
+    if (b) b.name = trimmed;
+  });
+}
+
+/** Deletes a saved camera bookmark in one undo step. */
+export function deleteCameraBookmarkAction(id: string): void {
+  useScene.getState().edit((d) => {
+    const idx = d.camera.bookmarks.findIndex((item) => item.id === id);
+    if (idx !== -1) d.camera.bookmarks.splice(idx, 1);
+  });
+}
+
+/** Switches between Shot Camera and Free Camera preview mode. */
+export function setCameraModeAction(mode: 'shot' | 'free'): void {
+  const ui = useUi.getState();
+  if (mode === 'free' && !ui.freeCamera) {
+    const cam = useScene.getState().doc.camera;
+    ui.setFreeCamera({
+      position: [cam.position[0], cam.position[1], cam.position[2]],
+      target: [cam.target[0], cam.target[1], cam.target[2]],
+      orthoHeight: cam.orthoHeight,
+    });
+  }
+  ui.setCameraMode(mode);
+}
+
+/** Copies the Free Camera view into the Shot Camera in one undo step and returns to Shot mode. */
+export function matchShotToFreeAction(): void {
+  const ui = useUi.getState();
+  const free = ui.freeCamera;
+  if (free) {
+    useScene.getState().edit((d) => {
+      d.camera.position = [free.position[0], free.position[1], free.position[2]];
+      d.camera.target = [free.target[0], free.target[1], free.target[2]];
+      d.camera.orthoHeight = free.orthoHeight;
+    });
+  }
+  ui.setCameraMode('shot');
+  notify('Shot camera updated');
 }

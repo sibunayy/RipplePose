@@ -33,7 +33,9 @@ interface SceneState {
   setPoseMode: (mode: PoseMode) => void;
   replaceDoc: (doc: SceneDoc) => void;
   /** Saves the view: bumps `revision` for autosave but records no history entry. */
-  setCamera: (cam: CameraState) => void;
+  setCamera: (
+    cam: Partial<Pick<CameraState, 'position' | 'target' | 'orthoHeight' | 'focalLengthMm'>> | CameraState,
+  ) => void;
 }
 
 const history = createHistory();
@@ -99,8 +101,19 @@ export const useScene = create<SceneState>((set, get) => ({
     set((s) => ({ doc, selection: null, activeObjectId: null, revision: s.revision + 1, ...avail() }));
   },
   setCamera: (camera) =>
-    set((s) => ({
-      doc: { ...s.doc, camera: { position: [...camera.position], target: [...camera.target], fovDeg: camera.fovDeg } },
-      revision: s.revision + 1,
-    })),
+    set((s) => {
+      const prev = s.doc.camera;
+      return {
+        doc: {
+          ...s.doc,
+          camera: {
+            ...prev,
+            ...camera,
+            position: camera.position ? [...camera.position] : prev.position,
+            target: camera.target ? [...camera.target] : prev.target,
+          },
+        },
+        revision: s.revision + 1,
+      };
+    }),
 }));

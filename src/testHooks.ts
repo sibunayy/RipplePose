@@ -1,9 +1,16 @@
 import type {
   AnimalSpecies,
+  CameraProjection,
   CameraState,
   CharacterObject,
+  DofState,
   EnvironmentId,
+  FrameSpec,
+  HdriState,
+  LightingPresetId,
+  LightingState,
   LimbId,
+  OverlayState,
   PinEffector,
   PosingSettings,
   PropKind,
@@ -22,6 +29,8 @@ import {
   worldPosition,
   type TreeRow,
 } from './doc/objectOps';
+import { applyLightingPreset, setHdri as applyHdriPatch } from './lighting/lightOps';
+import { selectShadowCasterIds } from './lighting/presets';
 import {
   addAnimalToScene,
   addCharacterToScene,
@@ -32,10 +41,12 @@ import {
   frameAll,
   setSceneEnvironment,
 } from './ui/actions';
+import { useUi, type CameraMode, type CanvasTool } from './ui/uiStore';
 import type { HumanBone } from './rig/humanBones';
 import { useScene, type PoseMode, type Selection } from './store/sceneStore';
 import { getAnimalJointScreenPoints } from './character/AnimalFigure';
 import { getJointScreenPoints } from './character/Mannequin';
+import { MAX_FOCAL_MM, MIN_FOCAL_MM, type ViewfinderRect } from './viewport/cameraMath';
 import { getQuality, getViewportBridge, setQuality, type RendererInfo } from './viewport/viewportBridge';
 import type { Level } from './platform/quality';
 import { computeGizmoLayout } from './viewport/RotateGizmo';
@@ -104,6 +115,18 @@ export interface RippleHooks {
   setObjectTransform(id: string, patch: { position?: Vec3; rotation?: Vec3; scale?: Vec3 }): boolean;
   getObjectScreenPoint(id: string): { x: number; y: number } | null;
   getAnimalJointScreenPoint(objectId: string, bone: string): { x: number; y: number } | null;
+  setLightingPreset(id: LightingPresetId): void;
+  setHdri(patch: Partial<HdriState>): void;
+  getLighting(): LightingState;
+  getActiveShadowCasters(): string[];
+  setFocalLength(mm: number): void;
+  setCameraProjection(p: CameraProjection): void;
+  setCameraFrame(frame: Partial<FrameSpec>): void;
+  setCameraOverlays(overlays: Partial<OverlayState>): void;
+  setDof(dof: Partial<DofState>): void;
+  setCameraMode(mode: CameraMode): void;
+  setCanvasTool(tool: CanvasTool): void;
+  getViewfinderRect(): ViewfinderRect | null;
 }
 
 declare global {
@@ -238,5 +261,41 @@ export function installTestHooks(): void {
       const p = getAnimalJointScreenPoints(objectId, vp.getCamera(), vp.getSize()).find((j) => j.bone === bone);
       return p && p.depth > 0 ? { x: p.x, y: p.y } : null;
     },
+    setLightingPreset: (id) =>
+      useScene.getState().edit((d) => {
+        applyLightingPreset(d, id);
+      }),
+    setHdri: (patch) =>
+      useScene.getState().edit((d) => {
+        applyHdriPatch(d, patch);
+      }),
+    getLighting: () => useScene.getState().doc.lighting,
+    getActiveShadowCasters: () =>
+      Array.from(selectShadowCasterIds(useScene.getState().doc.lighting.lights, getQuality())),
+    setFocalLength: (mm) =>
+      useScene.getState().edit((d) => {
+        if (Number.isFinite(mm)) {
+          d.camera.focalLengthMm = Math.min(MAX_FOCAL_MM, Math.max(MIN_FOCAL_MM, mm));
+        }
+      }),
+    setCameraProjection: (p) =>
+      useScene.getState().edit((d) => {
+        d.camera.projection = p;
+      }),
+    setCameraFrame: (frame) =>
+      useScene.getState().edit((d) => {
+        Object.assign(d.camera.frame, frame);
+      }),
+    setCameraOverlays: (overlays) =>
+      useScene.getState().edit((d) => {
+        Object.assign(d.camera.overlays, overlays);
+      }),
+    setDof: (dof) =>
+      useScene.getState().edit((d) => {
+        Object.assign(d.camera.dof, dof);
+      }),
+    setCameraMode: (mode) => useUi.getState().setCameraMode(mode),
+    setCanvasTool: (tool) => useUi.getState().setCanvasTool(tool),
+    getViewfinderRect: () => getViewportBridge()?.getViewfinderRect() ?? null,
   };
 }

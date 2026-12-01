@@ -2,10 +2,11 @@ import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
 import { useScene } from '../store/sceneStore';
 import { BodyControls } from './BodyPanel';
 import { HandsPanel } from './HandsPanel';
-import { BodyIcon, HandIcon, IconPanelClose, LibraryIcon, PoseIcon, SceneIcon } from './icons';
+import { BodyIcon, HandIcon, IconPanelClose, LibraryIcon, PoseIcon, SceneIcon, StudioIcon } from './icons';
 import { LibraryPanel } from './LibraryPanel';
 import { PosePanel } from './PosePanel';
 import { ScenePanel } from './ScenePanel';
+import { StudioPanel } from './StudioPanel';
 import { IconButton } from './ToolRail';
 import { useUi, type InspectorTab } from './uiStore';
 
@@ -15,6 +16,7 @@ export const TAB_LABELS: Record<InspectorTab, string> = {
   hands: 'Hands',
   library: 'Library',
   body: 'Body',
+  studio: 'Studio',
 };
 
 const TABS: readonly { id: InspectorTab; label: string; Icon: () => ReactNode }[] = [
@@ -23,6 +25,7 @@ const TABS: readonly { id: InspectorTab; label: string; Icon: () => ReactNode }[
   { id: 'hands', label: 'Hands', Icon: HandIcon },
   { id: 'library', label: 'Library', Icon: LibraryIcon },
   { id: 'body', label: 'Body', Icon: BodyIcon },
+  { id: 'studio', label: 'Studio', Icon: StudioIcon },
 ];
 
 /** Five-section switcher shared by the wide right panel and the compact bottom sheet. */
@@ -79,6 +82,8 @@ export function InspectorTabContent() {
       return <LibraryPanel />;
     case 'body':
       return <BodyControls />;
+    case 'studio':
+      return <StudioPanel />;
   }
 }
 
