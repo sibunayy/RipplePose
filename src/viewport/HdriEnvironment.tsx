@@ -3,11 +3,12 @@ import * as THREE from 'three';
 import { useThree } from '@react-three/fiber';
 import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
 import type { HdriId } from '../doc/types';
+import { useQuality } from '../platform/quality';
 import { ENVIRONMENT_META } from '../scene/environments';
 import { useScene } from '../store/sceneStore';
 
 interface CachedHdri {
-  envMap: THREE.Texture;
+  envMap: THREE.Texture | null;
   rawTex: THREE.DataTexture;
 }
 
@@ -24,10 +25,29 @@ function getRendererMap(gl: THREE.WebGLRenderer): Map<HdriId, CachedHdri> {
   return map;
 }
 
-function loadHdriForRenderer(gl: THREE.WebGLRenderer, id: Exclude<HdriId, 'none'>): Promise<CachedHdri> {
+function buildPmrem(gl: THREE.WebGLRenderer, rawTex: THREE.DataTexture): THREE.Texture {
+  const pmrem = new THREE.PMREMGenerator(gl);
+  try {
+    pmrem.compileEquirectangularShader();
+    return pmrem.fromEquirectangular(rawTex).texture;
+  } finally {
+    pmrem.dispose();
+  }
+}
+
+function loadHdriForRenderer(
+  gl: THREE.WebGLRenderer,
+  id: Exclude<HdriId, 'none'>,
+  needEnvMap: boolean,
+): Promise<CachedHdri> {
   const map = getRendererMap(gl);
   const hit = map.get(id);
-  if (hit) return Promise.resolve(hit);
+  if (hit) {
+    if (needEnvMap && !hit.envMap && !retiredRenderers.has(gl) && !gl.getContext().isContextLost()) {
+      hit.envMap = buildPmrem(gl, hit.rawTex);
+    }
+    return Promise.resolve(hit);
+  }
 
   let inflight = inflightCache.get(gl);
   if (!inflight) {
@@ -35,7 +55,14 @@ function loadHdriForRenderer(gl: THREE.WebGLRenderer, id: Exclude<HdriId, 'none'
     inflightCache.set(gl, inflight);
   }
   const existing = inflight.get(id);
-  if (existing) return existing;
+  if (existing) {
+    return existing.then((entry) => {
+      if (needEnvMap && !entry.envMap && !retiredRenderers.has(gl) && !gl.getContext().isContextLost()) {
+        entry.envMap = buildPmrem(gl, entry.rawTex);
+      }
+      return entry;
+    });
+  }
 
   const url = `${import.meta.env.BASE_URL}hdri/${id}.hdr`;
   const loader = new HDRLoader();
@@ -50,18 +77,14 @@ function loadHdriForRenderer(gl: THREE.WebGLRenderer, id: Exclude<HdriId, 'none'
           return;
         }
         rawTex.mapping = THREE.EquirectangularReflectionMapping;
-        const pmrem = new THREE.PMREMGenerator(gl);
         try {
-          pmrem.compileEquirectangularShader();
-          const rt = pmrem.fromEquirectangular(rawTex);
-          const entry: CachedHdri = { envMap: rt.texture, rawTex };
+          const envMap = needEnvMap ? buildPmrem(gl, rawTex) : null;
+          const entry: CachedHdri = { envMap, rawTex };
           getRendererMap(gl).set(id, entry);
           resolve(entry);
         } catch (error) {
           rawTex.dispose();
           reject(error);
-        } finally {
-          pmrem.dispose();
         }
       },
       undefined,
@@ -81,7 +104,7 @@ function disposeRendererCache(gl: THREE.WebGLRenderer): void {
   const map = rendererCache.get(gl);
   if (map) {
     for (const entry of map.values()) {
-      entry.envMap.dispose();
+      entry.envMap?.dispose();
       entry.rawTex.dispose();
     }
     map.clear();
@@ -106,10 +129,14 @@ function clamp(v: number, min: number, max: number): number {
 export function HdriEnvironment() {
   const hdri = useScene((s) => s.doc.lighting.hdri);
   const environment = useScene((s) => s.doc.environment);
+  const level = useQuality((s) => s.level);
   const gl = useThree((s) => s.gl);
   const scene = useThree((s) => s.scene);
 
-  const [loaded, setLoaded] = useState<{ id: HdriId; data: CachedHdri } | null>(null);
+  // PMREM CubeUV IBL sampling doubles fragment cost on software WebGL (low quality); keep backdrop only there.
+  const allowEnvMap = level !== 'low';
+
+  const [loaded, setLoaded] = useState<{ id: HdriId; data: CachedHdri; hasEnv: boolean } | null>(null);
   const [canvasColor, setCanvasColor] = useState(readCanvasToken);
 
   useEffect(() => {
@@ -126,15 +153,15 @@ export function HdriEnvironment() {
     }
 
     const cached = getRendererMap(gl).get(hdri.id);
-    if (cached) {
-      setLoaded({ id: hdri.id, data: cached });
+    if (cached && (!allowEnvMap || cached.envMap)) {
+      setLoaded({ id: hdri.id, data: cached, hasEnv: Boolean(cached.envMap) });
       return;
     }
 
     let cancelled = false;
-    loadHdriForRenderer(gl, hdri.id)
+    loadHdriForRenderer(gl, hdri.id, allowEnvMap)
       .then((data) => {
-        if (!cancelled) setLoaded({ id: hdri.id, data });
+        if (!cancelled) setLoaded({ id: hdri.id, data, hasEnv: Boolean(data.envMap) });
       })
       .catch(() => {
         if (!cancelled) setLoaded(null);
@@ -143,13 +170,13 @@ export function HdriEnvironment() {
     return () => {
       cancelled = true;
     };
-  }, [gl, hdri.id]);
+  }, [gl, hdri.id, allowEnvMap]);
 
   useEffect(() => {
     const activeData = hdri.id !== 'none' && loaded?.id === hdri.id ? loaded.data : null;
     const rad = THREE.MathUtils.degToRad(hdri.rotationDeg);
 
-    if (activeData) {
+    if (allowEnvMap && activeData?.envMap) {
       scene.environment = activeData.envMap;
       scene.environmentIntensity = hdri.intensity;
       scene.environmentRotation.set(0, rad, 0);
@@ -174,7 +201,7 @@ export function HdriEnvironment() {
       scene.backgroundBlurriness = 0;
       scene.backgroundIntensity = 1;
     }
-  }, [scene, hdri.id, hdri.intensity, hdri.rotationDeg, hdri.showBackground, loaded, environment, canvasColor]);
+  }, [scene, hdri.id, hdri.intensity, hdri.rotationDeg, hdri.showBackground, loaded, allowEnvMap, environment, canvasColor]);
 
   useEffect(() => {
     return () => {

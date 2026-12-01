@@ -197,7 +197,7 @@ async function closeSheetIfCompact(page: Page) {
   }
 }
 
-test('focal length (14-200mm) and orthographic projection', async ({ page }) => {
+test('focal length (14-200mm) and orthographic projection', async ({ page }, testInfo) => {
   test.setTimeout(60_000);
   const errors = await boot(page);
   await openStudioCamera(page);
@@ -220,9 +220,15 @@ test('focal length (14-200mm) and orthographic projection', async ({ page }) => 
   const orthoBefore = await page.evaluate(() => window.__ripple!.getCameraState().orthoHeight);
   await closeSheetIfCompact(page);
 
-  const box = (await page.locator('[data-testid="viewport"] canvas').boundingBox())!;
-  await page.mouse.move(box.x + box.width * 0.25, box.y + box.height * 0.5);
-  await page.mouse.wheel(0, 240);
+  if (testInfo.project.use.hasTouch) {
+    // Mobile WebKit has no mouse.wheel; pinch in to zoom out and increase orthoHeight.
+    const c = await canvasCenter(page);
+    await pinch(page, { x: c.x, y: c.y * 0.5 }, 240, 100);
+  } else {
+    const box = (await page.locator('[data-testid="viewport"] canvas').boundingBox())!;
+    await page.mouse.move(box.x + box.width * 0.25, box.y + box.height * 0.5);
+    await page.mouse.wheel(0, 240);
+  }
   await expect
     .poll(() => page.evaluate(() => window.__ripple!.getCameraState().orthoHeight))
     .toBeGreaterThan(orthoBefore);

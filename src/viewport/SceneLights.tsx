@@ -6,11 +6,12 @@ import { isEffectivelyHidden, worldPosition } from '../doc/objectOps';
 import type { LightSpec, Vec3 } from '../doc/types';
 import { lightColorHex } from '../lighting/kelvin';
 import { selectShadowCasterIds, sphericalToVec3 } from '../lighting/presets';
-import { POINT_SHADOW_MAP, QUALITY, useQuality } from '../platform/quality';
+import { POINT_SHADOW_MAP, QUALITY, useQuality, type Level } from '../platform/quality';
 import { useScene } from '../store/sceneStore';
 
 const CHARACTER_RADIUS = 1.45;
 const SHADOW_MARGIN = 0.25;
+const SHADOW_BLUR_SAMPLES: Record<Level, number> = { low: 4, medium: 8, high: 12, ultra: 16 };
 
 let rectAreaInited = false;
 function ensureRectAreaInit(): void {
@@ -54,6 +55,7 @@ interface SingleLightProps {
   activeCastShadow: boolean;
   shadowMapSize: number;
   pointShadowSize: number;
+  blurSamples: number;
 }
 
 function DirectionalStageLight({
@@ -62,6 +64,7 @@ function DirectionalStageLight({
   stageRadius,
   activeCastShadow,
   shadowMapSize,
+  blurSamples,
 }: Omit<SingleLightProps, 'pointShadowSize'>) {
   const lightRef = useRef<THREE.DirectionalLight>(null);
   const gl = useThree((s) => s.gl);
@@ -70,6 +73,7 @@ function DirectionalStageLight({
     () => sphericalToVec3(light.azimuthDeg, light.elevationDeg, light.distance, targetPos),
     [light.azimuthDeg, light.elevationDeg, light.distance, targetPos],
   );
+  const mapSizeVec = useMemo<[number, number]>(() => [shadowMapSize, shadowMapSize], [shadowMapSize]);
   const color = lightColorHex(light);
 
   useLayoutEffect(() => {
@@ -108,11 +112,11 @@ function DirectionalStageLight({
         color={color}
         intensity={light.intensity}
         castShadow={activeCastShadow}
-        shadow-mapSize={[shadowMapSize, shadowMapSize]}
+        shadow-mapSize={mapSizeVec}
         shadow-bias={-0.0006}
         shadow-normalBias={0.03}
         shadow-radius={1 + light.softness * 14}
-        shadow-blurSamples={16}
+        shadow-blurSamples={blurSamples}
       />
       <primitive object={target} />
     </>
@@ -124,6 +128,7 @@ function SpotStageLight({
   targetPos,
   activeCastShadow,
   shadowMapSize,
+  blurSamples,
 }: Omit<SingleLightProps, 'stageRadius' | 'pointShadowSize'>) {
   const lightRef = useRef<THREE.SpotLight>(null);
   const gl = useThree((s) => s.gl);
@@ -132,6 +137,7 @@ function SpotStageLight({
     () => sphericalToVec3(light.azimuthDeg, light.elevationDeg, light.distance, targetPos),
     [light.azimuthDeg, light.elevationDeg, light.distance, targetPos],
   );
+  const mapSizeVec = useMemo<[number, number]>(() => [shadowMapSize, shadowMapSize], [shadowMapSize]);
   const color = lightColorHex(light);
   const intensity = light.intensity * Math.max(1, light.distance * light.distance) * 0.35;
   const angle = THREE.MathUtils.degToRad(light.spotAngleDeg ?? 42);
@@ -166,11 +172,11 @@ function SpotStageLight({
         angle={angle}
         penumbra={penumbra}
         castShadow={activeCastShadow}
-        shadow-mapSize={[shadowMapSize, shadowMapSize]}
+        shadow-mapSize={mapSizeVec}
         shadow-bias={-0.0006}
         shadow-normalBias={0.03}
         shadow-radius={1 + light.softness * 14}
-        shadow-blurSamples={16}
+        shadow-blurSamples={blurSamples}
       />
       <primitive object={target} />
     </>
@@ -182,13 +188,14 @@ function PointStageLight({
   targetPos,
   activeCastShadow,
   pointShadowSize,
-}: Omit<SingleLightProps, 'stageRadius' | 'shadowMapSize'>) {
+}: Omit<SingleLightProps, 'stageRadius' | 'shadowMapSize' | 'blurSamples'>) {
   const lightRef = useRef<THREE.PointLight>(null);
   const gl = useThree((s) => s.gl);
   const pos = useMemo(
     () => sphericalToVec3(light.azimuthDeg, light.elevationDeg, light.distance, targetPos),
     [light.azimuthDeg, light.elevationDeg, light.distance, targetPos],
   );
+  const mapSizeVec = useMemo<[number, number]>(() => [pointShadowSize, pointShadowSize], [pointShadowSize]);
   const color = lightColorHex(light);
   const intensity = light.intensity * Math.max(1, light.distance * light.distance) * 0.22;
 
@@ -211,7 +218,7 @@ function PointStageLight({
       intensity={intensity}
       decay={2}
       castShadow={activeCastShadow}
-      shadow-mapSize={[pointShadowSize, pointShadowSize]}
+      shadow-mapSize={mapSizeVec}
       shadow-bias={-0.0006}
       shadow-normalBias={0.03}
     />
@@ -259,6 +266,7 @@ export function SceneLights() {
 
   const shadowMapSize = QUALITY[level].shadowMap;
   const pointShadowSize = POINT_SHADOW_MAP[level];
+  const blurSamples = SHADOW_BLUR_SAMPLES[level];
   const shadowCasterIds = useMemo(
     () => selectShadowCasterIds(lighting.lights, level),
     [lighting.lights, level],
@@ -284,6 +292,7 @@ export function SceneLights() {
                 stageRadius={radius}
                 activeCastShadow={activeCastShadow}
                 shadowMapSize={shadowMapSize}
+                blurSamples={blurSamples}
               />
             );
           case 'spot':
@@ -294,6 +303,7 @@ export function SceneLights() {
                 targetPos={center}
                 activeCastShadow={activeCastShadow}
                 shadowMapSize={shadowMapSize}
+                blurSamples={blurSamples}
               />
             );
           case 'point':
