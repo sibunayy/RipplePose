@@ -1,13 +1,29 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
-import { poseIsDefault, RELAXED_POSE } from '../doc/defaults';
+import { poseIsDefault } from '../doc/defaults';
+import type { PinEffector } from '../doc/types';
+import type { HumanBone } from '../rig/humanBones';
+import { LIMB_GROUPS, limbOfBone } from '../rig/poseOps';
 import { useScene } from '../store/sceneStore';
-import { IconReset } from './icons';
+import { togglePinEffector } from '../viewport/ikDrag';
+import {
+  copyCharacterPose,
+  mirrorCharacterPose,
+  pasteCharacterPose,
+  resetCharacterJoint,
+  resetCharacterLimb,
+  resetCharacterPose,
+} from './actions';
+import { CopyIcon, IconReset, MirrorIcon, PasteIcon, PinIcon, ResetIcon } from './icons';
 import { useUi } from './uiStore';
 
 /** "leftUpperArm" → "Left upper arm". */
 export function boneLabel(bone: string): string {
   const words = bone.replace(/([A-Z])/g, ' $1').toLowerCase().trim();
   return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+function isPinEffector(bone: HumanBone): bone is PinEffector {
+  return bone === 'leftHand' || bone === 'rightHand' || bone === 'leftFoot' || bone === 'rightFoot';
 }
 
 const GAP = 12;
@@ -37,9 +53,15 @@ function safeInsets() {
 export function ContextMenu() {
   const menu = useUi((s) => s.menu);
   const close = useUi((s) => s.closeMenu);
-  const canReset = useScene((s) =>
-    menu ? !poseIsDefault(menu.bone, s.doc.objects[menu.objectId]?.pose[menu.bone]) : false,
-  );
+  const copiedPose = useUi((s) => s.copiedPose);
+  const charObj = useScene((s) => (menu ? s.doc.objects[menu.objectId] : undefined));
+  const canReset = menu ? !poseIsDefault(menu.bone, charObj?.pose[menu.bone]) : false;
+  const canResetLimb = menu
+    ? LIMB_GROUPS[limbOfBone(menu.bone)].some((b) => !poseIsDefault(b, charObj?.pose[b]))
+    : false;
+  const pinEffector = menu && isPinEffector(menu.bone) ? menu.bone : null;
+  const isPinned = pinEffector ? Boolean(charObj?.pins[pinEffector]?.pinned) : false;
+
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
 
@@ -93,15 +115,8 @@ export function ContextMenu() {
 
   if (!menu) return null;
 
-  const resetJoint = () => {
-    const { objectId, bone } = menu;
-    useScene.getState().edit((d) => {
-      const o = d.objects[objectId];
-      if (!o) return;
-      const start = RELAXED_POSE[bone];
-      if (start) o.pose[bone] = [...start];
-      else delete o.pose[bone];
-    });
+  const run = (fn: () => void) => {
+    fn();
     close();
   };
 
@@ -151,9 +166,73 @@ export function ContextMenu() {
         <div className="menu-heading" aria-hidden="true">
           {boneLabel(menu.bone)}
         </div>
-        <button type="button" role="menuitem" className="menu-item" disabled={!canReset} onClick={resetJoint}>
+        {pinEffector && (
+          <button
+            type="button"
+            role="menuitem"
+            className="menu-item"
+            onClick={() => run(() => togglePinEffector(menu.objectId, pinEffector))}
+          >
+            <PinIcon />
+            <span>{isPinned ? `Unpin ${boneLabel(pinEffector).toLowerCase()}` : `Pin ${boneLabel(pinEffector).toLowerCase()}`}</span>
+          </button>
+        )}
+        <button
+          type="button"
+          role="menuitem"
+          className="menu-item"
+          disabled={!canReset}
+          onClick={() => run(() => resetCharacterJoint(menu.objectId, menu.bone))}
+        >
           <IconReset />
           <span>Reset joint</span>
+        </button>
+        <button
+          type="button"
+          role="menuitem"
+          className="menu-item"
+          disabled={!canResetLimb}
+          onClick={() => run(() => resetCharacterLimb(menu.objectId, menu.bone))}
+        >
+          <ResetIcon />
+          <span>Reset limb</span>
+        </button>
+        <button
+          type="button"
+          role="menuitem"
+          className="menu-item"
+          onClick={() => run(() => mirrorCharacterPose(menu.objectId))}
+        >
+          <MirrorIcon />
+          <span>Mirror pose</span>
+        </button>
+        <button
+          type="button"
+          role="menuitem"
+          className="menu-item"
+          onClick={() => run(() => copyCharacterPose(menu.objectId))}
+        >
+          <CopyIcon />
+          <span>Copy pose</span>
+        </button>
+        <button
+          type="button"
+          role="menuitem"
+          className="menu-item"
+          disabled={!copiedPose}
+          onClick={() => run(() => pasteCharacterPose(menu.objectId))}
+        >
+          <PasteIcon />
+          <span>Paste pose</span>
+        </button>
+        <button
+          type="button"
+          role="menuitem"
+          className="menu-item"
+          onClick={() => run(() => resetCharacterPose(menu.objectId))}
+        >
+          <ResetIcon />
+          <span>Reset full pose</span>
         </button>
       </div>
     </>

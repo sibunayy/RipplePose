@@ -1,5 +1,43 @@
 # Changelog
 
+## Phase 2 — Posing
+
+### What's new
+
+- Drag a hand, foot, hip, chest or head straight to where you want it, and the arm or leg follows along naturally. This "drag-to-pose" style (IK) is now the default. A little elbow/knee direction handle lets you point the bend whichever way you want.
+- Prefer to turn each joint yourself? One tap switches to rotation rings (FK), so you can bend joint by joint.
+- Pin hands and feet in place, then move the hips — the feet stay planted (or the hands stay resting where you left them). Automatic floor contact keeps feet on the ground, and you can turn it off for jumps and flying poses.
+- Natural joint limits (on by default, and you can turn them off) stop elbows, knees, shoulders, hips and fingers from bending backwards, so every pose stays believable.
+- Mirror a pose (left ↔ right), Copy & Paste a pose, and Reset a joint, a limb, or the whole pose — in the Pose panel and in the long-press menu.
+- Detailed hand poses: 12 presets (Relaxed, Open, Fist, Point, Grip, Pinch, Holding a cup, Holding a pen, Peace, Thumbs up, Claw, Flat hand) for the left hand, the right hand, or both at once.
+- A built-in library of 120 poses across Standing, Sitting, Action, Fighting, Dynamic, Dance, Lying down, Two-person interaction and Hands — with search, categories and favourites.
+- Save your own poses with a little preview picture, kept safely on your iPad. And a Pose Blend slider lets you smoothly mix between any two poses.
+- A clean tabbed panel (Pose | Hands | Library | Body) sits on the right in landscape, and in a swipeable bottom sheet when you hold the iPad in portrait.
+
+### Not done yet
+
+Coming in later phases (3 to 8): props, attaching items to hands or heads, environments, more than one character, animals, your own lights, new looks, layered PSD/PNG export, and importing your own models.
+
+Known limits for now:
+
+- Two-person interaction poses are single-figure halves for now. You'll be able to bring two figures together once multiple characters arrive in Phase 3.
+- Copy & Paste pose works on the current character. Copying a pose between two different characters comes with multi-character scenes in Phase 3.
+
+### Try this on your iPad
+
+1. Open https://sibunayy.github.io/RipplePose/ on your iPad and tap a hand. Drag it around — the arm should follow, and drag-to-pose should already be the default.
+2. With the hand still selected, find the elbow direction handle and drag it to flip which way the elbow points.
+3. Tap the pose-mode switch once. Rings should appear at the joints, and you can turn each joint one at a time.
+4. Pin both feet, then drag the hips down. The figure should crouch while the feet stay planted.
+5. Turn Floor contact off, then drag the hips up and away — the figure should lift into the air. Turn it back on and the figure should settle back to the floor.
+6. Drag an elbow or knee as far as it goes and check it stops at a natural angle instead of bending backwards.
+7. Pose an arm, then tap Mirror. The other side should copy it, flipped left ↔ right.
+8. Open Hands and apply the Fist preset to one hand, then "Holding a cup" to the other.
+9. Open the Library, search for a pose (try "run" or "sit"), and apply it.
+10. Pick two poses and drag the Pose Blend slider to about halfway (50%). The figure should sit partway between the two.
+11. Save a custom pose and give it a name. Force-quit the app, reopen it, and check your pose is still there with its preview picture.
+12. Two-finger tap to undo your last change, and three-finger tap to redo it.
+
 ## Phase 1 — Foundation
 
 ### What's new

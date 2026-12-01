@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { OCCLUSION_DEPTH_M, TIE_PX, isJointShown, pickJoint, resolveHit } from '../../src/viewport/pickJoint';
+import {
+  OCCLUSION_DEPTH_M,
+  TIE_PX,
+  isJointShown,
+  pickIkHandle,
+  pickJoint,
+  pickPoleHandle,
+  resolveHit,
+} from '../../src/viewport/pickJoint';
 import type { HitTarget } from '../../src/input/gestureArbiter';
 import type { JointScreenPoint } from '../../src/character/Mannequin';
+import type { IkHandleScreenPoint, PoleScreenPoint } from '../../src/viewport/ikDrag';
 
 const pt = (bone: JointScreenPoint['bone'], x: number, y: number, depth = 3): JointScreenPoint => ({ bone, x, y, depth });
 
@@ -101,5 +110,67 @@ describe('resolveHit (gizmo vs joints)', () => {
     expect(resolveHit(null, finger, sel)).toEqual(finger);
     expect(resolveHit(null, null, sel)).toBeNull();
     expect(resolveHit('free', null, sel)).toEqual({ kind: 'gizmo', axis: 'free' });
+  });
+});
+
+describe('pickIkHandle & pickPoleHandle & resolveHit in IK mode', () => {
+  const ikHand: HitTarget = { kind: 'ikHandle', effector: 'leftHand', objectId: 'char-1' };
+  const poleArm: HitTarget = { kind: 'poleHandle', limb: 'leftArm', objectId: 'char-1' };
+  const finger: HitTarget = { kind: 'joint', objectId: 'char-1', bone: 'leftIndexProximal' };
+  const handJoint: HitTarget = { kind: 'joint', objectId: 'char-1', bone: 'leftHand' };
+  const selHand = { objectId: 'char-1', bone: 'leftHand' as const };
+
+  it('picks nearest unoccluded IK handle within radius', () => {
+    const pts: IkHandleScreenPoint[] = [
+      { effector: 'leftHand', x: 100, y: 100, depth: 3.0, pinned: false },
+      { effector: 'rightHand', x: 102, y: 100, depth: 3.4, pinned: true },
+    ];
+    expect(pickIkHandle(pts, 102, 100, 22)?.effector).toBe('leftHand');
+    expect(pickIkHandle(pts, 150, 100, 22)).toBeNull();
+  });
+
+  it('picks pole handle within radius when in front of camera', () => {
+    const pole: PoleScreenPoint = {
+      limb: 'leftArm',
+      x: 200,
+      y: 200,
+      depth: 3.0,
+      anchorX: 160,
+      anchorY: 180,
+      anchorDepth: 3.0,
+    };
+    expect(pickPoleHandle(pole, 210, 210, 22)?.limb).toBe('leftArm');
+    expect(pickPoleHandle(pole, 230, 200, 22)).toBeNull();
+    expect(pickPoleHandle({ ...pole, depth: -1 }, 200, 200, 22)).toBeNull();
+  });
+
+  it('in IK mode, selected IK handle beats edge-on ring & free disc, while closer finger joint beats IK handle', () => {
+    expect(
+      resolveHit('x', handJoint, selHand, { ringPx: 0, jointPx: 2 }, { handle: ikHand, handlePx: 2, pole: null }),
+    ).toEqual(ikHand);
+
+    expect(
+      resolveHit(
+        'free',
+        finger,
+        selHand,
+        { ringPx: Infinity, jointPx: 1 },
+        { handle: ikHand, handlePx: 12, pole: null },
+      ),
+    ).toEqual(finger);
+
+    expect(
+      resolveHit(
+        'y',
+        null,
+        selHand,
+        { ringPx: 2, jointPx: Infinity },
+        { handle: null, pole: null },
+      ),
+    ).toEqual({ kind: 'gizmo', axis: 'y' });
+
+    expect(
+      resolveHit(null, null, selHand, undefined, { handle: null, pole: poleArm, polePx: 4 }),
+    ).toEqual(poleArm);
   });
 });

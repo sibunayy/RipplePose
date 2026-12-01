@@ -21,11 +21,16 @@ const body = (page: Page) =>
 const LANDSCAPE = { width: 1180, height: 820 };
 const PORTRAIT = { width: 820, height: 1180 };
 
-/** Shows the body sliders: opens the panel (landscape) or the bottom sheet (portrait / phone). */
+/** Shows the body sliders: opens the panel (landscape) or the bottom sheet (portrait / phone) and switches to the Body tab. */
 async function openBody(page: Page) {
   const slider = page.getByRole('slider', { name: 'Weight' });
   if (await slider.isVisible()) return;
-  await page.getByRole('button', { name: 'Body', exact: true }).click();
+  const bodyTab = page.getByTestId('tab-body');
+  if (!(await bodyTab.isVisible())) {
+    await page.getByRole('button', { name: 'Body', exact: true }).click();
+    await expect(bodyTab).toBeVisible();
+  }
+  await bodyTab.click();
   await expect(slider).toBeVisible();
   await settled(page);
 }
@@ -156,7 +161,7 @@ test('all interactive controls are ≥44×44', async ({ page, isMobile }) => {
     await settled(page);
     // Every visible control, measured in one pass.
     const small = await page.evaluate(() =>
-      [...document.querySelectorAll<HTMLElement>('button, [role=slider], input[type=range], [role=menuitem], [role=radio]')]
+      [...document.querySelectorAll<HTMLElement>('button, [role=slider], input[type=range], input[type=search], [role=menuitem], [role=radio], [role=tab], [role=switch]')]
         .filter((el) => el.checkVisibility({ visibilityProperty: true }))
         .map((el) => {
           const r = el.getBoundingClientRect();
@@ -167,8 +172,17 @@ test('all interactive controls are ≥44×44', async ({ page, isMobile }) => {
     expect(small.filter((c) => c.w < 44 || c.h < 44)).toEqual([]);
   };
   await check();
-  await openBody(page);
-  await check();
+  if (!(await page.getByTestId('tab-pose').isVisible())) {
+    await page.getByRole('button', { name: 'Body', exact: true }).click();
+    await expect(page.getByTestId('tab-pose')).toBeVisible();
+  }
+  for (const tab of ['pose', 'hands', 'library', 'body'] as const) {
+    const tabBtn = page.getByTestId(`tab-${tab}`);
+    await tabBtn.scrollIntoViewIfNeeded();
+    await tabBtn.click();
+    await expect(tabBtn).toHaveAttribute('aria-selected', 'true');
+    await check();
+  }
   expect(errors).toEqual([]);
 });
 

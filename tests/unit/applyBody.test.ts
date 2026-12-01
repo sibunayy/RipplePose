@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import * as THREE from 'three';
-import { applyBody, captureBindData, type RigManifest } from '../../src/character/applyBody';
+import { applyBody, captureBindData, getFootSoleOffset, type RigManifest } from '../../src/character/applyBody';
 import { DEFAULT_BODY } from '../../src/doc/defaults';
 import type { Quat, Vec3 } from '../../src/doc/types';
 
@@ -156,5 +156,74 @@ describe('applyBody', () => {
     const p = new THREE.Vector3().fromBufferAttribute(r.mesh.geometry.getAttribute('position'), 0);
     expect(p.distanceTo(new THREE.Vector3(-0.9, 1, 0))).toBeLessThan(1e-6);
     expect(modelPos(r.root, r.c).distanceTo(new THREE.Vector3(-1, 1, 0))).toBeLessThan(1e-6);
+  });
+
+  it('poseRootOffset translates hips in character-root space regardless of rootScale without re-baking', () => {
+    const r = makeRig({ leftHand: [0.3, 0, 0] });
+    const spy = vi.spyOn(r.skel, 'calculateInverses');
+    const tall = { ...DEFAULT_BODY, height: 1 }; // rootScale = 1.15
+    applyBody(r.skel, r.bind, r.manifest, tall, {});
+    expect(spy).toHaveBeenCalledTimes(1);
+    spy.mockClear();
+
+    const charRootPos = (o: THREE.Object3D) => {
+      r.world.updateWorldMatrix(true, true);
+      return r.world.worldToLocal(o.getWorldPosition(new THREE.Vector3()));
+    };
+    const baseHips = charRootPos(r.a);
+
+    applyBody(r.skel, r.bind, r.manifest, tall, {}, [0.2, -0.4, 0.1]);
+    expect(spy).toHaveBeenCalledTimes(0);
+    const shiftedHips = charRootPos(r.a);
+    expect(shiftedHips.distanceTo(baseHips.clone().add(new THREE.Vector3(0.2, -0.4, 0.1)))).toBeLessThan(1e-5);
+
+    // Clearing poseRootOffset restores hips cleanly without compounding or re-baking.
+    applyBody(r.skel, r.bind, r.manifest, tall, {}, [0, 0, 0]);
+    expect(spy).toHaveBeenCalledTimes(0);
+    expect(charRootPos(r.a).distanceTo(baseHips)).toBeLessThan(1e-5);
+  });
+
+  it('exposes finite, non-negative footSoleOffset scaled by rootScale', () => {
+    const r = makeRig({});
+    const resNoFoot = applyBody(r.skel, r.bind, r.manifest, DEFAULT_BODY, {});
+    expect(Number.isFinite(resNoFoot.footSoleOffset)).toBe(true);
+    expect(resNoFoot.footSoleOffset).toBe(0);
+    expect(getFootSoleOffset(r.bind)).toBe(0);
+
+    // Rig with a foot bone sitting at y = 0.08m above the floor (y = 0).
+    const root = new THREE.Group();
+    const hips = new THREE.Bone();
+    hips.name = 'hips';
+    hips.position.set(0, 0.9, 0);
+    const foot = new THREE.Bone();
+    foot.name = 'foot';
+    foot.position.set(0, -0.82, 0); // 0.9 - 0.82 = 0.08
+    hips.add(foot);
+    root.add(hips);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0], 3));
+    geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute([1, 0, 0, 0], 4));
+    geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute([1, 0, 0, 0], 4));
+    const mesh = new THREE.SkinnedMesh(geo, new THREE.MeshBasicMaterial());
+    root.add(mesh);
+    root.updateMatrixWorld(true);
+    const skel = new THREE.Skeleton([hips, foot]);
+    mesh.bind(skel);
+    const manifest: RigManifest = {
+      version: 1,
+      bones: { hips: 'hips', leftFoot: 'foot' },
+      morphs: [],
+      jointOffsets: {},
+    };
+    const bind = captureBindData(root, skel, [mesh]);
+
+    const res = applyBody(skel, bind, manifest, DEFAULT_BODY, {});
+    expect(Number.isFinite(res.footSoleOffset)).toBe(true);
+    expect(res.footSoleOffset).toBeCloseTo(0.08, 6);
+    expect(getFootSoleOffset(bind)).toBeCloseTo(0.08, 6);
+
+    const tallRes = applyBody(skel, bind, manifest, { ...DEFAULT_BODY, height: 1 }, {});
+    expect(tallRes.footSoleOffset).toBeCloseTo(0.08 * 1.15, 6);
+    expect(getFootSoleOffset(bind)).toBeCloseTo(0.08 * 1.15, 6);
   });
 });

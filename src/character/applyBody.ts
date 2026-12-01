@@ -189,10 +189,13 @@ interface BodyState {
   skin: THREE.Matrix4[];
   normal: THREE.Matrix3[];
   rebound: THREE.Vector3[];
+  /** Distance (unscaled bind space) from lowest foot bone head to y = 0 after re-grounding. */
+  footSoleOffset: number;
 }
 
 const states = new WeakMap<BindData, BodyState>();
 const tmpQ = new THREE.Quaternion();
+const tmpV = new THREE.Vector3();
 
 function makeState(skel: THREE.Skeleton, manifest: RigManifest): BodyState {
   const n = skel.bones.length;
@@ -223,6 +226,7 @@ function makeState(skel: THREE.Skeleton, manifest: RigManifest): BodyState {
     skin: skel.bones.map(() => new THREE.Matrix4()),
     normal: skel.bones.map(() => new THREE.Matrix3()),
     rebound: skel.bones.map(() => new THREE.Vector3()),
+    footSoleOffset: 0,
   };
 }
 
@@ -373,6 +377,12 @@ function bake(
     for (const f of st.feet) shift += joint[f * 3 + 1]! - prop[f * 3 + 1]!;
     shift /= st.feet.length;
     for (let i = 0; i < n; i++) if (st.inHipsTree[i]) prop[i * 3 + 1]! += shift;
+
+    let minFootY = Infinity;
+    for (const f of st.feet) minFootY = Math.min(minFootY, prop[f * 3 + 1]!);
+    st.footSoleOffset = Number.isFinite(minFootY) ? Math.max(0, minFootY) : 0;
+  } else {
+    st.footSoleOffset = 0;
   }
 
   // Skin matrices K = T(P) · R·S·Rᵀ · T(−J), in mesh space; normal matrix = R·S⁻¹·Rᵀ.
@@ -427,8 +437,19 @@ function bake(
 }
 
 /**
- * Applies body sliders and a pose. When the morph weights or proportions change, the body is
- * baked into the bind geometry and the skeleton re-bound; `rootScale` (height) is a root scale;
+ * Distance in character-root metres from the lowest of `leftFoot`/`rightFoot` bone head to `y = 0`
+ * at bind pose after feet re-grounding (scaled by `rootScale`), or `0` before the first bake.
+ */
+export function getFootSoleOffset(bind: BindData): number {
+  const st = states.get(bind);
+  if (!st) return 0;
+  return st.footSoleOffset * (bind.root.scale.y || 1);
+}
+
+/**
+ * Applies body sliders, an optional character-root hips offset, and a pose. When the morph weights
+ * or proportions change, the body is baked into the bind geometry and the skeleton re-bound;
+ * `rootScale` (height) is a root scale; `poseRootOffset` translates the hips without a re-bind;
  * the pose is rotations only (`bone.quaternion = restQuat * poseQuat`), never a re-bind.
  */
 export function applyBody(
@@ -437,7 +458,8 @@ export function applyBody(
   manifest: RigManifest,
   b: BodyParams,
   pose: Partial<Record<HumanBone, Quat>>,
-): void {
+  poseRootOffset?: Vec3,
+): { rootScale: number; footSoleOffset: number } {
   let st = states.get(bind);
   if (!st || st.manifest !== manifest) {
     st = makeState(skel, manifest);
@@ -460,6 +482,18 @@ export function applyBody(
     skel.bones.forEach((bone, i) => bone.position.copy(st.rebound[i]!));
   }
 
+  if (poseRootOffset && (poseRootOffset[0] !== 0 || poseRootOffset[1] !== 0 || poseRootOffset[2] !== 0)) {
+    const hips = st.humans.get('hips');
+    const toLocal = hips && bind.toParentLocal.get(hips);
+    if (hips && toLocal) {
+      const invScale = 1 / (p.rootScale || 1);
+      tmpV
+        .set(poseRootOffset[0] * invScale, poseRootOffset[1] * invScale, poseRootOffset[2] * invScale)
+        .applyMatrix3(toLocal);
+      hips.position.add(tmpV);
+    }
+  }
+
   bind.root.scale.setScalar(p.rootScale);
 
   for (const [human, q] of Object.entries(pose) as [HumanBone, Quat | undefined][]) {
@@ -468,4 +502,6 @@ export function applyBody(
   }
 
   bind.root.updateMatrixWorld(true);
+
+  return { rootScale: p.rootScale, footSoleOffset: st.footSoleOffset * p.rootScale };
 }

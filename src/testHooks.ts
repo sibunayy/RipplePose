@@ -1,11 +1,19 @@
-import type { Quat, SceneDoc, CameraState } from './doc/types';
+import type { Quat, SceneDoc, CameraState, LimbId, PinEffector, PosingSettings } from './doc/types';
 import type { HumanBone } from './rig/humanBones';
-import { useScene, type Selection } from './store/sceneStore';
+import { useScene, type PoseMode, type Selection } from './store/sceneStore';
 import { getJointScreenPoints } from './character/Mannequin';
 import { getQuality, getViewportBridge, setQuality, type RendererInfo } from './viewport/viewportBridge';
 import type { Level } from './platform/quality';
 import { computeGizmoLayout } from './viewport/RotateGizmo';
 import { GIZMO_RADIUS_PX } from './viewport/gizmoMath';
+import {
+  getActivePoleScreenPoint,
+  getIkHandleScreenPoints,
+  togglePinEffector,
+  type IkHandleEffector,
+} from './viewport/ikDrag';
+
+export type IkEffectorName = IkHandleEffector;
 
 export interface RippleHooks {
   getDoc(): SceneDoc;
@@ -34,6 +42,12 @@ export interface RippleHooks {
     radius: number;
     axes: Record<'x' | 'y' | 'z', { screenPoints: [number, number][] }>;
   } | null;
+  getPoseMode(): PoseMode;
+  setPoseMode(mode: PoseMode): void;
+  getIkHandlePoint(objectId: string, effector: IkEffectorName): { x: number; y: number } | null;
+  getPoleHandlePoint(objectId: string, limb: LimbId): { x: number; y: number } | null;
+  togglePin(objectId: string, effector: PinEffector): void;
+  setPosingSettings(patch: Partial<PosingSettings>): void;
 }
 
 declare global {
@@ -84,5 +98,24 @@ export function installTestHooks(): void {
       const axis = (a: 'x' | 'y' | 'z') => ({ screenPoints: g.axes[a].map((p): [number, number] => [p[0], p[1]]) });
       return { center: [g.center[0], g.center[1]], radius: GIZMO_RADIUS_PX, axes: { x: axis('x'), y: axis('y'), z: axis('z') } };
     },
+    getPoseMode: () => useScene.getState().poseMode,
+    setPoseMode: (mode) => useScene.getState().setPoseMode(mode),
+    getIkHandlePoint: (objectId, effector) => {
+      const vp = getViewportBridge();
+      if (!vp) return null;
+      const p = getIkHandleScreenPoints(objectId, vp.getCamera(), vp.getSize()).find((h) => h.effector === effector);
+      return p && p.depth > 0 ? { x: p.x, y: p.y } : null;
+    },
+    getPoleHandlePoint: (objectId, limb) => {
+      const vp = getViewportBridge();
+      if (!vp) return null;
+      const p = getActivePoleScreenPoint(objectId, useScene.getState().selection, vp.getCamera(), vp.getSize());
+      return p && p.limb === limb && p.depth > 0 ? { x: p.x, y: p.y } : null;
+    },
+    togglePin: (objectId, effector) => togglePinEffector(objectId, effector),
+    setPosingSettings: (patch) =>
+      useScene.getState().edit((d) => {
+        Object.assign(d.posing, patch);
+      }),
   };
 }

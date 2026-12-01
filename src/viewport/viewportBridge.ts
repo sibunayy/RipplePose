@@ -17,6 +17,11 @@ export interface ViewportBridge {
   getRendererInfo(): RendererInfo;
   /** Draws one frame and counts the framebuffer pixels that differ from its corner (the clear colour). Test aid. */
   countPaintedPixels(): number;
+  /**
+   * Renders one frame from the active WebGL renderer, center-crops onto an ephemeral 2D canvas,
+   * returns a WebP (or PNG fallback) data URL, and releases the 2D canvas immediately.
+   */
+  captureThumbnail(width?: number, height?: number): string | null;
 }
 
 export interface RendererInfo {

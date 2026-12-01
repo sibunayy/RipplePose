@@ -112,3 +112,180 @@ export const IconReset = () => (
     <path d="M4.7 14.5A7.5 7.5 0 1 0 6.6 6.8L4 9" />
   </Svg>
 );
+
+/**
+ * Dense inspector icons: 20px grid at 20px, same 1.75px round stroke as the shell set,
+ * so they sit comfortably in tab bars, action grids and pose cards.
+ */
+function Glyph({ children, ...rest }: SVGProps<SVGSVGElement> & { children: ReactNode }) {
+  return (
+    <svg
+      width="20"
+      height="20"
+      viewBox="0 0 20 20"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.75}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+      {...rest}
+    >
+      {children}
+    </svg>
+  );
+}
+
+/** Two linked joints: the drag target that moves a hand or foot. */
+export const IkIcon = () => (
+  <Glyph>
+    <circle cx="6.4" cy="13.6" r="2.4" />
+    <circle cx="13.6" cy="6.4" r="2.4" />
+    <path d="m8.2 11.8 3.6-3.6" />
+  </Glyph>
+);
+
+/** Rotation rings: rotate one joint on its own. */
+export const FkIcon = () => (
+  <Glyph>
+    <path d="M15.4 6.6A6 6 0 1 0 16 10" />
+    <path d="m12.6 7.5 3-.9-.9-3" />
+    <circle cx="10" cy="10" r="1.4" />
+  </Glyph>
+);
+
+/** Pushpin: hold a limb where it is. */
+export const PinIcon = () => (
+  <Glyph>
+    <path d="M7.2 3.9h5.6" />
+    <path d="M8.4 3.9v4.4L6.2 11h7.6l-2.2-2.7V3.9" />
+    <path d="M10 11v5.2" />
+  </Glyph>
+);
+
+/** Mirror a pose across the body's centre line. */
+export const MirrorIcon = () => (
+  <Glyph>
+    <path d="M10 3.4v13.2" />
+    <path d="M8 6.6 3.6 13.4H8z" />
+    <path d="M12 6.6l4.4 6.8H12z" />
+  </Glyph>
+);
+
+export const CopyIcon = () => (
+  <Glyph>
+    <rect x="3.6" y="3.6" width="9" height="9" rx="2" />
+    <rect x="7.4" y="7.4" width="9" height="9" rx="2" />
+  </Glyph>
+);
+
+export const PasteIcon = () => (
+  <Glyph>
+    <path d="M7.6 4.4H5.6A1.6 1.6 0 0 0 4 6v10.4A1.6 1.6 0 0 0 5.6 18h8.8a1.6 1.6 0 0 0 1.6-1.6V6a1.6 1.6 0 0 0-1.6-1.6h-2" />
+    <rect x="7.6" y="2.6" width="4.8" height="3.6" rx="1.2" />
+  </Glyph>
+);
+
+/** Counterclockwise refresh: reset the limb or the whole pose. */
+export const ResetIcon = () => (
+  <Glyph>
+    <path d="M3.4 3.8v3.7h3.8" />
+    <path d="M3.9 12.1A6.25 6.25 0 1 0 5.5 5.7L3.4 7.5" />
+  </Glyph>
+);
+
+export const HandIcon = () => (
+  <Glyph>
+    <path d="M15 9V5a1.7 1.7 0 0 0-3.4 0" />
+    <path d="M11.6 8.3V3.4a1.7 1.7 0 0 0-3.4 0v1.7" />
+    <path d="M8.2 8.8V5a1.7 1.7 0 0 0-3.4 0v6.7" />
+    <path d="M15 6.7a1.7 1.7 0 0 1 3.4 0V12a6.6 6.6 0 0 1-6.6 6.6h-1.6c-2.3 0-3.7-.7-4.9-2L2.3 13.6a1.7 1.7 0 0 1 2.4-2.4L6.8 13.3" />
+  </Glyph>
+);
+
+export const LibraryIcon = () => (
+  <Glyph>
+    <rect x="3.5" y="3.5" width="5.6" height="5.6" rx="1.4" />
+    <rect x="10.9" y="3.5" width="5.6" height="5.6" rx="1.4" />
+    <rect x="3.5" y="10.9" width="5.6" height="5.6" rx="1.4" />
+    <rect x="10.9" y="10.9" width="5.6" height="5.6" rx="1.4" />
+  </Glyph>
+);
+
+export const PoseIcon = () => (
+  <Glyph>
+    <circle cx="10" cy="3.9" r="1.9" />
+    <path d="M10 5.8v5.2" />
+    <path d="M5.7 8.6 10 5.9l4.3 2.7" />
+    <path d="m6.9 16.7 3.1-5.7 3.1 5.7" />
+  </Glyph>
+);
+
+/** Body sliders: three tracks with their knobs. */
+export const BodyIcon = () => (
+  <Glyph>
+    <path d="M3.5 5.6h2.6" />
+    <path d="M9.9 5.6h6.6" />
+    <circle cx="8" cy="5.6" r="1.9" />
+    <path d="M3.5 10h6.6" />
+    <path d="M13.9 10h2.6" />
+    <circle cx="12" cy="10" r="1.9" />
+    <path d="M3.5 14.4h1.2" />
+    <path d="M8.5 14.4h8" />
+    <circle cx="6.6" cy="14.4" r="1.9" />
+  </Glyph>
+);
+
+const STAR_PATH = 'M10 3.4 11.8 8 16.7 8.2 12.9 11.3 14.1 16.1 10 13.4 5.9 16.1 7.2 11.3 3.3 8.2 8.2 8z';
+
+/** Favourite star; `filled` marks the starred state. */
+export const StarIcon = ({ filled = false }: { filled?: boolean }) => (
+  <Glyph fill={filled ? 'currentColor' : 'none'}>
+    <path d={STAR_PATH} />
+  </Glyph>
+);
+
+export const PlusIcon = () => (
+  <Glyph>
+    <path d="M10 4.4v11.2" />
+    <path d="M4.4 10h11.2" />
+  </Glyph>
+);
+
+export const TrashIcon = () => (
+  <Glyph>
+    <path d="M4 6h12" />
+    <path d="M8 6V4.4a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1V6" />
+    <path d="m5.7 6 .8 9.8a1.5 1.5 0 0 0 1.5 1.4h4a1.5 1.5 0 0 0 1.5-1.4L14.3 6" />
+    <path d="M8.6 9v4.6" />
+    <path d="M11.4 9v4.6" />
+  </Glyph>
+);
+
+export const SearchIcon = () => (
+  <Glyph>
+    <circle cx="9" cy="9" r="5.4" />
+    <path d="m13.1 13.1 4.1 4.1" />
+  </Glyph>
+);
+
+/** Floor contact: an arrow settling onto the ground line. */
+export const FloorIcon = () => (
+  <Glyph>
+    <path d="M10 3.4v8.2" />
+    <path d="m7.6 9.4 2.4 2.4 2.4-2.4" />
+    <path d="M3 15.2h14" />
+    <path d="M5.4 17.8h3.2" />
+    <path d="M11.4 17.8h3.2" />
+  </Glyph>
+);
+
+/** Joint limits: the permitted swing angle at a joint. */
+export const LimitsIcon = () => (
+  <Glyph>
+    <path d="M5 15.5h11" />
+    <path d="M5 15.5 12.3 7.1" />
+    <path d="M12 15.5A7 7 0 0 1 9.5 10.1" />
+  </Glyph>
+);

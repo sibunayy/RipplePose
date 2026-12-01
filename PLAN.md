@@ -2,7 +2,7 @@
 
 This is the roadmap for building RipplePose from `SPEC.md`. It is written for you, not for programmers: each phase says what you'll be able to try, and each decision says why in one line. The step-by-step build instructions for the current phase live in `docs/superpowers/plans/`.
 
-**Status:** Phase 1 is built and waiting for your iPad check. The test link below goes live once you approve publishing.
+**Status:** Phase 2 (Posing) is built and ready for your iPad check at https://sibunayy.github.io/RipplePose/. Phases 1 and 2 publish together once the automated tests pass.
 
 **Test link (after each phase):** https://sibunayy.github.io/RipplePose/
 Open it in Safari on your iPad, then *Share → Add to Home Screen* to use it like an app. The home-screen version keeps your work much more safely than a Safari tab (see "Your work is safe" below).

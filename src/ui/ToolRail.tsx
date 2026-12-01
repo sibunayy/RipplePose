@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { useScene } from '../store/sceneStore';
 import { frameCharacter, mod, redo, undo } from './actions';
-import { IconBody, IconFocus, IconFrame, IconRedo, IconUndo } from './icons';
+import { FkIcon, IconBody, IconFocus, IconFrame, IconRedo, IconUndo, IkIcon } from './icons';
 import { useUi } from './uiStore';
 
 interface IconButtonProps {
@@ -34,13 +34,52 @@ export function IconButton({ label, tip, onClick, children, pressed, expanded, d
   );
 }
 
-/** The shared action set: history, view. (Select / Rotate tool buttons return in Phase 2.) */
-function ToolGroups() {
+/** 1-tap IK / FK posing mode segmented pill. */
+function PoseModePill({ compact = false }: { compact?: boolean }) {
+  const poseMode = useScene((s) => s.poseMode);
+  const setPoseMode = useScene((s) => s.setPoseMode);
+  const btnStyle = compact ? { paddingInline: 8 } : undefined;
+  return (
+    <div className="mode-pill" role="group" aria-label="Posing mode">
+      <button
+        type="button"
+        className="mode-pill-btn"
+        data-testid="pose-mode-ik"
+        aria-label="IK"
+        title="IK — Drag limbs (K)"
+        aria-pressed={poseMode === 'ik'}
+        style={btnStyle}
+        onClick={() => setPoseMode('ik')}
+      >
+        <IkIcon />
+        <span>IK</span>
+      </button>
+      <button
+        type="button"
+        className="mode-pill-btn"
+        data-testid="pose-mode-fk"
+        aria-label="FK"
+        title="FK — Rotate joints (R)"
+        aria-pressed={poseMode === 'fk'}
+        style={btnStyle}
+        onClick={() => setPoseMode('fk')}
+      >
+        <FkIcon />
+        <span>FK</span>
+      </button>
+    </div>
+  );
+}
+
+/** The shared action set: posing mode, history, view. */
+function ToolGroups({ compact = false }: { compact?: boolean }) {
   const canUndo = useScene((s) => s.canUndo);
   const canRedo = useScene((s) => s.canRedo);
   const setFocusMode = useUi((s) => s.setFocusMode);
   return (
     <>
+      <PoseModePill compact={compact} />
+      <div className="tool-sep" aria-hidden="true" />
       <div className="tool-group" role="group" aria-label="History">
         <IconButton label="Undo" tip={`Undo (${mod('Z')})`} disabled={!canUndo} onClick={undo}>
           <IconUndo />
@@ -62,7 +101,7 @@ function ToolGroups() {
   );
 }
 
-/** Landscape: vertical rail on the left edge, body-panel toggle at the foot. */
+/** Landscape: vertical rail on the left edge, inspector/body-panel toggle at the foot. */
 export function ToolRail() {
   const panelOpen = useUi((s) => s.panelOpen);
   const setPanelOpen = useUi((s) => s.setPanelOpen);
@@ -73,7 +112,7 @@ export function ToolRail() {
       </div>
       <IconButton
         label="Body"
-        tip={panelOpen ? 'Hide body panel' : 'Show body panel'}
+        tip={panelOpen ? 'Hide inspector panel' : 'Show inspector panel'}
         pressed={panelOpen}
         onClick={() => setPanelOpen(!panelOpen)}
       >
@@ -91,11 +130,11 @@ export function BottomToolbar() {
   return (
     <div className="bottom-toolbar" data-testid="bottom-toolbar">
       <div className="bottom-toolbar-inner" role="toolbar" aria-label="Tools">
-        <ToolGroups />
+        <ToolGroups compact />
         <div className="tool-sep" aria-hidden="true" />
         <IconButton
           label="Body"
-          tip={open ? 'Hide body sliders' : 'Show body sliders'}
+          tip={open ? 'Hide inspector sheet' : 'Show inspector sheet'}
           pressed={open}
           expanded={open}
           onClick={() => setSheet(open ? 'closed' : 'peek')}

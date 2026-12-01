@@ -671,3 +671,772 @@ h2 {
   font-weight: 600;
   cursor: pointer;
 }
+
+/* ==================================================================
+   Posing UI: inspector tabs, IK/FK pill, action grid, toggles, pins,
+   hand tabs, pose library and blend. Everything below is additive.
+   ================================================================== */
+
+/* Amber: the palette's missing accent, for pinned effectors and starred poses. */
+:root {
+  --pin: #f2b544;
+  --pin-tint: rgba(242, 181, 68, 0.16);
+  --pin-strong: rgba(242, 181, 68, 0.3);
+}
+:root[data-theme='light'] {
+  --pin: #8a5a00;
+  --pin-tint: rgba(138, 90, 0, 0.1);
+  --pin-strong: rgba(138, 90, 0, 0.2);
+}
+
+/* ---------- Buttons ---------- */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: var(--hit);
+  min-height: var(--hit);
+  padding: 0 var(--space-4);
+  border: 0;
+  border-radius: var(--radius-m);
+  background: var(--surface-raised);
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: inset 0 0 0 1px var(--border);
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  transition:
+    background-color var(--dur) var(--ease),
+    color var(--dur) var(--ease),
+    box-shadow var(--dur) var(--ease);
+}
+@media (hover: hover) {
+  .btn:hover:not(:disabled) {
+    background: var(--surface-hover);
+  }
+}
+.btn:active:not(:disabled) {
+  background: var(--surface-active);
+}
+.btn:focus-visible {
+  outline-offset: 2px;
+}
+.btn:disabled {
+  color: var(--text-disabled);
+  cursor: default;
+}
+.btn-accent {
+  background: var(--accent);
+  color: var(--on-accent);
+  box-shadow: none;
+}
+@media (hover: hover) {
+  .btn-accent:hover:not(:disabled) {
+    background: var(--accent);
+    filter: brightness(1.06);
+  }
+}
+.btn-accent:active:not(:disabled) {
+  background: var(--accent);
+  filter: brightness(0.94);
+}
+.btn-quiet {
+  background: transparent;
+  color: var(--text-muted);
+  box-shadow: none;
+}
+@media (hover: hover) {
+  .btn-quiet:hover:not(:disabled) {
+    background: var(--surface-hover);
+    color: var(--text);
+  }
+}
+
+/* ---------- Inspector tabs (panel header and sheet header) ---------- */
+
+.inspector-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 2px;
+  margin: 0 0 var(--space-3);
+  padding: 2px;
+  border-radius: var(--radius-m);
+  background: var(--bg);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+.inspector-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: var(--hit);
+  min-height: var(--hit);
+  padding: 4px 2px;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  line-height: 14px;
+  white-space: nowrap;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition:
+    background-color var(--dur) var(--ease),
+    color var(--dur) var(--ease);
+}
+@media (hover: hover) {
+  .inspector-tab:hover {
+    color: var(--text);
+  }
+}
+.inspector-tab[aria-selected='true'],
+.inspector-tab[aria-pressed='true'],
+.inspector-tab[data-active='true'] {
+  background: var(--accent-tint-strong);
+  color: var(--accent-text);
+}
+.inspector-tab:focus-visible {
+  outline-offset: -2px;
+}
+
+/* ---------- IK / FK mode pill ---------- */
+
+.mode-pill {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 999px;
+  background: var(--bg);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+.mode-pill-btn {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: var(--hit);
+  min-height: var(--hit);
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  line-height: 14px;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition:
+    background-color var(--dur) var(--ease),
+    color var(--dur) var(--ease);
+}
+.mode-pill-btn:active {
+  color: var(--text);
+}
+.mode-pill-btn[aria-pressed='true'],
+.mode-pill-btn[data-active='true'] {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.mode-pill-btn:focus-visible {
+  outline-offset: -2px;
+}
+/* The rail stacks the pill; toolbars keep it in a row. */
+.tool-rail .mode-pill {
+  flex-direction: column;
+  border-radius: var(--radius-m);
+}
+.tool-rail .mode-pill-btn {
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px 0;
+  border-radius: var(--radius-s);
+}
+
+/* ---------- Action grid (Mirror, Copy, Paste, Resets, Pin) ---------- */
+
+.action-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+.action-btn {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--space-2);
+  min-width: var(--hit);
+  min-height: var(--hit);
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-m);
+  background: var(--surface-raised);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-s);
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: inset 0 0 0 1px var(--border);
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color var(--dur) var(--ease),
+    color var(--dur) var(--ease),
+    box-shadow var(--dur) var(--ease);
+}
+.action-btn svg {
+  flex: none;
+  color: var(--text-muted);
+}
+.action-btn span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (hover: hover) {
+  .action-btn:hover:not(:disabled) {
+    background: var(--surface-hover);
+  }
+}
+.action-btn:active:not(:disabled) {
+  background: var(--surface-active);
+}
+.action-btn:focus-visible {
+  outline-offset: 2px;
+}
+.action-btn:disabled {
+  color: var(--text-disabled);
+  cursor: default;
+}
+.action-btn:disabled svg {
+  color: var(--text-disabled);
+}
+.action-btn[aria-pressed='true'],
+.action-btn[data-active='true'] {
+  background: var(--accent-tint-strong);
+  color: var(--accent-text);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.action-btn[aria-pressed='true'] svg,
+.action-btn[data-active='true'] svg {
+  color: var(--accent-text);
+}
+.action-btn[data-danger='true'] {
+  color: var(--text-muted);
+}
+
+/* ---------- Toggles (joint limits, floor contact, pins) ---------- */
+
+.toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: var(--hit);
+  padding: 0 0 0 var(--space-1);
+  color: var(--text);
+  font-size: var(--fs-s);
+  font-weight: 500;
+  cursor: pointer;
+}
+.toggle-row-label {
+  flex: 1;
+  min-width: 0;
+}
+.toggle-row-hint {
+  display: block;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  font-weight: 400;
+  line-height: 16px;
+}
+.toggle-switch {
+  position: relative;
+  flex: none;
+  width: 52px;
+  height: var(--hit);
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+/* Track and thumb are pseudo-elements so the real hit area stays 52×44. */
+.toggle-switch::before {
+  content: '';
+  position: absolute;
+  top: 9px;
+  left: 4px;
+  width: 44px;
+  height: 26px;
+  border-radius: 999px;
+  background: var(--track);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+  transition: background-color var(--dur) var(--ease);
+}
+.toggle-switch::after {
+  content: '';
+  position: absolute;
+  top: 12px;
+  left: 7px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--thumb);
+  box-shadow:
+    0 0 0 0.5px var(--thumb-border),
+    0 1px 3px rgba(0, 0, 0, 0.35);
+  transition:
+    transform var(--dur) var(--ease),
+    background-color var(--dur) var(--ease);
+}
+.toggle-switch[aria-checked='true']::before,
+.toggle-switch[aria-pressed='true']::before {
+  background: var(--accent);
+}
+.toggle-switch[aria-checked='true']::after,
+.toggle-switch[aria-pressed='true']::after {
+  transform: translateX(18px);
+  background: var(--on-accent);
+}
+.toggle-switch:focus-visible {
+  outline-offset: 2px;
+}
+.toggle-switch:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+/* ---------- Pinned effectors ---------- */
+
+.pin-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+.pin-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: var(--hit);
+  min-height: var(--hit);
+  padding: 6px var(--space-2);
+  border: 0;
+  border-radius: var(--radius-m);
+  background: var(--surface-raised);
+  color: var(--text-muted);
+  font: inherit;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  line-height: 14px;
+  cursor: pointer;
+  box-shadow: inset 0 0 0 1px var(--border);
+  touch-action: manipulation;
+  transition:
+    background-color var(--dur) var(--ease),
+    color var(--dur) var(--ease),
+    box-shadow var(--dur) var(--ease);
+}
+@media (hover: hover) {
+  .pin-btn:hover:not(:disabled) {
+    color: var(--text);
+  }
+}
+.pin-btn[aria-pressed='true'],
+.pin-btn[data-active='true'],
+.pin-grid .action-btn[aria-pressed='true'],
+.pin-grid .action-btn[data-active='true'] {
+  background: var(--pin-tint);
+  color: var(--pin);
+  box-shadow: inset 0 0 0 1px var(--pin);
+}
+.pin-btn[aria-pressed='true'] svg,
+.pin-btn[data-active='true'] svg,
+.pin-grid .action-btn[aria-pressed='true'] svg,
+.pin-grid .action-btn[data-active='true'] svg {
+  color: var(--pin);
+}
+.pin-btn:focus-visible {
+  outline-offset: 2px;
+}
+
+/* ---------- Left / Both / Right hand control ---------- */
+
+.hand-side-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius-m);
+  background: var(--bg);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+.hand-side-tab {
+  min-width: var(--hit);
+  min-height: var(--hit);
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-s);
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: var(--fs-s);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition:
+    background-color var(--dur) var(--ease),
+    color var(--dur) var(--ease);
+}
+@media (hover: hover) {
+  .hand-side-tab:hover {
+    color: var(--text);
+  }
+}
+.hand-side-tab[aria-checked='true'],
+.hand-side-tab[aria-selected='true'],
+.hand-side-tab[data-active='true'] {
+  background: var(--accent-tint-strong);
+  color: var(--accent-text);
+}
+.hand-side-tab:focus-visible {
+  outline-offset: -2px;
+}
+
+/* ---------- Pose library: search, chips, grid, cards ---------- */
+
+.pose-search-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--hit);
+  margin-top: var(--space-2);
+}
+.pose-search-icon {
+  flex: none;
+  color: var(--text-muted);
+}
+/* Compact text fields: pose search and the save-pose name. */
+.pose-search-input,
+.save-pose-input {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--hit);
+  box-sizing: border-box;
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-m);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-m);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+  -webkit-appearance: none;
+  appearance: none;
+}
+.pose-search-input::placeholder,
+.save-pose-input::placeholder {
+  color: var(--text-muted);
+}
+.pose-chips {
+  display: flex;
+  gap: var(--space-2);
+  margin: var(--space-2) 0 var(--space-3);
+  padding: 0 0 2px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  scroll-snap-type: x proximity;
+  touch-action: pan-x;
+}
+.pose-chips::-webkit-scrollbar {
+  display: none;
+}
+.pose-chip {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--hit);
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: 999px;
+  background: var(--surface-raised);
+  color: var(--text-muted);
+  font: inherit;
+  font-size: var(--fs-s);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  scroll-snap-align: start;
+  box-shadow: inset 0 0 0 1px var(--border);
+  touch-action: manipulation;
+  transition:
+    background-color var(--dur) var(--ease),
+    color var(--dur) var(--ease),
+    box-shadow var(--dur) var(--ease);
+}
+@media (hover: hover) {
+  .pose-chip:hover {
+    color: var(--text);
+  }
+}
+.pose-chip[aria-pressed='true'],
+.pose-chip[aria-selected='true'],
+.pose-chip[data-active='true'] {
+  background: var(--accent-tint-strong);
+  color: var(--accent-text);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.pose-chip:focus-visible {
+  outline-offset: 2px;
+}
+.pose-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(124px, 1fr));
+  gap: var(--space-2);
+  padding-bottom: var(--space-2);
+}
+.pose-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--radius-m);
+  background: var(--surface-raised);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: inset 0 0 0 1px var(--border);
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color var(--dur) var(--ease),
+    box-shadow var(--dur) var(--ease);
+}
+@media (hover: hover) {
+  .pose-card:hover {
+    background: var(--surface-hover);
+  }
+}
+.pose-card[aria-pressed='true'],
+.pose-card[data-active='true'] {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.pose-card:focus-visible {
+  outline-offset: 2px;
+}
+.pose-card-preview {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 3 / 4;
+  overflow: hidden;
+  background: var(--canvas);
+}
+.pose-card-preview img,
+.pose-card-preview svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.pose-card-name {
+  display: block;
+  padding: 0 var(--space-2) var(--space-2);
+  color: var(--text);
+  font-size: var(--fs-xs);
+  line-height: 16px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* Overlay controls: 44×44 so they stay tappable on small thumbnails. */
+.pose-card-fav,
+.pose-card-delete {
+  position: absolute;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: var(--hit);
+  height: var(--hit);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-m);
+  background: var(--scrim);
+  color: var(--text-muted);
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  transition:
+    background-color var(--dur) var(--ease),
+    color var(--dur) var(--ease);
+}
+.pose-card-fav {
+  top: 0;
+  right: 0;
+}
+.pose-card-delete {
+  top: 0;
+  left: 0;
+}
+.pose-card-fav[aria-pressed='true'] {
+  color: var(--pin);
+}
+@media (hover: hover) {
+  .pose-card-fav:hover,
+  .pose-card-delete:hover {
+    color: var(--text);
+  }
+}
+.pose-card-fav:focus-visible,
+.pose-card-delete:focus-visible {
+  outline-offset: -2px;
+}
+
+/* ---------- Pose blend ---------- */
+
+.pose-blend-box {
+  display: grid;
+  gap: var(--space-1);
+  margin: var(--space-2) 0 var(--space-3);
+  padding: var(--space-3);
+  border-radius: var(--radius-m);
+  background: var(--surface-raised);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+}
+/* Opt-in: pin the box to the top of a scrolling panel. */
+.pose-blend-box[data-sticky='true'] {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: var(--surface);
+}
+.pose-blend-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.pose-blend-title {
+  font-size: var(--fs-s);
+  font-weight: 600;
+}
+.pose-blend-value {
+  color: var(--text-muted);
+  font-size: var(--fs-s);
+  font-variant-numeric: tabular-nums;
+}
+.pose-blend-labels {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  line-height: 14px;
+}
+.pose-blend-labels span {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* The blend slider reuses .slider (44px row, 28px thumb); this only drops its margins. */
+.pose-blend-box .slider {
+  margin: 0;
+}
+.pose-blend-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+}
+
+/* ---------- Save pose form ---------- */
+
+.save-pose-form {
+  display: grid;
+  gap: var(--space-2);
+  margin: var(--space-2) 0 var(--space-3);
+  padding: var(--space-3);
+  border-radius: var(--radius-m);
+  background: var(--surface-raised);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+.save-pose-form .save-pose-input {
+  width: 100%;
+}
+.save-pose-actions {
+  display: flex;
+  gap: var(--space-2);
+}
+.save-pose-actions .btn {
+  flex: 1;
+}
+
+/* ---------- Viewport SVG handles ---------- */
+
+.svg-ik-handle {
+  fill: var(--accent-tint-strong);
+  stroke: var(--accent);
+  stroke-width: 1.5;
+  pointer-events: all;
+  cursor: grab;
+  touch-action: none;
+  transition:
+    fill var(--dur) var(--ease),
+    stroke var(--dur) var(--ease);
+}
+.svg-ik-handle:active {
+  fill: var(--accent-tint);
+  cursor: grabbing;
+}
+.svg-pole-handle {
+  fill: var(--surface-raised);
+  stroke: var(--text-muted);
+  stroke-width: 1.25;
+  pointer-events: all;
+  cursor: grab;
+  touch-action: none;
+  transition: stroke var(--dur) var(--ease);
+}
+.svg-pole-tether {
+  fill: none;
+  stroke: var(--text-disabled);
+  stroke-width: 1.25;
+  stroke-dasharray: 4 4;
+  pointer-events: none;
+}
+.svg-pin-ring {
+  fill: none;
+  stroke: var(--pin);
+  stroke-width: 2;
+  stroke-dasharray: 5 3;
+  pointer-events: none;
+}

@@ -1,10 +1,16 @@
 import { useEffect } from 'react';
+import type { PinEffector } from '../doc/types';
 import { useScene } from '../store/sceneStore';
-import { frameCharacter, redo, undo } from './actions';
+import { togglePinEffector } from '../viewport/ikDrag';
+import { copyCharacterPose, frameCharacter, mirrorCharacterPose, pasteCharacterPose, redo, undo } from './actions';
 import { useUi } from './uiStore';
 
 const NON_TEXT_INPUTS = new Set(['range', 'checkbox', 'radio', 'button', 'submit', 'reset', 'color']);
 const NAV_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown']);
+
+function isPinEffector(bone: string): bone is PinEffector {
+  return bone === 'leftHand' || bone === 'rightHand' || bone === 'leftFoot' || bone === 'rightFoot';
+}
 
 /** True when the key belongs to the focused control rather than to the app. */
 function ownedByControl(e: KeyboardEvent): boolean {
@@ -19,9 +25,15 @@ function ownedByControl(e: KeyboardEvent): boolean {
   return false;
 }
 
+function hasTextSelection(): boolean {
+  const sel = window.getSelection();
+  return Boolean(sel && sel.toString().length > 0);
+}
+
 /**
- * The one app-wide keyboard listener: Ctrl/⌘+Z undo, Ctrl/⌘+Shift+Z or Ctrl+Y redo, F frame,
- * Esc deselect (then leave focus mode).
+ * The one app-wide keyboard listener:
+ * Ctrl/⌘+Z undo, Ctrl/⌘+Shift+Z or Ctrl+Y redo, Ctrl/⌘+(Shift+)C/V copy/paste pose,
+ * F frame, I toggle IK/FK, K IK, R FK, M mirror, P pin selected limb, Esc deselect/exit.
  */
 export function useShortcuts(): void {
   useEffect(() => {
@@ -38,6 +50,12 @@ export function useShortcuts(): void {
         } else if (key === 'y' && e.ctrlKey && !e.shiftKey) {
           e.preventDefault();
           redo();
+        } else if (key === 'c' && (e.shiftKey || !hasTextSelection())) {
+          e.preventDefault();
+          copyCharacterPose();
+        } else if (key === 'v' && (e.shiftKey || !hasTextSelection())) {
+          e.preventDefault();
+          pasteCharacterPose();
         }
         return;
       }
@@ -45,6 +63,28 @@ export function useShortcuts(): void {
       switch (key) {
         case 'f':
           if (frameCharacter()) e.preventDefault();
+          break;
+        case 'i':
+          e.preventDefault();
+          s.setPoseMode(s.poseMode === 'ik' ? 'fk' : 'ik');
+          break;
+        case 'k':
+          e.preventDefault();
+          s.setPoseMode('ik');
+          break;
+        case 'r':
+          e.preventDefault();
+          s.setPoseMode('fk');
+          break;
+        case 'm':
+          e.preventDefault();
+          mirrorCharacterPose();
+          break;
+        case 'p':
+          if (s.selection && isPinEffector(s.selection.bone)) {
+            e.preventDefault();
+            togglePinEffector(s.selection.objectId, s.selection.bone);
+          }
           break;
         case 'escape': {
           const ui = useUi.getState();

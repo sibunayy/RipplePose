@@ -360,4 +360,63 @@ describe('gesture arbiter', () => {
     a.up(touch(1, 300, 300, 400));
     expect(a.tick(LONG_PRESS_MS + 50)).toEqual([]);
   });
+
+  it('ikHandle: pen, mouse, and touch drag emit handleDragStart/handleDrag/handleDragEnd', () => {
+    const ik: HitTarget = { kind: 'ikHandle', effector: 'leftHand', objectId: 'char-1' };
+    const a = createGestureArbiter((x, y) => (x < 100 && y < 100 ? ik : null));
+
+    expect(a.down(pen(10, 50, 50, 0))).toEqual([{ kind: 'handleDragStart', x: 50, y: 50, target: ik }]);
+    expect(a.move(pen(10, 75, 60, 16))).toEqual([{ kind: 'handleDrag', x: 75, y: 60, target: ik }]);
+    expect(a.up(pen(10, 80, 65, 32))).toEqual([{ kind: 'handleDragEnd', x: 80, y: 65, target: ik }]);
+
+    expect(a.down(s(11, 'mouse', 50, 50, 100))).toEqual([{ kind: 'handleDragStart', x: 50, y: 50, target: ik }]);
+    expect(a.up(s(11, 'mouse', 50, 50, 200, { buttons: 0 }))).toEqual([
+      { kind: 'handleDragEnd', x: 50, y: 50, target: ik },
+      { kind: 'tap', x: 50, y: 50, type: 'mouse' },
+    ]);
+
+    expect(a.down(touch(1, 50, 50, 300))).toEqual([]);
+    expect(a.move(touch(1, 70, 50, 320))).toEqual([
+      { kind: 'handleDragStart', x: 50, y: 50, target: ik },
+      { kind: 'handleDrag', x: 70, y: 50, target: ik },
+    ]);
+    expect(a.up(touch(1, 70, 50, 340))).toEqual([{ kind: 'handleDragEnd', x: 70, y: 50, target: ik }]);
+  });
+
+  it('ikHandle: pointercancel mid-drag emits handleDragCancel', () => {
+    const ik: HitTarget = { kind: 'ikHandle', effector: 'rightFoot', objectId: 'char-1' };
+    const a = createGestureArbiter((x, y) => (x < 100 && y < 100 ? ik : null));
+
+    a.down(touch(1, 50, 50, 0));
+    a.move(touch(1, 80, 50, 20));
+    expect(a.cancel(1)).toEqual([{ kind: 'handleDragCancel', target: ik }]);
+    expect(a.move(touch(1, 100, 50, 40))).toEqual([]);
+    expect(a.up(touch(1, 100, 50, 60))).toEqual([]);
+  });
+
+  it('ikHandle: touch long-press emits contextMenu', () => {
+    const ik: HitTarget = { kind: 'ikHandle', effector: 'hips', objectId: 'char-1' };
+    const a = createGestureArbiter((x, y) => (x < 100 && y < 100 ? ik : null));
+
+    a.down(touch(1, 50, 50, 0));
+    expect(a.tick(LONG_PRESS_MS - 1)).toEqual([]);
+    expect(a.tick(LONG_PRESS_MS)).toEqual([{ kind: 'contextMenu', x: 50, y: 50, type: 'touch' }]);
+    expect(a.up(touch(1, 50, 50, 600))).toEqual([]);
+  });
+
+  it('poleHandle: pen and touch drag work, and holding still does not open contextMenu', () => {
+    const pole: HitTarget = { kind: 'poleHandle', limb: 'leftArm', objectId: 'char-1' };
+    const a = createGestureArbiter((x, y) => (x < 100 && y < 100 ? pole : null));
+
+    expect(a.down(pen(10, 50, 50, 0))).toEqual([{ kind: 'handleDragStart', x: 50, y: 50, target: pole }]);
+    expect(a.move(pen(10, 65, 55, 16))).toEqual([{ kind: 'handleDrag', x: 65, y: 55, target: pole }]);
+    expect(a.up(pen(10, 65, 55, 40))).toEqual([{ kind: 'handleDragEnd', x: 65, y: 55, target: pole }]);
+
+    a.down(touch(1, 50, 50, 100));
+    expect(a.tick(100 + LONG_PRESS_MS + 100)).toEqual([]);
+    expect(kinds(a.move(touch(1, 50, 50 + TAP_SLOP_PX + 2, 900)))).toEqual(['handleDragStart', 'handleDrag']);
+    expect(a.up(touch(1, 50, 50 + TAP_SLOP_PX + 2, 920))).toEqual([
+      { kind: 'handleDragEnd', x: 50, y: 50 + TAP_SLOP_PX + 2, target: pole },
+    ]);
+  });
 });

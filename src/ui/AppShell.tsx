@@ -2,10 +2,10 @@ import { useEffect } from 'react';
 import { useScene } from '../store/sceneStore';
 import { Viewport } from '../viewport/Viewport';
 import { getViewportBridge, onViewportContextMenu } from '../viewport/viewportBridge';
-import { BodyControls, BodyPanel } from './BodyPanel';
 import { BottomSheet } from './BottomSheet';
 import { ContextMenu } from './ContextMenu';
 import { IconExitFocus } from './icons';
+import { InspectorPanel, InspectorTabContent, InspectorTabs, TAB_LABELS } from './InspectorPanel';
 import { BottomToolbar, IconButton, ToolRail } from './ToolRail';
 import { useLayout } from './useLayout';
 import { useShortcuts } from './useShortcuts';
@@ -42,6 +42,7 @@ export function AppShell() {
   const focus = useUi((s) => s.focusMode);
   const setFocus = useUi((s) => s.setFocusMode);
   const panelOpen = useUi((s) => s.panelOpen);
+  const activeTab = useUi((s) => s.activeTab);
   const wide = layout === 'wide';
 
   return (
@@ -57,10 +58,11 @@ export function AppShell() {
         <Viewport />
         {!focus && <h1 className="app-title">RipplePose</h1>}
       </div>
-      {wide && !focus && <BodyPanel />}
+      {wide && !focus && <InspectorPanel />}
       {!wide && !focus && (
-        <BottomSheet title="Body">
-          <BodyControls />
+        <BottomSheet title={TAB_LABELS[activeTab]}>
+          <InspectorTabs />
+          <InspectorTabContent />
         </BottomSheet>
       )}
       {!wide && !focus && <BottomToolbar />}

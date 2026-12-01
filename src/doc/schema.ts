@@ -1,12 +1,55 @@
-import { createDefaultDoc, DEFAULT_BODY } from './defaults';
-import type { BodyParams, BodyStyle, CameraState, CharacterObject, Quat, SceneDoc, Vec3 } from './types';
+import { createDefaultDoc, DEFAULT_BODY, DEFAULT_POSING } from './defaults';
+import type {
+  BodyParams,
+  BodyStyle,
+  CameraState,
+  CharacterObject,
+  LimbId,
+  PinEffector,
+  PinTarget,
+  PosingSettings,
+  Quat,
+  SceneDoc,
+  SceneObject,
+  Vec3,
+} from './types';
 import { HUMAN_BONES, type HumanBone } from '../rig/humanBones';
 
-export const CURRENT_SCHEMA = 1;
+export const CURRENT_SCHEMA = 2;
 
-/** Each entry upgrades a doc from version N to N+1. Empty until schema 2 exists. */
+const isObj = (v: unknown): v is Record<string, unknown> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v);
+const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+const isVec3 = (v: unknown): v is Vec3 => Array.isArray(v) && v.length === 3 && v.every(isNum);
+
+/** Each entry upgrades a doc from version N to N+1. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export const MIGRATIONS: Record<number, (d: any) => any> = {};
+export const MIGRATIONS: Record<number, (d: any) => any> = {
+  1: (d) => {
+    const nextObjects: Record<string, unknown> = {};
+    if (isObj(d?.objects)) {
+      for (const [k, v] of Object.entries(d.objects)) {
+        if (isObj(v)) {
+          nextObjects[k] = {
+            ...v,
+            kind: v.kind ?? 'character',
+            poseRootOffset: v.poseRootOffset ?? [0, 0, 0],
+            pins: isObj(v.pins) ? v.pins : {},
+            ikPoles: isObj(v.ikPoles) ? v.ikPoles : {},
+          };
+        } else {
+          nextObjects[k] = v;
+        }
+      }
+    }
+    return {
+      ...d,
+      schemaVersion: 2,
+      objects: isObj(d?.objects) ? nextObjects : d?.objects,
+      posing: isObj(d?.posing) ? d.posing : { ...DEFAULT_POSING },
+    };
+  },
+};
 
 export type ParseResult =
   | { ok: true; doc: SceneDoc; migrated: boolean }
@@ -14,10 +57,8 @@ export type ParseResult =
 
 const STYLES: readonly BodyStyle[] = ['realistic', 'anime', 'chibi', 'heroic'];
 const BONES = new Set<string>(HUMAN_BONES);
-
-const isObj = (v: unknown): v is Record<string, unknown> =>
-  typeof v === 'object' && v !== null && !Array.isArray(v);
-const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+const PIN_EFFECTORS = new Set<string>(['leftHand', 'rightHand', 'leftFoot', 'rightFoot']);
+const LIMB_IDS = new Set<string>(['leftArm', 'rightArm', 'leftLeg', 'rightLeg']);
 
 function clamp(v: unknown, lo: number, hi: number, fallback: number): number {
   if (!isNum(v)) return fallback;
@@ -25,7 +66,59 @@ function clamp(v: unknown, lo: number, hi: number, fallback: number): number {
 }
 
 function vec3(v: unknown, fallback: Vec3): Vec3 {
-  return Array.isArray(v) && v.length === 3 && v.every(isNum) ? [v[0], v[1], v[2]] : [...fallback];
+  return isVec3(v) ? [v[0], v[1], v[2]] : [...fallback];
+}
+
+function parseRootOffset(v: unknown): Vec3 {
+  const out = vec3(v, [0, 0, 0]);
+  return [
+    Math.min(5, Math.max(-5, out[0])),
+    Math.min(5, Math.max(-5, out[1])),
+    Math.min(5, Math.max(-5, out[2])),
+  ];
+}
+
+function normalizeQuat(q: unknown): Quat | undefined {
+  if (!Array.isArray(q) || q.length !== 4 || !q.every(isNum)) return undefined;
+  const len = Math.hypot(q[0], q[1], q[2], q[3]);
+  if (len < 1e-6) return undefined;
+  if (Math.abs(len - 1) <= 1e-6) return [q[0], q[1], q[2], q[3]];
+  return [q[0] / len || 0, q[1] / len || 0, q[2] / len || 0, q[3] / len || 0];
+}
+
+function parsePins(raw: unknown): CharacterObject['pins'] {
+  const pins: CharacterObject['pins'] = {};
+  if (!isObj(raw)) return pins;
+  for (const [effector, val] of Object.entries(raw)) {
+    if (!PIN_EFFECTORS.has(effector) || !isObj(val)) continue;
+    if (!isVec3(val.position)) continue;
+    const pin: PinTarget = {
+      position: [val.position[0], val.position[1], val.position[2]],
+      pinned: typeof val.pinned === 'boolean' ? val.pinned : false,
+    };
+    const rot = normalizeQuat(val.rotation);
+    if (rot) pin.rotation = rot;
+    pins[effector as PinEffector] = pin;
+  }
+  return pins;
+}
+
+function parseIkPoles(raw: unknown): CharacterObject['ikPoles'] {
+  const poles: CharacterObject['ikPoles'] = {};
+  if (!isObj(raw)) return poles;
+  for (const [limb, val] of Object.entries(raw)) {
+    if (!LIMB_IDS.has(limb) || !isVec3(val)) continue;
+    poles[limb as LimbId] = [val[0], val[1], val[2]];
+  }
+  return poles;
+}
+
+function parsePosing(raw: unknown): PosingSettings {
+  const p = isObj(raw) ? raw : {};
+  return {
+    jointLimits: typeof p.jointLimits === 'boolean' ? p.jointLimits : DEFAULT_POSING.jointLimits,
+    groundContact: typeof p.groundContact === 'boolean' ? p.groundContact : DEFAULT_POSING.groundContact,
+  };
 }
 
 function parseBody(raw: unknown): BodyParams {
@@ -94,7 +187,7 @@ export function parseSceneDoc(raw: unknown): ParseResult {
   if (!isObj(data)) return { ok: false, reason: 'migration produced a non-object' };
 
   if (!isObj(data.objects)) return { ok: false, reason: 'objects missing' };
-  const objects: Record<string, CharacterObject> = {};
+  const objects: Record<string, SceneObject> = {};
   for (const [key, o] of Object.entries(data.objects)) {
     if (!isObj(o) || o.kind !== 'character') return { ok: false, reason: `object ${key} is invalid` };
     const id = typeof o.id === 'string' && o.id ? o.id : key;
@@ -106,6 +199,9 @@ export function parseSceneDoc(raw: unknown): ParseResult {
       rotationY: isNum(o.rotationY) ? o.rotationY : 0,
       body: parseBody(o.body),
       pose: parsePose(o.pose),
+      poseRootOffset: parseRootOffset(o.poseRootOffset),
+      pins: parsePins(o.pins),
+      ikPoles: parseIkPoles(o.ikPoles),
     };
   }
   const order = (Array.isArray(data.order) ? data.order : []).filter(
@@ -116,6 +212,12 @@ export function parseSceneDoc(raw: unknown): ParseResult {
   return {
     ok: true,
     migrated,
-    doc: { schemaVersion: 1, objects, order, camera: parseCamera(data.camera) },
+    doc: {
+      schemaVersion: CURRENT_SCHEMA,
+      objects,
+      order,
+      camera: parseCamera(data.camera),
+      posing: parsePosing(data.posing),
+    },
   };
 }

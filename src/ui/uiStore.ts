@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import type { Quat, Vec3 } from '../doc/types';
 import type { HumanBone } from '../rig/humanBones';
 
 export type SheetSnap = 'closed' | 'peek' | 'full';
@@ -8,6 +9,15 @@ export const SHEET_SNAP: Record<Exclude<SheetSnap, 'closed'>, number> = { peek: 
 /** An open joint menu, anchored at client (page) px. */
 export type JointMenu = { x: number; y: number; objectId: string; bone: HumanBone };
 
+/** Sections of the shared inspector, in the right panel and the bottom sheet. */
+export type InspectorTab = 'pose' | 'hands' | 'library' | 'body';
+
+/** A pose copied in memory: bone rotations plus the hips offset that goes with them. */
+export interface CopiedPose {
+  pose: Partial<Record<HumanBone, Quat>>;
+  rootOffset: Vec3;
+}
+
 interface UiState {
   focusMode: boolean;
   /** Landscape right panel. */
@@ -15,11 +25,17 @@ interface UiState {
   /** Portrait / phone bottom sheet. */
   sheet: SheetSnap;
   menu: JointMenu | null;
+  /** Which inspector section the panel and sheet show. */
+  activeTab: InspectorTab;
+  /** Last copied pose, held in memory only — never saved, never in undo history. */
+  copiedPose: CopiedPose | null;
   setFocusMode: (on: boolean) => void;
   setPanelOpen: (open: boolean) => void;
   setSheet: (s: SheetSnap) => void;
   openMenu: (m: JointMenu) => void;
   closeMenu: () => void;
+  setActiveTab: (tab: InspectorTab) => void;
+  setCopiedPose: (copied: CopiedPose | null) => void;
 }
 
 /** View-only UI state: never saved, never in undo history. */
@@ -28,9 +44,13 @@ export const useUi = create<UiState>((set) => ({
   panelOpen: true,
   sheet: 'closed',
   menu: null,
+  activeTab: 'pose',
+  copiedPose: null,
   setFocusMode: (focusMode) => set({ focusMode, menu: null }),
   setPanelOpen: (panelOpen) => set({ panelOpen }),
   setSheet: (sheet) => set({ sheet }),
   openMenu: (menu) => set({ menu }),
   closeMenu: () => set({ menu: null }),
+  setActiveTab: (activeTab) => set({ activeTab }),
+  setCopiedPose: (copiedPose) => set({ copiedPose }),
 }));

@@ -20,8 +20,9 @@ import { useScene } from '../store/sceneStore';
 import type { CameraState } from '../doc/types';
 import { createCameraRig, type CameraRig } from './cameraRig';
 import { gizmoRingDistance, hitGizmo } from './gizmoMath';
+import { beginIkHandleDrag, getActivePoleScreenPoint, getIkHandleScreenPoints, ikUi } from './ikDrag';
 import { JointHandles } from './JointHandles';
-import { pickJoint, resolveHit } from './pickJoint';
+import { pickIkHandle, pickJoint, pickPoleHandle, resolveHit, type IkHitInfo } from './pickJoint';
 import { RotateGizmo, beginGizmoDrag, computeGizmoLayout, gizmoUi, type GizmoDrag } from './RotateGizmo';
 import { emitViewportContextMenu, emitViewportMotion, onViewportMotion, runViewportFrame, setViewportBridge } from './viewportBridge';
 
@@ -32,6 +33,8 @@ const SHADOW_BLUR_SAMPLES = 16;
 
 type Size = { width: number; height: number };
 type JointTarget = Extract<HitTarget, { kind: 'joint' }>;
+type IkTarget = Extract<HitTarget, { kind: 'ikHandle' }>;
+type PoleTarget = Extract<HitTarget, { kind: 'poleHandle' }>;
 
 /** The joint under (x, y) for this pointer type, across characters (front-most, shown joints only). */
 function pickJointAt(camera: THREE.Camera, size: Size, x: number, y: number, type: PointerSample['type']): JointTarget | null {
@@ -59,20 +62,68 @@ function pickJointNear(
   return best;
 }
 
+function pickIkNear(
+  camera: THREE.Camera,
+  size: Size,
+  x: number,
+  y: number,
+  type: PointerSample['type'],
+): IkHitInfo {
+  const { doc, selection } = useScene.getState();
+  const radius = HIT_RADIUS[type];
+  let bestHandle: { target: IkTarget; d: number } | null = null;
+  let bestPole: { target: PoleTarget; d: number } | null = null;
+
+  for (const objectId of doc.order) {
+    const ikPts = getIkHandleScreenPoints(objectId, camera, size);
+    const h = pickIkHandle(ikPts, x, y, radius);
+    if (h && (!bestHandle || h.d < bestHandle.d)) {
+      bestHandle = { target: { kind: 'ikHandle', effector: h.effector, objectId }, d: h.d };
+    }
+    const polePt = getActivePoleScreenPoint(objectId, selection, camera, size);
+    const pole = pickPoleHandle(polePt, x, y, radius);
+    if (pole && (!bestPole || pole.d < bestPole.d)) {
+      bestPole = { target: { kind: 'poleHandle', limb: pole.limb, objectId }, d: pole.d };
+    }
+  }
+
+  return {
+    handle: bestHandle?.target ?? null,
+    handlePx: bestHandle?.d,
+    pole: bestPole?.target ?? null,
+    polePx: bestPole?.d,
+  };
+}
+
 /** What a pointer at (x, y) would act on, in resolveHit's single hit order (taps and drags alike). */
 function hitTestAt(camera: THREE.Camera, size: Size, x: number, y: number, type: PointerSample['type']): HitTarget | null {
+  const { selection, poseMode } = useScene.getState();
   const layout = computeGizmoLayout(camera, size);
   const gizmo = layout ? hitGizmo(layout, x, y) : null;
   const joint = pickJointNear(camera, size, x, y, type);
+  if (poseMode === 'ik') {
+    const ik = pickIkNear(camera, size, x, y, type);
+    const near =
+      layout && gizmo && gizmo !== 'free'
+        ? { ringPx: gizmoRingDistance(layout, x, y, gizmo), jointPx: joint?.d ?? Infinity }
+        : joint
+          ? { ringPx: Infinity, jointPx: joint.d }
+          : undefined;
+    return resolveHit(gizmo, joint?.target ?? null, selection, near, ik);
+  }
   const near =
     layout && gizmo && gizmo !== 'free' && joint ? { ringPx: gizmoRingDistance(layout, x, y, gizmo), jointPx: joint.d } : undefined;
-  return resolveHit(gizmo, joint?.target ?? null, useScene.getState().selection, near);
+  return resolveHit(gizmo, joint?.target ?? null, selection, near);
 }
 
 function sameCamera(a: CameraState, b: CameraState, eps = 1e-5) {
   const close = (u: readonly number[], v: readonly number[]) => u.every((x, i) => Math.abs(x - v[i]!) < eps);
   return close(a.position, b.position) && close(a.target, b.target) && Math.abs(a.fovDeg - b.fovDeg) < eps;
 }
+
+type ActiveDrag =
+  | { kind: 'gizmo'; drag: GizmoDrag }
+  | { kind: 'ik'; move(px: [number, number]): void; label: string };
 
 /** Owns the camera rig, the gesture arbiter and the canvas input wiring. */
 function Controller() {
@@ -82,8 +133,8 @@ function Controller() {
   const [rig, setRig] = useState<CameraRig | null>(null);
   /** The doc camera this rig last wrote or applied; anything else came from outside (load, reset). */
   const synced = useRef<CameraState | null>(null);
-  /** The rotate drag in progress (gizmo targets only). */
-  const drag = useRef<GizmoDrag | null>(null);
+  /** The handle drag in progress (gizmo or IK/pole target). */
+  const drag = useRef<ActiveDrag | null>(null);
 
   useLayoutEffect(() => {
     const r = createCameraRig(camera, () => get().size);
@@ -103,6 +154,7 @@ function Controller() {
       if (!drag.current) return;
       drag.current = null;
       gizmoUi.active = null;
+      ikUi.active = null;
       useScene.getState().cancelEdit();
     },
     [],
@@ -139,6 +191,7 @@ function Controller() {
   const endDrag = () => {
     drag.current = null;
     gizmoUi.active = null;
+    ikUi.active = null;
   };
   const startDrag: IntentHandlers['handleDragStart'] = (i) => {
     emitViewportMotion(true);
@@ -148,9 +201,20 @@ function Controller() {
       s.select({ objectId: i.target.objectId, bone: i.target.bone });
       return;
     }
+    if (i.target.kind === 'ikHandle' || i.target.kind === 'poleHandle') {
+      if (i.target.kind === 'ikHandle') {
+        s.select({ objectId: i.target.objectId, bone: i.target.effector });
+      }
+      const ik = beginIkHandleDrag(i.target.objectId, i.target, [i.x, i.y], get().camera, get().size);
+      if (!ik) return;
+      drag.current = { kind: 'ik', ...ik };
+      ikUi.active = i.target;
+      s.beginEdit();
+      return;
+    }
     const d = beginGizmoDrag(i.target.axis, i.x, i.y, get().camera, get().size);
     if (!d) return;
-    drag.current = d;
+    drag.current = { kind: 'gizmo', drag: d };
     gizmoUi.active = d.axis;
     // An empty transaction records nothing, so a zero-movement drag leaves no history.
     s.beginEdit();
@@ -171,29 +235,36 @@ function Controller() {
     },
     tap: (i) => {
       // Same hit order as drags: a tap on a ring (or the selected joint's disc) keeps the
-      // selection, a joint selects it, empty space clears it.
+      // selection, a joint/ikHandle selects it, empty space clears it.
       const { camera, size } = get();
       const hit = hitTestAt(camera, size, i.x, i.y, i.type);
       if (hit?.kind === 'joint') useScene.getState().select({ objectId: hit.objectId, bone: hit.bone });
+      else if (hit?.kind === 'ikHandle') useScene.getState().select({ objectId: hit.objectId, bone: hit.effector });
       else if (!hit) useScene.getState().select(null);
     },
     handleDragStart: startDrag,
     handleDrag: (i) => {
       const d = drag.current;
       if (!d) return;
-      const q = d.update(i.x, i.y);
+      if (d.kind === 'ik') {
+        d.move([i.x, i.y]);
+        emitViewportMotion(true);
+        return;
+      }
+      const q = d.drag.update(i.x, i.y);
       // No patch until the joint has actually turned.
       if (!q) return;
       useScene.getState().edit((doc) => {
-        const o = doc.objects[d.objectId];
-        if (o) o.pose[d.bone] = q;
+        const o = doc.objects[d.drag.objectId];
+        if (o) o.pose[d.drag.bone] = q;
       });
     },
     handleDragEnd: () => {
       const d = drag.current;
       if (!d) return;
       endDrag();
-      useScene.getState().commitEdit(`Rotate ${d.bone}`);
+      const label = d.kind === 'ik' ? d.label : `Rotate ${d.drag.bone}`;
+      useScene.getState().commitEdit(label);
     },
     handleDragCancel: () => {
       if (!drag.current) return;
@@ -217,11 +288,16 @@ function Controller() {
       if (e.pointerType === 'touch') return;
       if (e.buttons !== 0) return;
       const r = canvas.getBoundingClientRect();
-      const layout = computeGizmoLayout(get().camera, get().size);
-      gizmoUi.hover = layout ? hitGizmo(layout, e.clientX - r.left, e.clientY - r.top) : null;
+      const x = e.clientX - r.left;
+      const y = e.clientY - r.top;
+      const pType = e.pointerType === 'pen' ? 'pen' : 'mouse';
+      const hit = hitTestAt(get().camera, get().size, x, y, pType);
+      gizmoUi.hover = hit?.kind === 'gizmo' ? hit.axis : null;
+      ikUi.hover = hit?.kind === 'ikHandle' || hit?.kind === 'poleHandle' ? hit : null;
     };
     const onLeave = () => {
       gizmoUi.hover = null;
+      ikUi.hover = null;
     };
     canvas.addEventListener('pointermove', onHover);
     canvas.addEventListener('pointerleave', onLeave);
@@ -229,6 +305,7 @@ function Controller() {
       canvas.removeEventListener('pointermove', onHover);
       canvas.removeEventListener('pointerleave', onLeave);
       gizmoUi.hover = null;
+      ikUi.hover = null;
     };
   }, [canvas, get]);
 
@@ -268,6 +345,53 @@ function Controller() {
           if (Math.abs(px[i]! - px[0]!) + Math.abs(px[i + 1]! - px[1]!) + Math.abs(px[i + 2]! - px[2]!) > 12) n++;
         }
         return n;
+      },
+      captureThumbnail: (width = 160, height = 200) => {
+        if (width <= 0 || height <= 0) return null;
+        const { gl, scene, camera } = get();
+        if (gl.getContext().isContextLost()) return null;
+        gl.render(scene, camera);
+        const src = gl.domElement;
+        const srcW = src.width;
+        const srcH = src.height;
+        if (srcW <= 0 || srcH <= 0) return null;
+
+        const dstAspect = width / height;
+        const srcAspect = srcW / srcH;
+        let sx = 0;
+        let sy = 0;
+        let cropW = srcW;
+        let cropH = srcH;
+        if (srcAspect > dstAspect) {
+          cropW = srcH * dstAspect;
+          sx = (srcW - cropW) / 2;
+        } else {
+          cropH = srcW / dstAspect;
+          sy = (srcH - cropH) / 2;
+        }
+
+        const thumb = document.createElement('canvas');
+        thumb.width = width;
+        thumb.height = height;
+        const ctx = thumb.getContext('2d');
+        if (!ctx) {
+          thumb.width = 0;
+          thumb.height = 0;
+          return null;
+        }
+        try {
+          ctx.drawImage(src, sx, sy, cropW, cropH, 0, 0, width, height);
+          let url = thumb.toDataURL('image/webp', 0.82);
+          if (!url.startsWith('data:image/webp')) {
+            url = thumb.toDataURL('image/png');
+          }
+          return url;
+        } catch {
+          return null;
+        } finally {
+          thumb.width = 0;
+          thumb.height = 0;
+        }
       },
     });
     return () => setViewportBridge(null);

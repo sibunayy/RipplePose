@@ -25,12 +25,28 @@ async function boot(page: Page) {
   await page.waitForFunction(() => !!window.__ripple?.getJointScreenPoint('char-1', 'hips'));
 }
 
-/** Panel/sheet open or closed, via the Body button. */
+/** Panel/sheet open or closed, via the Body button and Body tab. */
 async function setBodyPanel(page: Page, open: boolean) {
   const slider = page.getByRole('slider', { name: 'Weight' });
-  if ((await slider.isVisible()) === open) return;
-  await page.getByRole('button', { name: 'Body', exact: true }).click();
-  if (open) await expect(slider).toBeVisible();
+  const bodyTab = page.getByTestId('tab-body');
+  if (open) {
+    if (await slider.isVisible()) return;
+    if (!(await bodyTab.isVisible())) {
+      await page.getByRole('button', { name: 'Body', exact: true }).click();
+      await expect(bodyTab).toBeVisible();
+    }
+    if ((await bodyTab.getAttribute('aria-selected')) !== 'true') {
+      await bodyTab.scrollIntoViewIfNeeded();
+      await bodyTab.click();
+      await expect(bodyTab).toHaveAttribute('aria-selected', 'true');
+    }
+    await expect(slider).toBeVisible();
+  } else {
+    if (!(await bodyTab.isVisible()) && !(await slider.isVisible())) return;
+    await page.getByRole('button', { name: 'Body', exact: true }).click();
+    await expect(bodyTab).toBeHidden();
+    await expect(slider).toBeHidden();
+  }
   await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running' || a.effect?.getTiming().iterations === Infinity));
 }
 

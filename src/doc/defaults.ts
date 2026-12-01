@@ -1,5 +1,10 @@
-import type { BodyParams, Quat, SceneDoc } from './types';
+import type { BodyParams, PosingSettings, Quat, SceneDoc } from './types';
 import type { HumanBone } from '../rig/humanBones';
+
+export const DEFAULT_POSING: PosingSettings = {
+  jointLimits: true,
+  groundContact: true,
+};
 
 export const DEFAULT_BODY: BodyParams = {
   sex: 0.5,
@@ -44,7 +49,7 @@ export function poseIsDefault(bone: HumanBone, q: Quat | undefined): boolean {
 
 export function createDefaultDoc(): SceneDoc {
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     objects: {
       'char-1': {
         kind: 'character',
@@ -54,11 +59,15 @@ export function createDefaultDoc(): SceneDoc {
         rotationY: 0,
         body: { ...DEFAULT_BODY },
         pose: { ...RELAXED_POSE },
+        poseRootOffset: [0, 0, 0],
+        pins: {},
+        ikPoles: {},
       },
     },
     order: ['char-1'],
     // Orbit about the 1.66 m figure's centre (≈0.88 m) from ≈3.0 m, slightly above: at 40° vfov
     // the whole figure fills ~75% of the view height with even margins, portrait or landscape.
     camera: { position: [0, 1.1, 2.99], target: [0, 0.88, 0], fovDeg: 40 },
+    posing: { ...DEFAULT_POSING },
   };
 }

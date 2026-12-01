@@ -148,6 +148,7 @@ test('a pen tap on a ring (zero movement) keeps the selection and records no his
 
 test('touch drag on the view ring starts smoothly from the touch-down point (no jump)', async ({ page }) => {
   const errors = await boot(page);
+  await page.evaluate(() => window.__ripple!.setPosingSettings({ jointLimits: false }));
   const before = await pose(page, 'leftLowerArm');
   const g = await selectJoint(page, 'leftLowerArm');
   // A point on the view ring well clear of the axis rings.
@@ -272,6 +273,7 @@ test('a jittery pen tap on the free disc over the selected joint rotates nothing
 
 test('clockwise drag on the view ring turns the forearm clockwise on screen', async ({ page }) => {
   const errors = await boot(page);
+  await page.evaluate(() => window.__ripple!.setPosingSettings({ jointLimits: false }));
   const g = await selectJoint(page, 'leftLowerArm');
   const hand0 = (await page.evaluate(() => window.__ripple!.getJointScreenPoint('char-1', 'leftHand')))!;
   const [cx, cy] = g.center;

@@ -1,14 +1,15 @@
-import { use, useEffect, useLayoutEffect, useState } from 'react';
+import { use, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { useScene } from '../store/sceneStore';
 import type { HumanBone } from '../rig/humanBones';
-import { applyBody } from './applyBody';
+import { applyBody, type BindData } from './applyBody';
 import { createMannequinInstance, loadMannequinGltf, loadRigManifest, type MannequinInstance } from './mannequinAsset';
 
 interface RegistryEntry {
-  mesh: THREE.SkinnedMesh;
-  skeleton: THREE.Skeleton;
-  boneByHuman: Map<HumanBone, THREE.Bone>;
+  inst: MannequinInstance;
+  boneByHumanRecord: Partial<Record<HumanBone, THREE.Bone>>;
+  rootScale: number;
+  footSoleOffset: number;
 }
 
 /** Mounted mannequins by object id; set on mount, cleared on unmount. */
@@ -49,7 +50,7 @@ export function getJointScreenPoints(
   }
   camera.updateMatrixWorld();
   let i = 0;
-  for (const [bone, b] of entry.boneByHuman) {
+  for (const [bone, b] of entry.inst.boneByHuman) {
     b.getWorldPosition(tmpWorld);
     tmpView.copy(tmpWorld).applyMatrix4(camera.matrixWorldInverse);
     tmpWorld.project(camera);
@@ -66,18 +67,43 @@ export function getJointScreenPoints(
 
 /** The live bone object for a mapped joint of a mounted mannequin, or null. */
 export function getJointObject(objectId: string, bone: HumanBone): THREE.Bone | null {
-  return registry.get(objectId)?.boneByHuman.get(bone) ?? null;
+  return registry.get(objectId)?.inst.boneByHuman.get(bone) ?? null;
 }
 
 /** World-space bounds of a mounted mannequin as currently posed; false if it isn't mounted. */
 export function getCharacterBounds(objectId: string, out: THREE.Box3): boolean {
   const entry = registry.get(objectId);
   if (!entry) return false;
-  const { mesh } = entry;
+  const { mesh } = entry.inst;
   mesh.updateWorldMatrix(true, false);
   mesh.computeBoundingBox(); // skinned + morphed vertices, in mesh space
   out.copy(mesh.boundingBox!).applyMatrix4(mesh.matrixWorld);
   return true;
+}
+
+export interface CharacterRig {
+  root: THREE.Object3D;
+  mesh: THREE.SkinnedMesh;
+  skeleton: THREE.Skeleton;
+  boneByHuman: Partial<Record<HumanBone, THREE.Bone>>;
+  bind: BindData;
+  rootScale: number;
+  footSoleOffset: number;
+}
+
+/** Read-only rig accessor for IK and viewport drag modules, or null if not mounted. */
+export function getCharacterRig(objectId: string): CharacterRig | null {
+  const entry = registry.get(objectId);
+  if (!entry) return null;
+  return {
+    root: entry.inst.root,
+    mesh: entry.inst.mesh,
+    skeleton: entry.inst.skeleton,
+    boneByHuman: entry.boneByHumanRecord,
+    bind: entry.inst.bind,
+    rootScale: entry.rootScale,
+    footSoleOffset: entry.footSoleOffset,
+  };
 }
 
 /** The skinned mannequin for one character object, driven by its body sliders and pose. */
@@ -96,23 +122,37 @@ export function Mannequin({ objectId }: { objectId: string }) {
       setInst((cur) => (cur === created ? null : cur));
     };
   }, [gltf.scene, manifest]);
+  const rigMetricsRef = useRef({ rootScale: 1, footSoleOffset: 0 });
   const obj = useScene((s) => s.doc.objects[objectId]);
   const body = obj?.body;
   const pose = obj?.pose;
+  const poseRootOffset = obj?.poseRootOffset;
 
   useLayoutEffect(() => {
     if (inst && body && pose) {
-      applyBody(inst.skeleton, inst.bind, manifest, body, pose);
+      const metrics = applyBody(inst.skeleton, inst.bind, manifest, body, pose, poseRootOffset);
+      rigMetricsRef.current = metrics;
+      const entry = registry.get(objectId);
+      if (entry && entry.inst === inst) {
+        entry.rootScale = metrics.rootScale;
+        entry.footSoleOffset = metrics.footSoleOffset;
+      }
       skeletonVersion++;
     }
-  }, [inst, manifest, body, pose]);
+  }, [objectId, inst, manifest, body, pose, poseRootOffset]);
 
   useEffect(() => {
     if (!inst) return;
-    registry.set(objectId, { mesh: inst.mesh, skeleton: inst.skeleton, boneByHuman: inst.boneByHuman });
+    const boneByHumanRecord = Object.fromEntries(inst.boneByHuman) as Partial<Record<HumanBone, THREE.Bone>>;
+    registry.set(objectId, {
+      inst,
+      boneByHumanRecord,
+      rootScale: rigMetricsRef.current.rootScale,
+      footSoleOffset: rigMetricsRef.current.footSoleOffset,
+    });
     skeletonVersion++;
     return () => {
-      if (registry.get(objectId)?.skeleton === inst.skeleton) registry.delete(objectId);
+      if (registry.get(objectId)?.inst.skeleton === inst.skeleton) registry.delete(objectId);
       skeletonVersion++;
     };
   }, [objectId, inst]);

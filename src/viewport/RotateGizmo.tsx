@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { getJointObject, getSkeletonVersion } from '../character/Mannequin';
 import type { Quat } from '../doc/types';
 import type { HumanBone } from '../rig/humanBones';
+import { clampBoneRotation } from '../rig/jointLimits';
 import { useScene } from '../store/sceneStore';
 import {
   AXIS_RING_RADIUS_PX,
@@ -167,7 +168,8 @@ export function beginGizmoDrag(axis: GizmoAxis, x: number, y: number, camera: TH
       const angle = Number.isFinite(r.angle) ? r.angle : 0;
       if (angle !== 0) moved = true;
       if (!moved) return null;
-      return rotateAboutAxis(pose0, [r.axis.x, r.axis.y, r.axis.z], angle, frameQ);
+      const nextQ = rotateAboutAxis(pose0, [r.axis.x, r.axis.y, r.axis.z], angle, frameQ);
+      return useScene.getState().doc.posing.jointLimits ? clampBoneRotation(bone, nextQ) : nextQ;
     },
   };
 }

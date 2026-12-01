@@ -1,7 +1,9 @@
 import type { JointScreenPoint } from '../character/Mannequin';
 import type { HitTarget } from '../input/gestureArbiter';
 import type { HumanBone } from '../rig/humanBones';
+import type { IkLimb } from '../rig/ikSolver';
 import type { GizmoAxis } from './gizmoMath';
+import type { IkHandleEffector, IkHandleScreenPoint, PoleScreenPoint } from './ikDrag';
 
 /** Screen-distance window (px) inside which the joint nearer the camera wins. */
 export const TIE_PX = 4;
@@ -64,34 +66,116 @@ export function pickJoint(
   return best?.bone ?? null;
 }
 
+/** Nearest visible IK effector within `radiusPx` of (x, y), using the same tie/occlusion rules as `pickJoint`. */
+export function pickIkHandle(
+  points: readonly IkHandleScreenPoint[],
+  x: number,
+  y: number,
+  radiusPx: number,
+): { effector: IkHandleEffector; d: number } | null {
+  const cands: { effector: IkHandleEffector; d: number; depth: number }[] = [];
+  let minDepth = Infinity;
+  for (const p of points) {
+    if (!(p.depth > 0)) continue;
+    const d = Math.hypot(p.x - x, p.y - y);
+    if (!(d <= radiusPx)) continue;
+    cands.push({ effector: p.effector, d, depth: p.depth });
+    minDepth = Math.min(minDepth, p.depth);
+  }
+  const front = cands.filter((c) => c.depth - minDepth <= OCCLUSION_DEPTH_M);
+  if (front.length === 0) return null;
+  const nearestD = Math.min(...front.map((c) => c.d));
+  let best: (typeof front)[number] | null = null;
+  for (const c of front) {
+    if (c.d - nearestD > TIE_PX) continue;
+    if (!best || c.depth < best.depth || (c.depth === best.depth && c.d < best.d)) best = c;
+  }
+  return best ? { effector: best.effector, d: best.d } : null;
+}
+
+/** Active pole handle hit test within `radiusPx` of (x, y). */
+export function pickPoleHandle(
+  pole: PoleScreenPoint | null,
+  x: number,
+  y: number,
+  radiusPx: number,
+): { limb: IkLimb; d: number } | null {
+  if (!pole || !(pole.depth > 0)) return null;
+  const d = Math.hypot(pole.x - x, pole.y - y);
+  return d <= radiusPx ? { limb: pole.limb, d } : null;
+}
+
 /** How far (px) the pointer is from the ring the gizmo reported and from the picked joint. */
 export interface HitDistances {
   ringPx: number;
   jointPx: number;
 }
 
+export interface IkHitInfo {
+  handle: Extract<HitTarget, { kind: 'ikHandle' }> | null;
+  handlePx?: number;
+  pole: Extract<HitTarget, { kind: 'poleHandle' }> | null;
+  polePx?: number;
+}
+
 /**
  * The one hit order for every pointer path (taps, drags, long-presses):
- *  1. the selected joint's own centre (it is the picked joint) → the free disc, beating the rings:
- *     edge-on axis rings draw straight through the joint, and the centre must stay grabbable
- *     (trackball drag, long-press for the joint menu);
- *  2. axis rings and the view ring beat other joints, unless the pointer is strictly nearer the
- *     joint's centre than the ring's line (`near`): with a hand selected, every finger joint lies
- *     within a few px of the hand's edge-on X ring, so without this no finger could be picked;
- *  3. a shown joint other than the selected one beats the free disc (a Pencil tap on a
- *     neighbouring joint inside the disc selects it rather than nudging the selected joint);
- *  4. then the disc; then nothing.
- * `gizmo` is what the gizmo reports under the pointer (null when there is no gizmo or the pointer
- * is outside it). `joint` must already be filtered to shown joints (pickJoint does that).
+ *  1. the selected joint's own centre (it is the picked joint) → the free disc (or selected IK handle in IK mode),
+ *     beating the rings: edge-on axis rings draw straight through the joint, and the centre must stay grabbable;
+ *  2. axis rings and the view ring beat other joints/handles, unless the pointer is strictly nearer the
+ *     joint's/handle's centre than the ring's line (`near`);
+ *  3. in IK mode, active pole handle and IK effector handles (with closer non-effector joints like fingers winning
+ *     when nearer the pointer);
+ *  4. a shown joint other than the selected one beats the free disc;
+ *  5. then the disc; then nothing.
  */
 export function resolveHit(
   gizmo: GizmoAxis | null,
   joint: HitTarget | null,
   selection: { objectId: string; bone: HumanBone } | null,
   near?: HitDistances,
+  ik?: IkHitInfo,
 ): HitTarget | null {
   const isSelected =
     joint?.kind === 'joint' && !!selection && joint.objectId === selection.objectId && joint.bone === selection.bone;
+
+  if (ik && (ik.handle || ik.pole)) {
+    const ringPx = near?.ringPx ?? Infinity;
+    const jointPx = near?.jointPx ?? Infinity;
+    const isSelectedIk =
+      !!ik.handle && !!selection && ik.handle.objectId === selection.objectId && ik.handle.effector === selection.bone;
+    const jointBeatsIk =
+      !!joint &&
+      joint.kind === 'joint' &&
+      (!ik.handle || (joint.bone !== ik.handle.effector && jointPx < (ik.handlePx ?? Infinity)));
+
+    if (ik.pole) {
+      const polePx = ik.polePx ?? Infinity;
+      if (gizmo && gizmo !== 'free' && polePx >= ringPx) {
+        if (joint && !isSelected && jointPx < ringPx) return joint;
+        return { kind: 'gizmo', axis: gizmo };
+      }
+      if (joint?.kind === 'joint' && !isSelected && jointPx < polePx && (!ik.handle || joint.bone !== ik.handle.effector)) {
+        return joint;
+      }
+      return ik.pole;
+    }
+
+    if (ik.handle) {
+      const handlePx = ik.handlePx ?? Infinity;
+      if (isSelectedIk) {
+        if (jointBeatsIk && (!gizmo || gizmo === 'free' || jointPx < ringPx)) return joint;
+        return ik.handle;
+      }
+      if (gizmo && gizmo !== 'free' && handlePx >= ringPx) {
+        if (joint && !isSelected && jointPx < ringPx) return joint;
+        return { kind: 'gizmo', axis: gizmo };
+      }
+      if (jointBeatsIk) return joint;
+      return ik.handle;
+    }
+  }
+
   if (gizmo && isSelected) return { kind: 'gizmo', axis: 'free' };
   if (gizmo && gizmo !== 'free' && !(joint && near && near.jointPx < near.ringPx)) return { kind: 'gizmo', axis: gizmo };
   if (joint) return joint;

@@ -61,9 +61,11 @@ function BodySlider({ id, spec }: { id: string; spec: SliderSpec }) {
   /** True between pointerdown and its release: input events join the drag's transaction. */
   const dragging = useRef(false);
   const lastLabelTap = useRef(0);
+  const dragCleanup = useRef<(() => void) | null>(null);
   const name = `Body: ${spec.label}`;
 
   const endDrag = () => {
+    dragCleanup.current?.();
     if (!dragging.current) return;
     dragging.current = false;
     useScene.getState().commitEdit(name);
@@ -80,10 +82,15 @@ function BodySlider({ id, spec }: { id: string; spec: SliderSpec }) {
     // for this drag's own pointer: a palm or second finger lifting must not end it.
     const done = (ev: PointerEvent) => {
       if (ev.pointerId !== pointerId) return;
-      window.removeEventListener('pointerup', done, true);
-      window.removeEventListener('pointercancel', done, true);
       endDrag();
     };
+    const cleanup = () => {
+      window.removeEventListener('pointerup', done, true);
+      window.removeEventListener('pointercancel', done, true);
+      if (dragCleanup.current === cleanup) dragCleanup.current = null;
+    };
+    dragCleanup.current?.();
+    dragCleanup.current = cleanup;
     window.addEventListener('pointerup', done, true);
     window.addEventListener('pointercancel', done, true);
   };

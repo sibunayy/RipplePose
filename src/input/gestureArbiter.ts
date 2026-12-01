@@ -45,7 +45,13 @@ export type PointerSample = {
 
 export type HitTarget =
   | { kind: 'joint'; bone: HumanBone; objectId: string }
-  | { kind: 'gizmo'; axis: 'x' | 'y' | 'z' | 'view' | 'free' };
+  | { kind: 'gizmo'; axis: 'x' | 'y' | 'z' | 'view' | 'free' }
+  | {
+      kind: 'ikHandle';
+      effector: 'leftHand' | 'rightHand' | 'leftFoot' | 'rightFoot' | 'hips' | 'head' | 'chest';
+      objectId: string;
+    }
+  | { kind: 'poleHandle'; limb: 'leftArm' | 'rightArm' | 'leftLeg' | 'rightLeg'; objectId: string };
 
 export type Intent =
   | { kind: 'orbit'; dx: number; dy: number }
@@ -350,9 +356,10 @@ export function createGestureArbiter(hitTest: HitTestFn): GestureArbiter {
 
   function tick(t: number): Intent[] {
     if (mode.k !== 'pending') return [];
-    // A finger resting on a gizmo ring is lining up a rotation, not asking for a menu. The free
-    // disc (over the selected joint) still long-presses, so the joint's menu stays reachable.
+    // A finger resting on a gizmo ring or pole handle is lining up a drag, not asking for a menu.
+    // The free disc (over the selected joint), joints, and IK effector handles still long-press.
     if (mode.target?.kind === 'gizmo' && mode.target.axis !== 'free') return [];
+    if (mode.target?.kind === 'poleHandle') return [];
     const p = ptrs.get(mode.id);
     if (!p || p.type !== 'touch') return [];
     if (t - p.st < LONG_PRESS_MS || p.maxD > LONG_PRESS_SLOP_PX) return [];

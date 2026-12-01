@@ -6,11 +6,13 @@ import { createHistory } from './history';
 
 export type Selection = { objectId: string; bone: HumanBone } | null;
 export type Tool = 'select' | 'rotate';
+export type PoseMode = 'ik' | 'fk';
 
 interface SceneState {
   doc: SceneDoc;
   selection: Selection;
   tool: Tool;
+  poseMode: PoseMode;
   /** Increments on every doc change; autosave watches it. */
   revision: number;
   /** Whether undo / redo would do anything right now (false while a transaction is open). */
@@ -26,6 +28,7 @@ interface SceneState {
   redo: () => void;
   select: (sel: Selection) => void;
   setTool: (t: Tool) => void;
+  setPoseMode: (mode: PoseMode) => void;
   replaceDoc: (doc: SceneDoc) => void;
   /** Saves the view: bumps `revision` for autosave but records no history entry. */
   setCamera: (cam: CameraState) => void;
@@ -43,13 +46,24 @@ export const useScene = create<SceneState>((set, get) => ({
   doc: createDefaultDoc(),
   selection: null,
   tool: 'select',
+  poseMode: 'ik',
   revision: 0,
   canUndo: false,
   canRedo: false,
   editing: false,
   edit: (recipe) => {
     const prev = get().doc;
-    const next = history.apply(prev, recipe);
+    let next: SceneDoc;
+    try {
+      next = history.apply(prev, recipe);
+    } catch (err) {
+      if (history.isOpen()) {
+        const start = history.cancel();
+        if (start) set((s) => ({ doc: start, revision: s.revision + 1, ...avail() }));
+        else set(avail());
+      }
+      throw err;
+    }
     if (next !== prev) set((s) => ({ doc: next, revision: s.revision + 1, ...avail() }));
   },
   beginEdit: () => {
@@ -75,6 +89,7 @@ export const useScene = create<SceneState>((set, get) => ({
   },
   select: (selection) => set({ selection }),
   setTool: (tool) => set({ tool }),
+  setPoseMode: (poseMode) => set({ poseMode }),
   replaceDoc: (doc) => {
     history.clear();
     set((s) => ({ doc, selection: null, revision: s.revision + 1, ...avail() }));

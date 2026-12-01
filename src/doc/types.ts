@@ -24,6 +24,20 @@ export interface BodyParams {
   styleAmount: number;
 }
 
+export type PinEffector = 'leftHand' | 'rightHand' | 'leftFoot' | 'rightFoot';
+export type LimbId = 'leftArm' | 'rightArm' | 'leftLeg' | 'rightLeg';
+
+export interface PinTarget {
+  position: Vec3;
+  rotation?: Quat;
+  pinned: boolean;
+}
+
+export interface PosingSettings {
+  jointLimits: boolean;
+  groundContact: boolean;
+}
+
 export interface CharacterObject {
   kind: 'character';
   id: string;
@@ -33,7 +47,15 @@ export interface CharacterObject {
   body: BodyParams;
   /** Local rotations relative to the bind pose; a missing bone means identity. */
   pose: Partial<Record<HumanBone, Quat>>;
+  /** Character-root space hips translation for sitting/crouching/lying without mutating stage `position`. */
+  poseRootOffset: Vec3;
+  /** Pinned IK effectors in character-root local space. */
+  pins: Partial<Record<PinEffector, PinTarget>>;
+  /** Pole targets per limb in character-root local space. */
+  ikPoles: Partial<Record<LimbId, Vec3>>;
 }
+
+export type SceneObject = CharacterObject;
 
 export interface CameraState {
   position: Vec3;
@@ -42,8 +64,9 @@ export interface CameraState {
 }
 
 export interface SceneDoc {
-  schemaVersion: 1;
-  objects: Record<string, CharacterObject>;
+  schemaVersion: 2;
+  objects: Record<string, SceneObject>;
   order: string[];
   camera: CameraState;
+  posing: PosingSettings;
 }

@@ -38,6 +38,27 @@ describe('sceneStore canUndo / canRedo', () => {
   });
 });
 
+describe('poseMode', () => {
+  beforeEach(() => {
+    st().replaceDoc(createDefaultDoc());
+    st().setPoseMode('ik');
+  });
+
+  it('defaults to ik and toggles to fk without bumping revision or creating history', () => {
+    expect(st().poseMode).toBe('ik');
+    const rev0 = st().revision;
+    st().setPoseMode('fk');
+    expect(st().poseMode).toBe('fk');
+    expect(st().revision).toBe(rev0);
+    expect(st().canUndo).toBe(false);
+    expect(st().canRedo).toBe(false);
+    st().setPoseMode('ik');
+    expect(st().poseMode).toBe('ik');
+    expect(st().revision).toBe(rev0);
+    expect(st().canUndo).toBe(false);
+  });
+});
+
 describe('editing flag', () => {
   it('is true between beginEdit and commitEdit / cancelEdit', () => {
     const s = useScene.getState();
@@ -49,5 +70,20 @@ describe('editing flag', () => {
     s.beginEdit();
     s.cancelEdit();
     expect(useScene.getState().editing).toBe(false);
+  });
+
+  it('cancels open transaction and resets editing to false if edit recipe throws', () => {
+    st().replaceDoc(createDefaultDoc());
+    st().beginEdit();
+    st().edit((d) => void (d.objects['char-1']!.body.weight = 0.6));
+    expect(st().editing).toBe(true);
+    expect(() =>
+      st().edit(() => {
+        throw new Error('boom');
+      }),
+    ).toThrow('boom');
+    expect(st().editing).toBe(false);
+    expect(st().doc.objects['char-1']!.body.weight).toBe(0);
+    expect(st().canUndo).toBe(false);
   });
 });
