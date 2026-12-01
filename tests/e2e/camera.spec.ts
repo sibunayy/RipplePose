@@ -456,7 +456,7 @@ test('autosave v4 persistence and v3 to v4 migration on load', async ({ page }) 
   expect(await page.evaluate(() => window.__ripple!.getCameraState().focalLengthMm)).toBe(85);
   expect(await page.evaluate(() => window.__ripple!.getCameraState().bookmarks.length)).toBe(1);
 
-  // Part B: seed a v3 SceneDoc (with fovDeg: 40, no lighting field) and verify v3 -> v4 migration.
+  // Part B: seed a v3 SceneDoc (with fovDeg: 40, no lighting field) and verify v3 -> v4 -> v5 migration.
   await page.evaluate(
     () =>
       new Promise<void>((resolve, reject) => {
@@ -489,7 +489,7 @@ test('autosave v4 persistence and v3 to v4 migration on load', async ({ page }) 
   await page.waitForFunction(() => !!window.__ripple?.jointScreenPoint('char-1', 'hips'));
 
   const migrated = await page.evaluate(() => window.__ripple!.getDoc());
-  expect(migrated.schemaVersion).toBe(4);
+  expect(migrated.schemaVersion).toBe(5);
   expect(Math.round(migrated.camera.focalLengthMm)).toBe(33);
   expect(migrated.lighting.preset).toBe('studio-3point');
   expect(errors).toEqual([]);

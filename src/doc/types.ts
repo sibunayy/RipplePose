@@ -171,6 +171,95 @@ export interface CameraBookmark {
   orthoHeight: number;
 }
 
+export const VIEWPORT_STYLES = ['shaded', 'clay', 'toon', 'line-art', 'silhouette', 'normals', 'depth'] as const;
+export type ViewportStyle = (typeof VIEWPORT_STYLES)[number];
+
+export const TONE_MAPPING_MODES = ['aces', 'agx', 'neutral', 'reinhard'] as const;
+export type ToneMappingMode = (typeof TONE_MAPPING_MODES)[number];
+
+export const LOOK_PRESET_IDS = ['default', 'cinematic', 'noir', 'comic-ink', 'soft-portrait', 'anime'] as const;
+export type LookPresetId = (typeof LOOK_PRESET_IDS)[number];
+
+export interface ColorGradeState {
+  /** -1..1 */
+  temperature: number;
+  /** -1..1 */
+  tint: number;
+  /** 0..2 */
+  saturation: number;
+  /** 0.5..1.8 */
+  contrast: number;
+  /** -0.3..0.3 */
+  lift: number;
+  /** 0.5..1.5 */
+  gain: number;
+}
+
+export interface LineArtSettings {
+  /** 0.5..3 */
+  thickness: number;
+  /** 0.1..1 */
+  sensitivity: number;
+  /** #rrggbb */
+  inkColor: string;
+  /** #rrggbb */
+  paperColor: string;
+}
+
+export interface BloomSettings {
+  enabled: boolean;
+  /** 0..2 */
+  strength: number;
+  /** 0..1.5 */
+  threshold: number;
+  /** 0..1 */
+  radius: number;
+}
+
+export interface SsaoSettings {
+  enabled: boolean;
+  /** 0..1.5 */
+  intensity: number;
+  /** 0.05..1 */
+  radius: number;
+}
+
+export interface PostEffectsState {
+  bloom: BloomSettings;
+  ssao: SsaoSettings;
+  /** 0..1 */
+  vignette: number;
+  /** 0..1 */
+  grain: number;
+  /** 0..1 */
+  chromaticAberration: number;
+  /** 0..1 */
+  sharpen: number;
+}
+
+export interface LookState {
+  preset: LookPresetId | 'custom';
+  style: ViewportStyle;
+  /** #rrggbb */
+  clayColor: string;
+  /** 0..1 */
+  toonEdgeStrength: number;
+  /** #rrggbb */
+  silhouetteColor: string;
+  /** #rrggbb */
+  silhouetteBgColor: string;
+  /** 0.05..20 */
+  depthNear: number;
+  /** 0.5..80 (>= depthNear + 0.1) */
+  depthFar: number;
+  lineArt: LineArtSettings;
+  toneMapping: ToneMappingMode;
+  /** -2..2 */
+  exposure: number;
+  grade: ColorGradeState;
+  post: PostEffectsState;
+}
+
 /**
  * Everything a scene object shares: identity, transform and the outliner's flags. A group's
  * transform applies to its children through `parentId`, so a group can be moved as one.
@@ -245,11 +334,12 @@ export interface CameraState {
 }
 
 export interface SceneDoc {
-  schemaVersion: 4;
+  schemaVersion: 5;
   objects: Record<string, SceneObject>;
   order: string[];
   camera: CameraState;
   lighting: LightingState;
+  look: LookState;
   posing: PosingSettings;
   /** One backdrop at a time: a setting, not an object you group or duplicate. */
   environment: EnvironmentId;

@@ -1,7 +1,17 @@
 import type { ReactNode } from 'react';
 import { useScene } from '../store/sceneStore';
-import { addCharacterToScene, duplicateActiveCharacter, frameAll, frameCharacter, mod, redo, undo } from './actions';
 import {
+  addCharacterToScene,
+  duplicateActiveCharacter,
+  frameAll,
+  frameCharacter,
+  mod,
+  redo,
+  saveQuickPngAction,
+  undo,
+} from './actions';
+import {
+  ExportPngIcon,
   FkIcon,
   IconAddFigure,
   IconBody,
@@ -24,10 +34,21 @@ interface IconButtonProps {
   expanded?: boolean;
   disabled?: boolean;
   className?: string;
+  testId?: string;
 }
 
 /** 44×44 icon button: aria-label, native tooltip, visible focus ring, clear pressed state. */
-export function IconButton({ label, tip, onClick, children, pressed, expanded, disabled, className }: IconButtonProps) {
+export function IconButton({
+  label,
+  tip,
+  onClick,
+  children,
+  pressed,
+  expanded,
+  disabled,
+  className,
+  testId,
+}: IconButtonProps) {
   return (
     <button
       type="button"
@@ -37,6 +58,7 @@ export function IconButton({ label, tip, onClick, children, pressed, expanded, d
       aria-pressed={pressed}
       aria-expanded={expanded}
       disabled={disabled}
+      data-testid={testId}
       onClick={onClick}
     >
       {children}
@@ -86,6 +108,7 @@ function ToolGroups({ compact = false }: { compact?: boolean }) {
   const canUndo = useScene((s) => s.canUndo);
   const canRedo = useScene((s) => s.canRedo);
   const setFocusMode = useUi((s) => s.setFocusMode);
+  const exportingPng = useUi((s) => s.exportingPng);
   return (
     <>
       <PoseModePill compact={compact} />
@@ -119,6 +142,18 @@ function ToolGroups({ compact = false }: { compact?: boolean }) {
         </IconButton>
         <IconButton label="Focus mode" tip="Focus mode: hide all panels" onClick={() => setFocusMode(true)}>
           <IconFocus />
+        </IconButton>
+      </div>
+      <div className="tool-sep" aria-hidden="true" />
+      <div className="tool-group" role="group" aria-label="Export">
+        <IconButton
+          label="Save PNG"
+          tip="Save PNG"
+          disabled={exportingPng}
+          testId="quick-save-png"
+          onClick={() => void saveQuickPngAction()}
+        >
+          <ExportPngIcon />
         </IconButton>
       </div>
     </>

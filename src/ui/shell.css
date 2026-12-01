@@ -2510,3 +2510,434 @@ h2 {
   background: var(--accent);
   color: var(--on-accent);
 }
+
+/* ==================================================================
+   Phase 5 Look UI: three-way Studio sub-tabs, style tiles, look
+   presets, collapsible grading/bloom/lens sections, saved presets and
+   the Quick Save PNG export bar. Additive only — no existing rules
+   change. Every grid column is minmax(0, 1fr) so the 320px panel and
+   the bottom sheet never scroll sideways.
+   ================================================================== */
+
+/* ---------- Light | Camera | Look sub-tabs ---------- */
+
+.studio-subtabs.segmented-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.studio-subtabs.segmented-3 .segment {
+  min-width: 0;
+  padding: 0 var(--space-1);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* ---------- Look panel scaffold ---------- */
+
+.look-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  min-width: 0;
+  max-width: 100%;
+}
+.look-panel > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* ---------- Quick Save PNG export bar ---------- */
+
+.look-export-bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  min-width: 0;
+  max-width: 100%;
+  padding: var(--space-3);
+  border-radius: var(--radius-m);
+  background: var(--surface-raised);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+.look-export-bar > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.look-save-png-btn {
+  width: 100%;
+  min-height: var(--hit);
+  min-width: var(--hit);
+  max-width: 100%;
+  font-size: var(--fs-m);
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.look-save-png-btn[aria-busy='true'] {
+  cursor: progress;
+  opacity: 0.85;
+}
+
+/* Transparent background toggle row */
+.look-transparent-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-width: 0;
+  max-width: 100%;
+  min-height: var(--hit);
+  padding: 0 var(--space-1);
+}
+.look-transparent-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  font-size: var(--fs-s);
+  font-weight: 500;
+  color: var(--text);
+}
+.look-transparent-label span:last-child {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.look-transparent-hint {
+  margin: 0;
+  padding: 0 var(--space-1);
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  line-height: 16px;
+}
+
+/* ---------- Style tiles (7 looks, 2-column) ---------- */
+
+.look-style-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+  min-width: 0;
+  max-width: 100%;
+}
+.look-style-btn {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  max-width: 100%;
+  min-height: var(--hit);
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-m);
+  background: var(--surface-raised);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: inset 0 0 0 1px var(--border);
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color var(--dur) var(--ease),
+    color var(--dur) var(--ease),
+    box-shadow var(--dur) var(--ease);
+}
+@media (hover: hover) {
+  .look-style-btn:hover {
+    background: var(--surface-hover);
+  }
+}
+.look-style-btn[aria-pressed='true'] {
+  background: var(--accent-tint-strong);
+  color: var(--accent-text);
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.look-style-btn svg {
+  flex: none;
+}
+.look-style-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* ---------- Look presets (2-column cards + swatches) ---------- */
+
+.look-preset-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+  min-width: 0;
+  max-width: 100%;
+}
+.look-preset-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+  max-width: 100%;
+  min-height: var(--hit);
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-radius: var(--radius-m);
+  background: var(--surface-raised);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: inset 0 0 0 1px var(--border);
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color var(--dur) var(--ease),
+    color var(--dur) var(--ease),
+    box-shadow var(--dur) var(--ease);
+}
+@media (hover: hover) {
+  .look-preset-card:hover {
+    background: var(--surface-hover);
+  }
+}
+.look-preset-card[aria-pressed='true'] {
+  background: var(--accent-tint-strong);
+  color: var(--accent-text);
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.look-preset-name {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.look-preset-note {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* Clay / Ink / Paper swatches + native colour picker */
+.look-swatch-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  max-width: 100%;
+}
+.look-swatch {
+  flex: none;
+  width: var(--hit);
+  height: var(--hit);
+  min-width: var(--hit);
+  min-height: var(--hit);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    box-shadow var(--dur) var(--ease),
+    transform var(--dur) var(--ease);
+}
+.look-swatch[aria-pressed='true'] {
+  box-shadow:
+    inset 0 0 0 2px var(--accent),
+    0 0 0 2px var(--accent-tint-strong);
+}
+@media (hover: hover) {
+  .look-swatch:hover {
+    box-shadow: inset 0 0 0 2px var(--accent);
+  }
+}
+.look-color-input {
+  flex: none;
+  width: var(--hit);
+  height: var(--hit);
+  min-width: var(--hit);
+  min-height: var(--hit);
+  padding: 2px;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: var(--bg);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+  cursor: pointer;
+}
+
+/* ---------- Collapsible detail sections ---------- */
+
+.look-details {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  min-width: 0;
+  max-width: 100%;
+  border-radius: var(--radius-m);
+  background: var(--surface-raised);
+  box-shadow: inset 0 0 0 1px var(--border);
+  overflow: hidden;
+}
+.look-details > * {
+  min-width: 0;
+  max-width: 100%;
+}
+.look-details-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-width: 0;
+  max-width: 100%;
+  min-height: var(--hit);
+  padding: 0 var(--space-3);
+  color: var(--text);
+  font-size: var(--fs-s);
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color var(--dur) var(--ease);
+}
+.look-details-summary::-webkit-details-marker {
+  display: none;
+}
+.look-details-summary::after {
+  content: '';
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-right: 2px;
+  border-right: 2px solid var(--text-muted);
+  border-bottom: 2px solid var(--text-muted);
+  transform: rotate(45deg);
+  transition: transform var(--dur) var(--ease);
+}
+.look-details[open] > .look-details-summary::after {
+  transform: rotate(-135deg);
+}
+@media (hover: hover) {
+  .look-details-summary:hover {
+    background: var(--surface-hover);
+  }
+}
+.look-details-summary:focus-visible {
+  outline-offset: -2px;
+}
+.look-details-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  min-width: 0;
+  max-width: 100%;
+  padding: 0 var(--space-3) var(--space-3);
+}
+.look-details-body > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* ---------- Custom presets list + save row ---------- */
+
+.look-custom-preset-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  min-width: 0;
+  max-width: 100%;
+}
+.look-custom-preset-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto var(--hit);
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  max-width: 100%;
+  min-height: var(--hit);
+  padding-left: var(--space-2);
+  border-radius: var(--radius-m);
+  background: var(--surface-raised);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+.look-custom-preset-name {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--text);
+  font-size: var(--fs-s);
+  font-weight: 500;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.look-custom-preset-apply {
+  min-width: var(--hit);
+  min-height: var(--hit);
+  padding: 0 var(--space-2);
+  font-size: var(--fs-xs);
+}
+.look-custom-preset-delete {
+  width: var(--hit);
+  height: var(--hit);
+  min-width: var(--hit);
+  min-height: var(--hit);
+  padding: 0;
+  color: var(--text-muted);
+}
+.look-custom-empty {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  line-height: 16px;
+}
+
+.look-save-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  max-width: 100%;
+}
+.look-input {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  min-height: var(--hit);
+  box-sizing: border-box;
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-s);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-s);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+}
+.look-input::placeholder {
+  color: var(--text-disabled);
+}
+.look-save-btn {
+  min-width: var(--hit);
+  min-height: var(--hit);
+  padding: 0 var(--space-3);
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+}

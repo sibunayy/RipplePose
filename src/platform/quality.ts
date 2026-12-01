@@ -21,6 +21,18 @@ export const MAX_SHADOW_CASTERS: Record<Level, number> = { low: 1, medium: 2, hi
 /** Whether depth-of-field post-processing is allowed at each quality level. */
 export const DOF_ALLOWED: Record<Level, boolean> = { low: false, medium: true, high: true, ultra: true };
 
+/** Whether SSAO post-processing is allowed at each quality level. */
+export const SSAO_ALLOWED: Record<Level, boolean> = { low: false, medium: true, high: true, ultra: true };
+
+/** Whether bloom post-processing is allowed at each quality level. */
+export const BLOOM_ALLOWED: Record<Level, boolean> = { low: false, medium: true, high: true, ultra: true };
+
+/** DPR cap for the post-processing composer at each quality level. */
+export const COMPOSER_DPR_CAP: Record<Level, number> = { low: 1.0, medium: 1.0, high: 1.5, ultra: 2.0 };
+
+/** DPR cap for line-art rendering at each quality level. */
+export const LINE_ART_DPR_CAP: Record<Level, number> = { low: 1.0, medium: 1.25, high: 1.5, ultra: 2.0 };
+
 /** Point-light cubemap shadow resolution (kept <=512 to stay safe on iPad memory). */
 export const POINT_SHADOW_MAP: Record<Level, number> = { low: 256, medium: 512, high: 512, ultra: 512 };
 

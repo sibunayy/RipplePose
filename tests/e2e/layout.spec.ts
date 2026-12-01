@@ -192,11 +192,13 @@ test('all interactive controls are ≥44×44', async ({ page, isMobile }) => {
       }
     }
     if (tab === 'studio') {
-      const camSubtab = page.getByTestId('studio-subtab-camera');
-      await camSubtab.scrollIntoViewIfNeeded();
-      await camSubtab.click();
-      await expect(camSubtab).toHaveAttribute('aria-selected', 'true');
-      await check();
+      for (const sub of ['camera', 'look'] as const) {
+        const subBtn = page.getByTestId(`studio-subtab-${sub}`);
+        await subBtn.scrollIntoViewIfNeeded();
+        await subBtn.click();
+        await expect(subBtn).toHaveAttribute('aria-selected', 'true');
+        await check();
+      }
     }
   }
   expect(errors).toEqual([]);
@@ -516,7 +518,7 @@ test('a slider drag ends only with its own pointer', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test('Studio Light & Camera tabs have zero horizontal overflow and 6 tabs fit cleanly with >=44px targets', async ({
+test('Studio Light, Camera & Look tabs have zero horizontal overflow and 6 tabs fit cleanly with >=44px targets', async ({
   page,
 }) => {
   const expectNoHorizontalOverflow = async () => {
@@ -573,8 +575,22 @@ test('Studio Light & Camera tabs have zero horizontal overflow and 6 tabs fit cl
     await settled(page);
     await expectSixTabsFit();
 
+    const quickSaveBtn = page.getByTestId('quick-save-png');
+    await expect(quickSaveBtn).toBeVisible();
+    const qsBox = (await quickSaveBtn.boundingBox())!;
+    expect(qsBox.width).toBeGreaterThanOrEqual(44);
+    expect(qsBox.height).toBeGreaterThanOrEqual(44);
+
     await studioTab.click();
     await expect(studioTab).toHaveAttribute('aria-selected', 'true');
+
+    for (const sub of ['light', 'camera', 'look'] as const) {
+      const subBtn = page.getByTestId(`studio-subtab-${sub}`);
+      const subBox = (await subBtn.boundingBox())!;
+      expect(subBox.width, `studio-subtab-${sub} width >= 44`).toBeGreaterThanOrEqual(44);
+      expect(subBox.height, `studio-subtab-${sub} height >= 44`).toBeGreaterThanOrEqual(44);
+    }
+
     const lightSubtab = page.getByTestId('studio-subtab-light');
     await lightSubtab.click();
     await expect(lightSubtab).toHaveAttribute('aria-selected', 'true');
@@ -586,6 +602,13 @@ test('Studio Light & Camera tabs have zero horizontal overflow and 6 tabs fit cl
     await camSubtab.click();
     await expect(camSubtab).toHaveAttribute('aria-selected', 'true');
     await expect(page.getByTestId('camera-panel')).toBeVisible();
+    await settled(page);
+    await expectNoHorizontalOverflow();
+
+    const lookSubtab = page.getByTestId('studio-subtab-look');
+    await lookSubtab.click();
+    await expect(lookSubtab).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByTestId('look-panel')).toBeVisible();
     await settled(page);
     await expectNoHorizontalOverflow();
   };

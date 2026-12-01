@@ -1,5 +1,49 @@
 # Changelog
 
+## Phase 5 — Look (+ Quick Save PNG)
+
+### What's new
+
+- **Studio → Look:** the Studio tab now has a **Light / Camera / Look** switch at the top, so lighting, shooting and styling all live together in one tidy place. The main tab bar stays at 6 tabs (Scene, Pose, Hands, Library, Body, Studio), so nothing gets squeezed on iPad or iPhone.
+- **7 rendering styles**, one tap each. **Shaded** (your normal full studio look), **Clay** (matte clay with 4 shade swatches — Warm Clay, Cool Stone, Terracotta and Charcoal — plus your own colour picker), **Toon** (stepped cel shading with an adjustable **Ink outline strength** slider), **Line Art**, **Silhouette**, **Normals** and **Depth**.
+- **Line Art** draws crisp ink edges from the actual shape of the figure — depth edges and surface contours, not a lazy outline traced around the outside. You get **Line thickness** and **Detail sensitivity** sliders, separate **Ink** and **Paper** colour pickers, and 3 one-tap colour presets: **Black on Cream**, **Blueprint Blue**, and **Sepia on Warm**.
+- **Silhouette** gives you a flat figure against a solid background, with separate **Figure** and **Background** colour pickers and a one-tap **Invert Figure & Background** button — perfect for quick blocking and value studies.
+- **6 built-in Look Presets**, one tap each: **Studio Clean** (the default, neutral ACES studio look), **Cinematic** (filmic AgX contrast, warm highlights, subtle glow and grain), **Noir** (high-contrast monochrome with deep shadows and grain), **Comic Ink** (crisp ink line art on warm paper), **Soft Portrait** (gentle warmth, soft contrast, subtle glow) and **Anime Cel** (vibrant cel shading with crisp outlines).
+- **Save your own Looks.** Open **My Saved Looks**, type a name in **Name this look…**, tap **Save**, and your current Look is kept safely on your device. Tap **Apply** to bring it back any time, or the bin button to delete it. Up to 24 saved Looks.
+- **Tone & Exposure:** choose **ACES Filmic**, **AgX**, **Neutral** or **Reinhard** tone mapping, then slide **Exposure** from −2 to +2 EV.
+- **Colour Grading:** **Warmth**, **Tint**, **Saturation**, **Contrast**, **Shadows** and **Highlights**, with a **Reset Grade** button to undo just the colour tweaks.
+- **Glow & Contact Depth:** **Soft Glow (Bloom)** with **Glow strength**, **Glow threshold** and **Glow spread**; **Contact Depth (SSAO)** for soft shading where things meet; and **Focus Blur (Depth of Field)**, which stays in sync with the Camera tab's depth of field so you only switch it once.
+- **Lens & Film Finish:** **Vignette**, **Film grain**, **Chromatic aberration** and **Sharpen** — the little finishing touches that make a render feel photographed rather than computer-made.
+- **No slowdown when you're not using it.** In plain **Studio Clean** mode the app skips all the extra rendering work entirely, so your default view stays as quick as it was before. Effects only switch on when you actually use them. **Reset Look to Studio Clean** puts everything back in one tap.
+- **1-tap Save PNG:** a **Save PNG** button now sits right on your main toolbar, and again at the top of Studio → Look. It captures your exact active Look, cropped to your Viewfinder frame, so what you see is what you get. Flip on **Transparent background** for a cut-out PNG, then use the iPad Share Sheet to drop it straight into Photos, Files, Procreate or Messages — on a desktop it just downloads.
+- **Smooth upgrade:** any Phase 4 scene you already saved opens and quietly upgrades to Phase 5 the first time you load it, with your pose, props, lights and camera intact.
+
+### Not done yet
+
+Coming in Phase 6 — Export & Save: multi-layer exports (one layer per character or prop), layered `.psd` files, ZIP bundles of PNGs, 2× and 4× upscaling, and `.ripplepose` project files with a projects gallery. Phase 5's **Save PNG** gives you one flattened picture of what's on screen; Phase 6 is for handing finished layers to Procreate or Photoshop.
+
+Known limits for now:
+
+- **Soft Glow (Bloom)**, **Contact Depth (SSAO)** and **Focus Blur (Depth of Field)** pause automatically on **Low** picture quality, so slower or smaller devices stay smooth. The panel tells you when that's happening. Switch to Medium or higher to use them.
+- **Focus Blur** only works in **Perspective** view — switch off Orthographic to use it.
+- **Tone & Exposure** and colour grading apply to **Shaded**, **Clay** and **Toon**. The diagnostic styles (Line Art, Silhouette, Normals, Depth) are deliberately flat, so those controls are greyed out there.
+- **Save PNG** captures the screen at your Viewfinder's size. Very large frames take a moment longer on older iPads.
+
+### Try this on your iPad
+
+1. Open https://sibunayy.github.io/RipplePose/ on your iPad, then tap **Studio** and switch the top toggle to **Look**. You should see **Save PNG**, **Look Presets**, **Rendering Style**, **Tone & Exposure**, and the fold-out effect sections.
+2. Tap **Line Art**. The figure should turn into clean ink lines on paper. Slide **Line thickness** up and down, then **Detail sensitivity** — more detail should pick up smaller creases and folds.
+3. Try the **Black on Cream**, **Blueprint Blue** and **Sepia on Warm** chips, then change the **Ink** and **Paper** colours yourself.
+4. Tap **Toon**, then slide **Ink outline strength** from 0% to 100% — the outline should appear and thicken.
+5. Tap **Silhouette**, then **Invert Figure & Background**. The two colours should swap instantly.
+6. Tap **Clay** and try the **Warm Clay**, **Cool Stone**, **Terracotta** and **Charcoal** swatches, then pick your own colour.
+7. Go back to the presets and tap **Cinematic**, then **Noir**, then **Comic Ink**, then **Anime Cel**. Each should visibly change the whole picture, and the one you picked should stay highlighted.
+8. Open **Colour Grading**, drag **Saturation** to 0%, then tap **Reset Grade** — the colour should come back.
+9. Tweak a Look you like, open **My Saved Looks**, type a name, and tap **Save**. Force-quit the app, reopen it, and your saved Look should still be there. Tap **Apply** to bring it back.
+10. Frame a nice shot with the Viewfinder, then tap **Save PNG** on the toolbar. The iPad Share Sheet should appear — choose **Save Image** to drop it into Photos, or send it to Procreate.
+11. Turn on **Transparent background** in Studio → Look, then tap **Save PNG** again and save it to Photos. The background should be see-through.
+12. On a desktop browser, tap **Save PNG** — the file should just download.
+
 ## Phase 4 — Light & Camera
 
 ### What's new

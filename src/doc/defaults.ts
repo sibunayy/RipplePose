@@ -1,4 +1,4 @@
-import type { BodyParams, CameraState, LightingState, PosingSettings, Quat, SceneDoc, Vec3 } from './types';
+import type { BodyParams, CameraState, LightingState, LookState, PosingSettings, Quat, SceneDoc, Vec3 } from './types';
 import type { HumanBone } from '../rig/humanBones';
 
 export const DEFAULT_POSING: PosingSettings = {
@@ -125,9 +125,55 @@ export function createDefaultCamera(): CameraState {
   };
 }
 
+export function createDefaultLook(): LookState {
+  return {
+    preset: 'default',
+    style: 'shaded',
+    clayColor: '#c4beb5',
+    toonEdgeStrength: 0.65,
+    silhouetteColor: '#14161a',
+    silhouetteBgColor: '#f0ede6',
+    depthNear: 0.4,
+    depthFar: 10,
+    lineArt: {
+      thickness: 1.25,
+      sensitivity: 0.55,
+      inkColor: '#14161a',
+      paperColor: '#f4f1ea',
+    },
+    toneMapping: 'aces',
+    exposure: 0,
+    grade: {
+      temperature: 0,
+      tint: 0,
+      saturation: 1,
+      contrast: 1,
+      lift: 0,
+      gain: 1,
+    },
+    post: {
+      bloom: {
+        enabled: false,
+        strength: 0.35,
+        threshold: 0.85,
+        radius: 0.4,
+      },
+      ssao: {
+        enabled: false,
+        intensity: 0.55,
+        radius: 0.3,
+      },
+      vignette: 0,
+      grain: 0,
+      chromaticAberration: 0,
+      sharpen: 0,
+    },
+  };
+}
+
 export function createDefaultDoc(): SceneDoc {
   return {
-    schemaVersion: 4,
+    schemaVersion: 5,
     objects: {
       'char-1': {
         kind: 'character',
@@ -148,6 +194,7 @@ export function createDefaultDoc(): SceneDoc {
     order: ['char-1'],
     camera: createDefaultCamera(),
     lighting: createDefaultLighting(),
+    look: createDefaultLook(),
     posing: { ...DEFAULT_POSING },
     environment: 'studio',
     grid: true,

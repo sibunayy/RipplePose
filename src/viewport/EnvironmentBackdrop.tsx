@@ -16,6 +16,7 @@ export function EnvironmentBackdrop() {
   const [env, setEnv] = useState<BuiltEnvironment | null>(null);
   useLayoutEffect(() => {
     const created = buildEnvironment(environment);
+    created.group.userData.lookRole = 'backdrop';
     setEnv(created);
     return () => {
       created.dispose();
@@ -30,23 +31,25 @@ export function EnvironmentBackdrop() {
     <>
       {env && <ambientLight color={env.meta.ambientTint} intensity={env.meta.ambientIntensity * moodScale} />}
       {env && env.group.children.length > 0 && <primitive object={env.group} />}
-      <mesh rotation-x={-Math.PI / 2} receiveShadow>
+      <mesh rotation-x={-Math.PI / 2} receiveShadow userData={{ lookRole: 'helper' }}>
         <planeGeometry args={[30, 30]} />
         <shadowMaterial transparent opacity={0.28} />
       </mesh>
       {showGrid && (
-        <Grid
-          position={[0, 0.0005, 0]}
-          infiniteGrid
-          cellSize={0.25}
-          cellThickness={0.6}
-          cellColor="#3a3f47"
-          sectionSize={1}
-          sectionThickness={1}
-          sectionColor="#4d5560"
-          fadeDistance={22}
-          fadeStrength={1.5}
-        />
+        <group userData={{ lookRole: 'helper' }}>
+          <Grid
+            position={[0, 0.0005, 0]}
+            infiniteGrid
+            cellSize={0.25}
+            cellThickness={0.6}
+            cellColor="#3a3f47"
+            sectionSize={1}
+            sectionThickness={1}
+            sectionColor="#4d5560"
+            fadeDistance={22}
+            fadeStrength={1.5}
+          />
+        </group>
       )}
     </>
   );

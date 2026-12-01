@@ -4,6 +4,27 @@ import type { HitTarget, PointerSample } from '../input/gestureArbiter';
 import type { HumanBone } from '../rig/humanBones';
 import type { ViewfinderRect } from './cameraMath';
 
+export interface CapturePngOptions {
+  transparent?: boolean;
+}
+
+export interface CapturePngResult {
+  blob: Blob;
+  width: number;
+  height: number;
+  hasTransparentPixels: boolean;
+}
+
+export interface LookPipelineState {
+  composerActive: boolean;
+  postFboActive: boolean;
+  normalDepthActive: boolean;
+  ssaoActive: boolean;
+  bloomActive: boolean;
+  dofActive: boolean;
+  finishActive: boolean;
+}
+
 /** Access to the live viewport for code outside the R3F tree (UI, test hooks, later tools). */
 export interface ViewportBridge {
   getCamera(): THREE.Camera;
@@ -32,6 +53,10 @@ export interface ViewportBridge {
    * returns a WebP (or PNG fallback) data URL, and releases the 2D canvas immediately.
    */
   captureThumbnail(width?: number, height?: number): string | null;
+  /** Captures the active viewfinder region as a PNG blob (with optional transparent background). */
+  capturePng?: (opts?: CapturePngOptions) => Promise<CapturePngResult | null>;
+  /** Reports which Look post-processing passes are currently active. */
+  getLookPipelineState?: () => LookPipelineState;
 }
 
 export interface RendererInfo {

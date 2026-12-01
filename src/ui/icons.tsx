@@ -508,3 +508,33 @@ export const OrthoIcon = () => (
     <path d="M10 10v7" />
   </Glyph>
 );
+
+/* ---------- Phase 5 Look: styling, export & confirmation ---------- */
+
+/** Painter's palette with a sparkle: the Look sub-tab and its style presets. */
+export const LookIcon = () => (
+  <Glyph>
+    <path d="M10 3.2a6.8 6.8 0 1 0 0 13.6 1.9 1.9 0 0 0 1.5-3.1 1.7 1.7 0 0 1 1.3-2.8h1.6a2.4 2.4 0 0 0 2.4-2.4A6.6 6.6 0 0 0 10 3.2z" />
+    <circle cx="6.7" cy="8.2" r="0.9" />
+    <circle cx="9.7" cy="6.4" r="0.9" />
+    <circle cx="13.1" cy="7.6" r="0.9" />
+  </Glyph>
+);
+
+/** Framed photo with a down arrow: save the shot as a PNG. */
+export const ExportPngIcon = () => (
+  <Glyph>
+    <path d="M3.4 5.8a1.8 1.8 0 0 1 1.8-1.8h9.6a1.8 1.8 0 0 1 1.8 1.8v8.4a1.8 1.8 0 0 1-1.8 1.8H5.2a1.8 1.8 0 0 1-1.8-1.8z" />
+    <path d="m4.4 12.6 2.7-3 2.1 2.3 1.8-2 2.6 3.2" />
+    <circle cx="11.9" cy="7.4" r="1.1" />
+    <path d="M10 12.4v4.8" />
+    <path d="m8 15.4 2 2 2-2" />
+  </Glyph>
+);
+
+/** A crisp tick: confirms a saved preset or a completed export. */
+export const CheckIcon = () => (
+  <Glyph>
+    <path d="m4.6 10.4 3.4 3.4 7.4-7.6" />
+  </Glyph>
+);

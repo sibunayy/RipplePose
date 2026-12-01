@@ -12,7 +12,7 @@ export type JointMenu = { x: number; y: number; objectId: string; bone: HumanBon
 /** Sections of the shared inspector, in the right panel and the bottom sheet. */
 export type InspectorTab = 'scene' | 'pose' | 'hands' | 'library' | 'body' | 'studio';
 
-export type StudioSubTab = 'light' | 'camera';
+export type StudioSubTab = 'light' | 'camera' | 'look';
 export type CanvasTool = 'pose' | 'dragLight' | 'tapFocus';
 export type CameraMode = 'shot' | 'free';
 
@@ -53,6 +53,10 @@ interface UiState {
   cameraMode: CameraMode;
   /** Ephemeral Free camera pose when `cameraMode === 'free'`. */
   freeCamera: FreeCameraState | null;
+  /** Phase 5 Look: export PNGs with a transparent background. View-only, never saved. */
+  transparentPng: boolean;
+  /** True while a Quick Save PNG export is running, for the button's busy state. */
+  exportingPng: boolean;
   setFocusMode: (on: boolean) => void;
   setPanelOpen: (open: boolean) => void;
   setSheet: (s: SheetSnap) => void;
@@ -68,6 +72,8 @@ interface UiState {
   setCanvasTool: (tool: CanvasTool) => void;
   setCameraMode: (mode: CameraMode) => void;
   setFreeCamera: (cam: FreeCameraState | null) => void;
+  setTransparentPng: (v: boolean) => void;
+  setExportingPng: (v: boolean) => void;
 }
 
 /** View-only UI state: never saved, never in undo history. */
@@ -85,6 +91,8 @@ export const useUi = create<UiState>((set) => ({
   canvasTool: 'pose',
   cameraMode: 'shot',
   freeCamera: null,
+  transparentPng: false,
+  exportingPng: false,
   setFocusMode: (focusMode) => set({ focusMode, menu: null }),
   setPanelOpen: (panelOpen) => set({ panelOpen }),
   setSheet: (sheet) => set({ sheet }),
@@ -113,4 +121,6 @@ export const useUi = create<UiState>((set) => ({
     })),
   setCameraMode: (cameraMode) => set({ cameraMode }),
   setFreeCamera: (freeCamera) => set({ freeCamera }),
+  setTransparentPng: (transparentPng) => set({ transparentPng }),
+  setExportingPng: (exportingPng) => set({ exportingPng }),
 }));

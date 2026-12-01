@@ -1,19 +1,21 @@
-import { Component, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Component, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from 'react';
 import * as THREE from 'three';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { ContactShadows } from '@react-three/drei';
 import { getAnimalJointScreenPoints, getAnimalVersion } from '../character/AnimalFigure';
 import { Mannequin, getJointObject, getJointScreenPoints, getSkeletonVersion } from '../character/Mannequin';
+import { computeExportCropRect, hasAnyTransparentPixel, rgbaPixelsToPngBlob } from '../export/quickPng';
 import { HIT_RADIUS, createGestureArbiter, type HitTarget, type PointerSample } from '../input/gestureArbiter';
 import { useCanvasInput, type IntentHandlers } from '../input/useCanvasInput';
+import { needsComposer } from '../look/presets';
 import { guardContextLoss, retireRestoredRenderer, watchContextLoss } from '../platform/contextLoss';
 import {
   CONTACT_SHADOW_MIN_FRAMES,
   CONTACT_SHADOW_RESOLUTION,
-  DOF_ALLOWED,
   QUALITY,
   createMotionGate,
   detectDevice,
+  isMobileUA,
   pickQuality,
   readRendererName,
   useQuality,
@@ -35,12 +37,19 @@ import { notify } from '../ui/notify';
 import { useUi } from '../ui/uiStore';
 import { createCameraRig, type CameraRig, type RigCamera } from './cameraRig';
 import { computeViewfinderRect, focalLengthToFovDeg } from './cameraMath';
-import { DofComposer } from './DofComposer';
 import { EnvironmentBackdrop } from './EnvironmentBackdrop';
 import { gizmoRingDistance, hitGizmo } from './gizmoMath';
 import { HdriEnvironment } from './HdriEnvironment';
 import { beginIkHandleDrag, getActivePoleScreenPoint, getIkHandleScreenPoints, ikUi } from './ikDrag';
 import { JointHandles } from './JointHandles';
+import {
+  LookComposer,
+  ToneMappingSync,
+  computeLookPipelineState,
+  renderDirectLookFrame,
+  type LookRenderHook,
+} from './LookComposer';
+import { LookMaterialCache } from './lookMaterials';
 import { pickAnimalJoint, pickIkHandle, pickJoint, pickPoleHandle, resolveHit, TIE_PX, type IkHitInfo } from './pickJoint';
 import { RotateGizmo, beginGizmoDrag, computeGizmoLayout, gizmoUi, type GizmoDrag } from './RotateGizmo';
 import { SceneLights } from './SceneLights';
@@ -255,7 +264,7 @@ type ActiveDrag =
   | { kind: 'dragLight'; lightId: string };
 
 /** Owns the camera rig, the gesture arbiter and the canvas input wiring. */
-function Controller() {
+function Controller({ lookRenderHookRef }: { lookRenderHookRef: MutableRefObject<LookRenderHook | null> }) {
   const canvas = useThree((s) => s.gl.domElement);
   const size = useThree((s) => s.size);
   const get = useThree((s) => s.get);
@@ -718,7 +727,11 @@ function Controller() {
       countPaintedPixels: () => {
         const { gl, scene, camera } = get();
         // Draw and read in one task: the drawing buffer is only guaranteed until the frame is presented.
-        gl.render(scene, camera);
+        if (lookRenderHookRef.current) {
+          lookRenderHookRef.current();
+        } else {
+          gl.render(scene, camera);
+        }
         const ctx = gl.getContext();
         const w = ctx.drawingBufferWidth;
         const h = ctx.drawingBufferHeight;
@@ -734,7 +747,11 @@ function Controller() {
         if (width <= 0 || height <= 0) return null;
         const { gl, scene, camera } = get();
         if (gl.getContext().isContextLost()) return null;
-        gl.render(scene, camera);
+        if (lookRenderHookRef.current) {
+          lookRenderHookRef.current();
+        } else {
+          gl.render(scene, camera);
+        }
         const src = gl.domElement;
         const srcW = src.width;
         const srcH = src.height;
@@ -777,9 +794,75 @@ function Controller() {
           thumb.height = 0;
         }
       },
+      getLookPipelineState: () => {
+        const doc = useScene.getState().doc;
+        const level = useQuality.getState().level;
+        return computeLookPipelineState(doc.look, doc.camera.dof, doc.camera.projection, level);
+      },
+      capturePng: async (opts) => {
+        const { gl, scene, camera, size: curSize } = get();
+        if (gl.getContext().isContextLost()) return null;
+        if (curSize.width <= 0 || curSize.height <= 0) return null;
+
+        const doc = useScene.getState().doc;
+        const exportDpr = Math.min(window.devicePixelRatio || 1, 2);
+        let bufW = Math.max(1, Math.round(curSize.width * exportDpr));
+        let bufH = Math.max(1, Math.round(curSize.height * exportDpr));
+        const mobile =
+          typeof navigator !== 'undefined' &&
+          isMobileUA(navigator.userAgent ?? '', navigator.maxTouchPoints ?? 0);
+        if (mobile) {
+          const maxSide = Math.max(bufW, bufH);
+          if (maxSide > 2048) {
+            const scale = 2048 / maxSide;
+            bufW = Math.max(1, Math.round(bufW * scale));
+            bufH = Math.max(1, Math.round(bufH * scale));
+          }
+        }
+
+        const vf = computeViewfinderRect(curSize, doc.camera.frame);
+        const crop = computeExportCropRect(
+          { width: bufW, height: bufH },
+          { width: curSize.width, height: curSize.height },
+          vf,
+        );
+
+        const exportRT = new THREE.WebGLRenderTarget(bufW, bufH, {
+          type: THREE.UnsignedByteType,
+          format: THREE.RGBAFormat,
+        });
+        const pixels = new Uint8Array(crop.width * crop.height * 4);
+        let tempCache: LookMaterialCache | null = null;
+
+        try {
+          const transparent = Boolean(opts?.transparent);
+          if (lookRenderHookRef.current) {
+            lookRenderHookRef.current({ targetRT: exportRT, hideHelpers: true, transparent });
+          } else {
+            tempCache = new LookMaterialCache();
+            renderDirectLookFrame(gl, scene, camera, doc.look, tempCache, {
+              targetRT: exportRT,
+              hideHelpers: true,
+              transparent,
+            });
+          }
+          gl.readRenderTargetPixels(exportRT, crop.x, crop.y, crop.width, crop.height, pixels);
+        } finally {
+          tempCache?.dispose();
+          exportRT.dispose();
+        }
+
+        const blob = await rgbaPixelsToPngBlob(pixels, crop.width, crop.height);
+        return {
+          blob,
+          width: crop.width,
+          height: crop.height,
+          hasTransparentPixels: hasAnyTransparentPixel(pixels),
+        };
+      },
     });
     return () => setViewportBridge(null);
-  }, [get, canvas, rig, saveCamera]);
+  }, [get, canvas, rig, saveCamera, lookRenderHookRef]);
 
   return null;
 }
@@ -850,16 +933,18 @@ function GroundShadows() {
   });
 
   return (
-    <ContactShadows
-      key={`${level}:${scale}:${center[0]}:${center[2]}`}
-      position={[center[0], 0.001, center[2]]}
-      scale={scale}
-      opacity={0.55}
-      blur={2.4}
-      far={1.6}
-      frames={1}
-      resolution={CONTACT_SHADOW_RESOLUTION[level]}
-    />
+    <group userData={{ lookRole: 'helper' }}>
+      <ContactShadows
+        key={`${level}:${scale}:${center[0]}:${center[2]}`}
+        position={[center[0], 0.001, center[2]]}
+        scale={scale}
+        opacity={0.55}
+        blur={2.4}
+        far={1.6}
+        frames={1}
+        resolution={CONTACT_SHADOW_RESOLUTION[level]}
+      />
+    </group>
   );
 }
 
@@ -961,10 +1046,15 @@ type ViewStatus = 'ok' | 'restoring' | 'stuck';
 export function Viewport() {
   const fov = focalLengthToFovDeg(useScene.getState().doc.camera.focalLengthMm);
   const level = useQuality((s) => s.level);
-  const dofEnabled = useScene((s) => s.doc.camera.dof.enabled);
+  const look = useScene((s) => s.doc.look);
+  const dof = useScene((s) => s.doc.camera.dof);
   const projection = useScene((s) => s.doc.camera.projection);
   const cameraMode = useUi((s) => s.cameraMode);
-  const dofActive = dofEnabled && projection === 'perspective' && DOF_ALLOWED[level];
+  const composerActive = needsComposer(look, dof, projection, level);
+  const lookRenderHookRef = useRef<LookRenderHook | null>(null);
+  const registerLookHook = useCallback((hook: LookRenderHook | null) => {
+    lookRenderHookRef.current = hook;
+  }, []);
   const [status, setStatus] = useState<ViewStatus>('ok');
   // A new key builds a new canvas, renderer and GL context; the scene rebuilds from the doc.
   const [canvasKey, setCanvasKey] = useState(0);
@@ -996,8 +1086,9 @@ export function Viewport() {
         <Characters />
         <SceneObjects />
         {cameraMode === 'free' && <ShotCameraHelper />}
-        <Controller />
-        {dofActive && <DofComposer />}
+        <Controller lookRenderHookRef={lookRenderHookRef} />
+        <ToneMappingSync />
+        {composerActive && <LookComposer onRegisterRenderHook={registerLookHook} />}
         <QualityProbe />
         <DprGovernor />
         <ContextWatcher onLost={onLost} onRestored={onRestored} onStuck={onStuck} />

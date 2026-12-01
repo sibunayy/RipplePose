@@ -169,7 +169,7 @@ export function ShotCameraHelper() {
   }, [geometry, material, coneGeometry, coneMaterial]);
 
   return (
-    <group ref={groupRef} userData={{ noSurfaceRaycast: true }}>
+    <group ref={groupRef} userData={{ noSurfaceRaycast: true, lookRole: 'helper' }}>
       <lineSegments geometry={geometry} material={material} userData={{ noSurfaceRaycast: true }} />
       <mesh geometry={coneGeometry} material={coneMaterial} userData={{ noSurfaceRaycast: true }} />
     </group>

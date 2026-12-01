@@ -1,6 +1,7 @@
 import {
   createDefaultCamera,
   createDefaultLighting,
+  createDefaultLook,
   DEFAULT_BODY,
   DEFAULT_POSING,
   IDENTITY_ROTATION,
@@ -28,6 +29,8 @@ import type {
   LightRole,
   LightSpec,
   LimbId,
+  LookPresetId,
+  LookState,
   OverlayState,
   PinEffector,
   PinTarget,
@@ -38,7 +41,9 @@ import type {
   Quat,
   SceneDoc,
   SceneObject,
+  ToneMappingMode,
   Vec3,
+  ViewportStyle,
 } from './types';
 import {
   ANIMAL_SPECIES,
@@ -48,11 +53,14 @@ import {
   LIGHT_KINDS,
   LIGHT_ROLES,
   LIGHTING_PRESET_IDS,
+  LOOK_PRESET_IDS,
   PROP_KINDS,
+  TONE_MAPPING_MODES,
+  VIEWPORT_STYLES,
 } from './types';
 import { HUMAN_BONES, type HumanBone } from '../rig/humanBones';
 
-export const CURRENT_SCHEMA = 4;
+export const CURRENT_SCHEMA = 5;
 
 const isObj = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -152,6 +160,14 @@ export const MIGRATIONS: Record<number, (d: any) => any> = {
       lighting: isObj(d?.lighting) ? d.lighting : createDefaultLighting(),
     };
   },
+  /**
+   * v4 → v5: adds scene-wide look state (viewport style, tone mapping, color grade, post effects).
+   */
+  4: (d) => ({
+    ...d,
+    schemaVersion: 5,
+    look: isObj(d?.look) ? d.look : createDefaultLook(),
+  }),
 };
 
 export type ParseResult =
@@ -170,6 +186,9 @@ const LIGHT_KIND_SET = new Set<string>(LIGHT_KINDS);
 const HDRI_SET = new Set<string>(HDRI_IDS);
 const LIGHTING_PRESET_SET = new Set<string>(LIGHTING_PRESET_IDS);
 const FRAME_PRESET_SET = new Set<string>(FRAME_PRESET_IDS);
+const VIEWPORT_STYLE_SET = new Set<string>(VIEWPORT_STYLES);
+const TONE_MAPPING_SET = new Set<string>(TONE_MAPPING_MODES);
+const LOOK_PRESET_SET = new Set<string>(LOOK_PRESET_IDS);
 const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 
 const SCALE_MIN = 0.05;
@@ -451,6 +470,76 @@ function parseLighting(raw: unknown): LightingState {
   };
 }
 
+function parseHexColor(raw: unknown, fallback: string): string {
+  return typeof raw === 'string' && HEX_COLOR_RE.test(raw) ? raw : fallback;
+}
+
+export function parseLook(raw: unknown): LookState {
+  const d = createDefaultLook();
+  if (!isObj(raw)) return d;
+  const la = isObj(raw.lineArt) ? raw.lineArt : {};
+  const g = isObj(raw.grade) ? raw.grade : {};
+  const p = isObj(raw.post) ? raw.post : {};
+  const bl = isObj(p.bloom) ? p.bloom : {};
+  const ss = isObj(p.ssao) ? p.ssao : {};
+
+  const depthNear = clamp(raw.depthNear, 0.05, 20, d.depthNear);
+  const depthFar = Math.max(depthNear + 0.1, clamp(raw.depthFar, 0.5, 80, d.depthFar));
+
+  return {
+    preset:
+      typeof raw.preset === 'string' && (raw.preset === 'custom' || LOOK_PRESET_SET.has(raw.preset))
+        ? (raw.preset as LookPresetId | 'custom')
+        : d.preset,
+    style:
+      typeof raw.style === 'string' && VIEWPORT_STYLE_SET.has(raw.style)
+        ? (raw.style as ViewportStyle)
+        : d.style,
+    clayColor: parseHexColor(raw.clayColor, d.clayColor),
+    toonEdgeStrength: clamp(raw.toonEdgeStrength, 0, 1, d.toonEdgeStrength),
+    silhouetteColor: parseHexColor(raw.silhouetteColor, d.silhouetteColor),
+    silhouetteBgColor: parseHexColor(raw.silhouetteBgColor, d.silhouetteBgColor),
+    depthNear,
+    depthFar,
+    lineArt: {
+      thickness: clamp(la.thickness, 0.5, 3, d.lineArt.thickness),
+      sensitivity: clamp(la.sensitivity, 0.1, 1, d.lineArt.sensitivity),
+      inkColor: parseHexColor(la.inkColor, d.lineArt.inkColor),
+      paperColor: parseHexColor(la.paperColor, d.lineArt.paperColor),
+    },
+    toneMapping:
+      typeof raw.toneMapping === 'string' && TONE_MAPPING_SET.has(raw.toneMapping)
+        ? (raw.toneMapping as ToneMappingMode)
+        : d.toneMapping,
+    exposure: clamp(raw.exposure, -2, 2, d.exposure),
+    grade: {
+      temperature: clamp(g.temperature, -1, 1, d.grade.temperature),
+      tint: clamp(g.tint, -1, 1, d.grade.tint),
+      saturation: clamp(g.saturation, 0, 2, d.grade.saturation),
+      contrast: clamp(g.contrast, 0.5, 1.8, d.grade.contrast),
+      lift: clamp(g.lift, -0.3, 0.3, d.grade.lift),
+      gain: clamp(g.gain, 0.5, 1.5, d.grade.gain),
+    },
+    post: {
+      bloom: {
+        enabled: typeof bl.enabled === 'boolean' ? bl.enabled : d.post.bloom.enabled,
+        strength: clamp(bl.strength, 0, 2, d.post.bloom.strength),
+        threshold: clamp(bl.threshold, 0, 1.5, d.post.bloom.threshold),
+        radius: clamp(bl.radius, 0, 1, d.post.bloom.radius),
+      },
+      ssao: {
+        enabled: typeof ss.enabled === 'boolean' ? ss.enabled : d.post.ssao.enabled,
+        intensity: clamp(ss.intensity, 0, 1.5, d.post.ssao.intensity),
+        radius: clamp(ss.radius, 0.05, 1, d.post.ssao.radius),
+      },
+      vignette: clamp(p.vignette, 0, 1, d.post.vignette),
+      grain: clamp(p.grain, 0, 1, d.post.grain),
+      chromaticAberration: clamp(p.chromaticAberration, 0, 1, d.post.chromaticAberration),
+      sharpen: clamp(p.sharpen, 0, 1, d.post.sharpen),
+    },
+  };
+}
+
 interface BaseFields {
   id: string;
   name: string;
@@ -608,6 +697,7 @@ export function parseSceneDoc(raw: unknown): ParseResult {
       order,
       camera: parseCamera(data.camera),
       lighting: parseLighting(data.lighting),
+      look: parseLook(data.look),
       posing: parsePosing(data.posing),
       environment: parseEnvironment(data.environment),
       grid: typeof data.grid === 'boolean' ? data.grid : true,

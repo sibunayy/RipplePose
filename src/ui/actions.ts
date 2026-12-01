@@ -1,6 +1,7 @@
 import type {
   AnimalSpecies,
   CameraProjection,
+  ColorGradeState,
   DofState,
   EnvironmentId,
   FramePresetId,
@@ -9,14 +10,20 @@ import type {
   LightSpec,
   LightingPresetId,
   LimbId,
+  LineArtSettings,
+  LookPresetId,
+  LookState,
   OverlayState,
   PinEffector,
   PinTarget,
   PropKind,
   Quat,
+  SceneDoc,
   Vec3,
+  ViewportStyle,
 } from '../doc/types';
 import { characterIn } from '../doc/types';
+import { shareOrDownloadPng } from '../export/quickPng';
 import {
   MAX_LIGHTS,
   addLight,
@@ -27,6 +34,20 @@ import {
   updateLight,
 } from '../lighting/lightOps';
 import { LIGHTING_PRESETS } from '../lighting/presets';
+import {
+  applyCustomLook,
+  applyLookPreset,
+  resetColorGrade,
+  resetLook,
+  setViewportStyle,
+  updateColorGrade,
+  updateLineArt,
+  updateLook,
+  updatePostEffects,
+  type PostEffectsPatch,
+} from '../look/lookOps';
+import { LOOK_PRESETS } from '../look/presets';
+import type { CustomLookPreset } from '../persist/lookPresets';
 import type { HumanBone } from '../rig/humanBones';
 import { clampPose } from '../rig/jointLimits';
 import {
@@ -888,4 +909,111 @@ export function matchShotToFreeAction(): void {
   }
   ui.setCameraMode('shot');
   notify('Shot camera updated');
+}
+
+/* ---------- Phase 5 Look & Quick Save PNG actions ---------- */
+
+/** Switches the viewport rendering style in one undo step. */
+export function setViewportStyleAction(style: ViewportStyle): void {
+  useScene.getState().edit((d) => {
+    setViewportStyle(d, style);
+  });
+}
+
+/** Applies a built-in Look preset in one undo step and announces it. */
+export function applyLookPresetAction(presetId: LookPresetId): void {
+  useScene.getState().edit((d) => {
+    applyLookPreset(d, presetId);
+  });
+  notify(`${LOOK_PRESETS[presetId].label} look`);
+}
+
+/** Applies a user-saved custom Look preset in one undo step and announces it. */
+export function applyCustomLookAction(preset: CustomLookPreset): void {
+  useScene.getState().edit((d) => {
+    applyCustomLook(d, preset.look);
+  });
+  notify(preset.name);
+}
+
+/** Updates top-level Look settings in one undo step. */
+export function updateLookAction(patch: Partial<LookState>): void {
+  useScene.getState().edit((d) => {
+    updateLook(d, patch);
+  });
+}
+
+/** Updates Line Art settings in one undo step. */
+export function updateLineArtAction(patch: Partial<LineArtSettings>): void {
+  useScene.getState().edit((d) => {
+    updateLineArt(d, patch);
+  });
+}
+
+/** Updates Colour Grading settings in one undo step. */
+export function updateColorGradeAction(patch: Partial<ColorGradeState>): void {
+  useScene.getState().edit((d) => {
+    updateColorGrade(d, patch);
+  });
+}
+
+/** Updates post-processing effect settings in one undo step. */
+export function updatePostEffectsAction(patch: PostEffectsPatch): void {
+  useScene.getState().edit((d) => {
+    updatePostEffects(d, patch);
+  });
+}
+
+/** Begins a continuous Look slider drag transaction. */
+export function beginLookSliderEdit(_label?: string): void {
+  useScene.getState().beginEdit();
+}
+
+/** Applies an intermediate Look slider value inside an open transaction (or standalone). */
+export function editLookSlider(fn: (doc: SceneDoc) => void): void {
+  useScene.getState().edit(fn);
+}
+
+/** Commits an open Look slider drag transaction as one undo step. */
+export function commitLookSliderEdit(label: string): void {
+  useScene.getState().commitEdit(label);
+}
+
+/** Resets all Look settings back to Studio Clean in one undo step. */
+export function resetLookAction(): void {
+  useScene.getState().edit((d) => {
+    resetLook(d);
+  });
+  notify('Studio Clean look');
+}
+
+/** Resets only the colour grading sliders in one undo step. */
+export function resetColorGradeAction(): void {
+  useScene.getState().edit((d) => {
+    resetColorGrade(d);
+  });
+  notify('Colour grade reset');
+}
+
+/** Captures the active viewfinder frame as a PNG and shares or downloads it. */
+export async function saveQuickPngAction(opts?: { transparent?: boolean }): Promise<void> {
+  const ui = useUi.getState();
+  if (ui.exportingPng) return;
+  const transparent = opts?.transparent ?? ui.transparentPng;
+  ui.setExportingPng(true);
+  try {
+    const bridge = getViewportBridge();
+    const result = bridge?.capturePng ? await bridge.capturePng({ transparent }) : null;
+    if (!result) {
+      notify("Viewport isn't ready yet");
+      return;
+    }
+    const outcome = await shareOrDownloadPng(result.blob);
+    if (outcome === 'shared') notify('PNG shared');
+    else if (outcome === 'downloaded') notify('PNG saved');
+  } catch {
+    notify('Could not save PNG');
+  } finally {
+    useUi.getState().setExportingPng(false);
+  }
 }

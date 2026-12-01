@@ -57,7 +57,7 @@ describe('parseSceneDoc', () => {
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(r.migrated).toBe(true);
-    expect(r.doc.schemaVersion).toBe(4);
+    expect(r.doc.schemaVersion).toBe(5);
     expect(r.doc.posing).toEqual(DEFAULT_POSING);
     expect(r.doc.camera.position).toEqual(v1.camera.position);
     expect(r.doc.camera.target).toEqual(v1.camera.target);
@@ -95,13 +95,13 @@ describe('parseSceneDoc', () => {
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(r.migrated).toBe(true);
-    expect(r.doc.schemaVersion).toBe(4);
+    expect(r.doc.schemaVersion).toBe(5);
     expect(r.doc.objects['char-1']?.kind).toBe('character');
     expect(r.doc.objects['char-1']?.name).toBe('Legacy');
   });
 
   it('rejects future schemaVersion', () => {
-    const r = parseSceneDoc({ ...createDefaultDoc(), schemaVersion: 5 });
+    const r = parseSceneDoc({ ...createDefaultDoc(), schemaVersion: 6 });
     expect(r.ok).toBe(false);
   });
 
@@ -269,7 +269,7 @@ describe('schema v3 — scene objects', () => {
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(r.migrated).toBe(true);
-    expect(r.doc.schemaVersion).toBe(4);
+    expect(r.doc.schemaVersion).toBe(5);
     const ch = characterIn(r.doc, 'char-1')!;
     expect(ch.rotation).toEqual([0, 0.75, 0]);
     expect(ch.scale).toEqual([1, 1, 1]);

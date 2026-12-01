@@ -10,6 +10,8 @@ import type {
   LightingPresetId,
   LightingState,
   LimbId,
+  LookPresetId,
+  LookState,
   OverlayState,
   PinEffector,
   PosingSettings,
@@ -17,6 +19,7 @@ import type {
   Quat,
   SceneDoc,
   Vec3,
+  ViewportStyle,
 } from './doc/types';
 import { characterIn } from './doc/types';
 import {
@@ -30,6 +33,7 @@ import {
   type TreeRow,
 } from './doc/objectOps';
 import { applyLightingPreset, setHdri as applyHdriPatch } from './lighting/lightOps';
+import { applyLookPreset, setViewportStyle, updateLook } from './look/lookOps';
 import { selectShadowCasterIds } from './lighting/presets';
 import {
   addAnimalToScene,
@@ -47,7 +51,13 @@ import { useScene, type PoseMode, type Selection } from './store/sceneStore';
 import { getAnimalJointScreenPoints } from './character/AnimalFigure';
 import { getJointScreenPoints } from './character/Mannequin';
 import { MAX_FOCAL_MM, MIN_FOCAL_MM, type ViewfinderRect } from './viewport/cameraMath';
-import { getQuality, getViewportBridge, setQuality, type RendererInfo } from './viewport/viewportBridge';
+import {
+  getQuality,
+  getViewportBridge,
+  setQuality,
+  type LookPipelineState,
+  type RendererInfo,
+} from './viewport/viewportBridge';
 import type { Level } from './platform/quality';
 import { computeGizmoLayout } from './viewport/RotateGizmo';
 import { GIZMO_RADIUS_PX } from './viewport/gizmoMath';
@@ -127,6 +137,18 @@ export interface RippleHooks {
   setCameraMode(mode: CameraMode): void;
   setCanvasTool(tool: CanvasTool): void;
   getViewfinderRect(): ViewfinderRect | null;
+  getLook(): LookState;
+  setViewportStyle(style: ViewportStyle): void;
+  applyLookPreset(id: LookPresetId): void;
+  updateLook(patch: Partial<LookState>): void;
+  getLookPipelineState(): LookPipelineState | null;
+  capturePngData(opts?: { transparent?: boolean }): Promise<{
+    width: number;
+    height: number;
+    byteLength: number;
+    hasTransparentPixels: boolean;
+    headerHex: string;
+  } | null>;
 }
 
 declare global {
@@ -297,5 +319,35 @@ export function installTestHooks(): void {
     setCameraMode: (mode) => useUi.getState().setCameraMode(mode),
     setCanvasTool: (tool) => useUi.getState().setCanvasTool(tool),
     getViewfinderRect: () => getViewportBridge()?.getViewfinderRect() ?? null,
+    getLook: () => useScene.getState().doc.look,
+    setViewportStyle: (style) =>
+      useScene.getState().edit((d) => {
+        setViewportStyle(d, style);
+      }),
+    applyLookPreset: (id) =>
+      useScene.getState().edit((d) => {
+        applyLookPreset(d, id);
+      }),
+    updateLook: (patch) =>
+      useScene.getState().edit((d) => {
+        updateLook(d, patch);
+      }),
+    getLookPipelineState: () => getViewportBridge()?.getLookPipelineState?.() ?? null,
+    capturePngData: async (opts) => {
+      const res = await getViewportBridge()?.capturePng?.(opts);
+      if (!res) return null;
+      const buf = await res.blob.arrayBuffer();
+      const bytes = new Uint8Array(buf);
+      const headerHex = Array.from(bytes.slice(0, 4))
+        .map((b) => b.toString(16).padStart(2, '0'))
+        .join('');
+      return {
+        width: res.width,
+        height: res.height,
+        byteLength: bytes.byteLength,
+        hasTransparentPixels: res.hasTransparentPixels,
+        headerHex,
+      };
+    },
   };
 }
