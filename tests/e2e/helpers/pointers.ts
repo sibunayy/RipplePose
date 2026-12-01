@@ -63,10 +63,21 @@ export async function canvasCenter(page: Page): Promise<Pt> {
   });
 }
 
-/** One-finger (or pen) drag from → to in `steps` moves, one frame apart. */
+/**
+ * One-finger (or pen) drag from → to in `steps` moves, one frame apart once past the slop.
+ *
+ * While the pointer is still inside TAP_SLOP_PX (10 px) we wait no frames: on slow
+ * software-WebGL CI frames at iPad resolution a single awaited frame can cost more than
+ * LONG_PRESS_MS (500 ms), so the arbiter sees a long press and never starts a drag.
+ * Past the slop the real intent is already decided, so we resume one frame per move.
+ */
 export async function touchDrag(page: Page, from: Pt, to: Pt, pointerType: PType = 'touch', steps = 12, id = 11) {
-  const seq: Step[] = [{ type: 'pointerdown', id, pointerType, ...from, frames: 1 }];
-  for (let i = 1; i <= steps; i++) seq.push({ type: 'pointermove', id, pointerType, ...lerp(from, to, i / steps), frames: 1 });
+  const pastSlop = (p: Pt) => Math.hypot(p.x - from.x, p.y - from.y) > 10;
+  const seq: Step[] = [{ type: 'pointerdown', id, pointerType, ...from, frames: pastSlop(to) ? 0 : 1 }];
+  for (let i = 1; i <= steps; i++) {
+    const p = lerp(from, to, i / steps);
+    seq.push({ type: 'pointermove', id, pointerType, ...p, frames: pastSlop(p) ? 1 : 0 });
+  }
   seq.push({ type: 'pointerup', id, pointerType, ...to, frames: 1 });
   await dispatchSteps(page, seq);
 }
