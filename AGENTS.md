@@ -16,11 +16,12 @@ Browser-based 3D posing studio (Vite + React + React Three Fiber + Three.js + Zu
 - `npm run build` — production build to `dist/`
 - `npm run validate:mannequin` — asserts the mannequin asset contract
 
-CI runs, in order: `npm ci` → `typecheck` → `test` → `playwright install` → `e2e` → `build` (Node 22).
+CI runs in parallel: `check` (`validate:mannequin` → `typecheck` → `test` → `build`) → 4 parallel `e2e` matrix jobs (`chromium-desktop`, `chromium-ipad`, `webkit-ipad`, `webkit-iphone`) + `soak` on `main` → `deploy`.
 
 ## Gotchas
 - The app lives at the `/RipplePose/` subpath: Vite `base`, PWA `scope`, and `start_url` must all stay in sync. Local URL is `http://localhost:4173/RipplePose/`.
-- Version pins are load-bearing: `react`/`react-dom` `~19.3.1` (R3F 9.8 peer range is `>=19 <19.4`); `three`/`@types/three` `~0.187.0`; `@playwright/test` exactly `1.63.0` (matches CI's preinstalled Chromium — never `playwright install` locally).
+- Version pins are load-bearing: `react`/`react-dom` `~19.3.1` (R3F 9.8 peer range is `>=19 <19.4`); `three`/`@types/three` `~0.187.0`; `@playwright/test` exactly `1.63.0` to match the CI container `mcr.microsoft.com/playwright:v1.63.0-noble`.
+- Playwright Chromium is installed locally (`npm run e2e` runs Desktop + iPad Chromium locally; run a single spec with `npx playwright test tests/e2e/<file>.spec.ts --trace off`).
 - Local `npm run e2e` runs only Chromium desktop + iPad projects. The WebKit (Safari-engine) iPad/iPhone projects run only when `CI` is set.
 - e2e blocks service workers (`serviceWorkers: 'block'`) so `page.route` works; only `pwa.spec.ts` opts in.
 - `window.__ripple` test hooks are installed only under `import.meta.env.DEV` or a `?e2e` URL param; e2e tests drive the app through them.

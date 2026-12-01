@@ -5,6 +5,8 @@ const ci = !!process.env.CI;
 export default defineConfig({
   testDir: './tests/e2e',
   fullyParallel: true,
+  // 1 worker per dedicated CI matrix runner avoids starving 2-core software-WebGL CPU; 4 locally avoids 8-way WebGL contention.
+  workers: ci ? 1 : 4,
   forbidOnly: ci,
   retries: ci ? 1 : 0,
   reporter: ci ? [['github'], ['html', { open: 'never' }]] : 'list',
