@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { openTab } from './helpers/ui';
 
 test.describe.configure({ timeout: 90_000 });
 
@@ -14,20 +15,6 @@ async function boot(page: Page) {
 
 async function settled(page: Page) {
   await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {}))));
-}
-
-async function openTab(page: Page, tab: 'pose' | 'hands' | 'library' | 'body') {
-  const tabBtn = page.getByTestId(`tab-${tab}`);
-  if (!(await tabBtn.isVisible())) {
-    await page.getByRole('button', { name: 'Body', exact: true }).click();
-    await expect(tabBtn).toBeVisible();
-  }
-  if ((await tabBtn.getAttribute('aria-selected')) !== 'true') {
-    await tabBtn.scrollIntoViewIfNeeded();
-    await tabBtn.click();
-    await expect(tabBtn).toHaveAttribute('aria-selected', 'true');
-  }
-  await settled(page);
 }
 
 const order = (page: Page) => page.evaluate(() => window.__ripple!.getDoc().order);

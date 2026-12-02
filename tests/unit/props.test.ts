@@ -78,7 +78,7 @@ describe('PROP_LIBRARY & buildPropGroup', () => {
 
   it('uses shared clay materials matching the mannequin and never disposes them on prop unmount', () => {
     const main = getSharedClayMaterial(0);
-    expect(main.color.getHexString()).toBe('b9b4ad');
+    expect(`#${main.color.getHexString()}`).toBe(PROP_VARIANT_COLORS[0]);
     expect(main.roughness).toBe(0.85);
     expect(main.metalness).toBe(0);
     expect(PROP_VARIANT_COLORS.length).toBeGreaterThanOrEqual(5);

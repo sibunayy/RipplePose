@@ -9,6 +9,7 @@ import {
   withLookOverrides,
 } from '../../src/viewport/lookMaterials';
 import {
+  DofShader,
   FinishShader,
   StyleEdgeShader,
   pickRenderTargetType,
@@ -303,5 +304,31 @@ describe('lookShaders', () => {
     expect(FinishShader.vertexShader.trim().length).toBeGreaterThan(20);
     expect(FinishShader.fragmentShader.trim().length).toBeGreaterThan(100);
     expect(FinishShader.fragmentShader).toContain('gl_FragColor');
+  });
+
+  it('DofShader has all required uniforms with valid defaults and non-empty GLSL', () => {
+    const requiredUniforms = [
+      'tDiffuse',
+      'tDepth',
+      'uResolution',
+      'uCameraNear',
+      'uCameraFar',
+      'uIsOrtho',
+      'uFocusDistance',
+      'uAperture',
+      'uRolloff',
+      'uMaxBlur',
+    ];
+    for (const key of requiredUniforms) {
+      expect(DofShader.uniforms).toHaveProperty(key);
+    }
+    expect(DofShader.uniforms.uIsOrtho.value).toBe(0);
+    expect(DofShader.uniforms.uFocusDistance.value).toBeGreaterThan(0);
+    expect(DofShader.uniforms.uAperture.value).toBeGreaterThan(0);
+    expect(DofShader.uniforms.uRolloff.value).toBe(0.5);
+    expect(DofShader.uniforms.uMaxBlur.value).toBeGreaterThan(0);
+    expect(DofShader.vertexShader.trim().length).toBeGreaterThan(20);
+    expect(DofShader.fragmentShader.trim().length).toBeGreaterThan(100);
+    expect(DofShader.fragmentShader).toContain('gl_FragColor');
   });
 });

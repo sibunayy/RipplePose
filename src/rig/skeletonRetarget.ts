@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { Quat } from '../doc/types';
 import { getCanonicalRestWorldQuat, CANONICAL_LIMB_DIR, LIMB_POSTURE_BONES } from './canonicalRest';
 import type { HumanBone } from './humanBones';
+import { clampBoneRotation } from './jointLimits';
 
 export interface BoneRetargetEntry {
   bone: HumanBone;
@@ -87,11 +88,20 @@ export function buildSkeletonRetarget(
   }
 
   // 1. Compute posture alignment P_b for limb bones (handles T-pose vs mannequin A-pose).
+  // Compute upper limb bones first, then compose lower limb alignment on top of the upper
+  // limb's posture so T-pose -> A-pose alignment bends in-plane without axial elbow/knee twist.
   const limbPosture: Partial<Record<HumanBone, THREE.Quaternion>> = {};
   const pBone = new THREE.Vector3();
   const pChild = new THREE.Vector3();
   const dirTarget = new THREE.Vector3();
   const dirMann = new THREE.Vector3();
+
+  const LIMB_PARENT: Partial<Record<HumanBone, HumanBone>> = {
+    leftLowerArm: 'leftUpperArm',
+    rightLowerArm: 'rightUpperArm',
+    leftLowerLeg: 'leftUpperLeg',
+    rightLowerLeg: 'rightUpperLeg',
+  };
 
   for (const limbBone of LIMB_POSTURE_BONES) {
     const childBone = LIMB_CHILD[limbBone];
@@ -107,8 +117,18 @@ export function buildSkeletonRetarget(
 
     dirTarget.normalize();
     dirMann.set(mannVec[0], mannVec[1], mannVec[2]).normalize();
-    const p = new THREE.Quaternion().setFromUnitVectors(dirTarget, dirMann);
-    limbPosture[limbBone] = clampQuaternionAngle(p, MAX_POSTURE_ANGLE);
+
+    const parentLimb = LIMB_PARENT[limbBone];
+    const parentPosture = parentLimb ? limbPosture[parentLimb] : undefined;
+    if (parentPosture) {
+      const dirAfterParent = dirTarget.clone().applyQuaternion(parentPosture).normalize();
+      const hingeDelta = new THREE.Quaternion().setFromUnitVectors(dirAfterParent, dirMann);
+      const composed = hingeDelta.multiply(parentPosture).normalize();
+      limbPosture[limbBone] = clampQuaternionAngle(composed, MAX_POSTURE_ANGLE);
+    } else {
+      const p = new THREE.Quaternion().setFromUnitVectors(dirTarget, dirMann);
+      limbPosture[limbBone] = clampQuaternionAngle(p, MAX_POSTURE_ANGLE);
+    }
   }
 
   const postureForHuman = (human: HumanBone): THREE.Quaternion => {
@@ -183,22 +203,43 @@ export function buildSkeletonRetarget(
 const tmpPoseQ = new THREE.Quaternion();
 const tmpLocalDelta = new THREE.Quaternion();
 
+const CLAMPED_RETARGET_BONES = new Set<HumanBone>([
+  'leftUpperArm', 'leftLowerArm', 'leftHand',
+  'rightUpperArm', 'rightLowerArm', 'rightHand',
+  'leftUpperLeg', 'leftLowerLeg', 'leftFoot',
+  'rightUpperLeg', 'rightLowerLeg', 'rightFoot',
+]);
+
+/**
+ * Safely clamps a canonical bone delta quaternion for retargeted characters, preventing
+ * > 155 deg elbow/knee hyperflexion, backwards hyperextension, and > 110 deg axial limb twist.
+ */
+export function clampRetargetedBoneDelta(bone: HumanBone, q: Quat): Quat {
+  if (!CLAMPED_RETARGET_BONES.has(bone)) return q;
+  return clampBoneRotation(bone, q);
+}
+
 /**
  * Applies a canonical `HumanBone` pose dictionary to a retargeted skeleton.
  * Unmapped bones are reset to their posture-aligned rest local quaternions.
+ * Only mutates `bone.quaternion` — never touches bone positions or scales.
  */
 export function applyRetargetedPose(
   retarget: SkeletonRetarget,
   pose: Partial<Record<HumanBone, Quat>>,
+  options?: { clamp?: boolean },
 ): void {
+  const shouldClamp = options?.clamp ?? false;
+
   for (const [bone, restLocal] of retarget.unmappedRestLocal) {
     bone.quaternion.copy(restLocal);
   }
 
   for (const entry of Object.values(retarget.entries) as (BoneRetargetEntry | undefined)[]) {
     if (!entry) continue;
-    const q = pose[entry.bone];
-    if (q) {
+    const rawQ = pose[entry.bone];
+    if (rawQ) {
+      const q = shouldClamp ? clampRetargetedBoneDelta(entry.bone, rawQ) : rawQ;
       tmpPoseQ.set(q[0], q[1], q[2], q[3]).normalize();
       tmpLocalDelta.copy(entry.basisConvInv).multiply(tmpPoseQ).multiply(entry.basisConv);
       entry.node.quaternion.copy(entry.alignedRestLocal).multiply(tmpLocalDelta).normalize();

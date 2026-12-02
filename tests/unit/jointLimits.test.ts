@@ -285,4 +285,31 @@ describe('clampBoneRotation, clampPose & mirror symmetry', () => {
     expect(isWithinJointLimits('leftLowerArm', clamped.leftLowerArm!)).toBe(true);
     expect(isWithinJointLimits('spine', clamped.spine!)).toBe(true);
   });
+
+  it('hinge-safe ellipse projection preserves ~90 deg knee/elbow bend with off-plane swing & twist', () => {
+    for (const bone of ['leftLowerLeg', 'rightLowerLeg', 'leftLowerArm', 'rightLowerArm'] as const) {
+      // 90 deg flexion (+X) combined with 15 deg off-plane Z swing and 25 deg Y twist
+      const q = new THREE.Quaternion()
+        .setFromEuler(new THREE.Euler(Math.PI / 2, 0.44, 0.26, 'YXZ'))
+        .normalize();
+      const input: Quat = [q.x, q.y, q.z, q.w];
+      const clamped = clampBoneRotation(bone, input);
+
+      expect(isWithinJointLimits(bone, clamped)).toBe(true);
+
+      // Primary flexion angle (~90 deg) must be preserved, not collapsed toward zero.
+      const { swing } = decomposeSwingTwist(clamped);
+      const localYRotated = new THREE.Vector3(0, 1, 0).applyQuaternion(new THREE.Quaternion(...swing));
+      const flexionDeg = (Math.atan2(localYRotated.z, localYRotated.y) * 180) / Math.PI;
+      expect(flexionDeg).toBeGreaterThan(80);
+    }
+  });
+
+  it('exposes expanded squat adduction and ankle dorsiflexion limits symmetrically', () => {
+    const deg45 = (45 * Math.PI) / 180;
+    expect(JOINT_LIMITS.leftUpperLeg.swingNegX).toBeCloseTo(deg45, 6);
+    expect(JOINT_LIMITS.rightUpperLeg.swingPosX).toBeCloseTo(deg45, 6);
+    expect(JOINT_LIMITS.leftFoot.swingNegZ).toBeCloseTo(deg45, 6);
+    expect(JOINT_LIMITS.rightFoot.swingNegZ).toBeCloseTo(deg45, 6);
+  });
 });

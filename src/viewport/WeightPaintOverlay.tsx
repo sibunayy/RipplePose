@@ -1,10 +1,15 @@
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { getJointObject, getSkeletonVersion } from '../character/Mannequin';
+import type { HumanBone } from '../rig/humanBones';
 import { MIRROR } from '../rig/humanBones';
 import type { WeightBrushMode } from '../rig/weightBrush';
+import { setWeightPaintBoneAction } from '../ui/importActions';
 import { useUi } from '../ui/uiStore';
 import { createFrameChangeDetector, onViewportFrame } from './viewportBridge';
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+const NODE_HIT_RADIUS_PX = 18; // >= 36px touch target
 
 const BRUSH_COLORS: Record<WeightBrushMode, string> = {
   add: '#22d3ee',
@@ -58,9 +63,16 @@ function projectBone(
   };
 }
 
+interface BoneNodeSvg {
+  group: SVGGElement;
+  hitCircle: SVGCircleElement;
+  ring: SVGCircleElement;
+  dot: SVGCircleElement;
+}
+
 /**
  * SVG overlay rendered inside `<svg className="pose-overlay">` when `canvasTool === 'weight-paint'`.
- * Draws the translucent brush preview ring and the active (+ mirrored) bone highlight dots.
+ * Draws the translucent brush preview ring, clickable 3D bone nodes, and mirrored bone highlight dot.
  */
 export function WeightPaintOverlay() {
   const rootRef = useRef<SVGGElement>(null);
@@ -68,9 +80,9 @@ export function WeightPaintOverlay() {
   useEffect(() => {
     const g = rootRef.current!;
     const brushRing = g.querySelector<SVGCircleElement>('[data-part="brush-ring"]')!;
-    const activeBoneDot = g.querySelector<SVGCircleElement>('[data-part="active-bone-dot"]')!;
-    const activeBoneHalo = g.querySelector<SVGCircleElement>('[data-part="active-bone-halo"]')!;
+    const nodesContainer = g.querySelector<SVGGElement>('[data-part="bone-nodes"]')!;
     const mirrorBoneDot = g.querySelector<SVGCircleElement>('[data-part="mirror-bone-dot"]')!;
+    const nodeMap = new Map<HumanBone, BoneNodeSvg>();
     const changed = createFrameChangeDetector();
 
     return onViewportFrame((camera, size) => {
@@ -115,21 +127,76 @@ export function WeightPaintOverlay() {
         brushRing.style.display = 'none';
       }
 
-      // 2. Active bone dot (+ mirrored bone dot when mirrorX is ON)
-      const activePt = projectBone(weightPaintUi.objectId, weightPaintUi.activeBone, camera, size);
-      if (activePt) {
-        activeBoneHalo.style.display = '';
-        activeBoneHalo.setAttribute('cx', activePt.x.toFixed(1));
-        activeBoneHalo.setAttribute('cy', activePt.y.toFixed(1));
-
-        activeBoneDot.style.display = '';
-        activeBoneDot.setAttribute('cx', activePt.x.toFixed(1));
-        activeBoneDot.setAttribute('cy', activePt.y.toFixed(1));
-      } else {
-        activeBoneHalo.style.display = 'none';
-        activeBoneDot.style.display = 'none';
+      // 2. Clickable 3D joint nodes for all available bones
+      const availableSet = new Set(weightPaintUi.availableBones);
+      for (const [bone, svg] of nodeMap) {
+        if (!availableSet.has(bone)) {
+          svg.group.style.display = 'none';
+        }
       }
 
+      for (const bone of weightPaintUi.availableBones) {
+        let svg = nodeMap.get(bone);
+        if (!svg) {
+          const group = document.createElementNS(SVG_NS, 'g');
+          group.setAttribute('data-testid', `wp-node-${bone}`);
+          group.setAttribute('data-bone', bone);
+          group.style.pointerEvents = 'auto';
+          group.style.cursor = 'pointer';
+
+          const hitCircle = document.createElementNS(SVG_NS, 'circle');
+          hitCircle.setAttribute('r', String(NODE_HIT_RADIUS_PX));
+          hitCircle.setAttribute('fill', 'transparent');
+
+          const ring = document.createElementNS(SVG_NS, 'circle');
+          ring.setAttribute('data-part', 'node-ring');
+          ring.setAttribute('r', '10.5');
+          ring.setAttribute('fill', 'none');
+          ring.setAttribute('stroke', '#fbbf24');
+          ring.setAttribute('stroke-width', '2.25');
+
+          const dot = document.createElementNS(SVG_NS, 'circle');
+          dot.setAttribute('data-part', 'node-dot');
+          dot.setAttribute('stroke', '#101216');
+          dot.setAttribute('stroke-width', '1.5');
+
+          group.addEventListener('pointerdown', (e) => {
+            e.stopPropagation();
+            e.preventDefault();
+            setWeightPaintBoneAction(bone);
+          });
+
+          group.appendChild(hitCircle);
+          group.appendChild(ring);
+          group.appendChild(dot);
+          nodesContainer.appendChild(group);
+
+          svg = { group, hitCircle, ring, dot };
+          nodeMap.set(bone, svg);
+        }
+
+        const pt = projectBone(weightPaintUi.objectId, bone, camera, size);
+        if (!pt) {
+          svg.group.style.display = 'none';
+          continue;
+        }
+
+        const isSelected = bone === weightPaintUi.activeBone;
+        svg.group.style.display = '';
+        svg.group.setAttribute('transform', `translate(${pt.x.toFixed(1)}, ${pt.y.toFixed(1)})`);
+        svg.group.setAttribute('data-selected', String(isSelected));
+        svg.group.style.opacity = isSelected ? '0.95' : '0.42';
+
+        svg.ring.style.display = isSelected ? '' : 'none';
+        svg.dot.setAttribute('r', isSelected ? '6' : '4.5');
+        svg.dot.setAttribute('fill', isSelected ? '#fbbf24' : '#e2e8f0');
+
+        if (isSelected && nodesContainer.lastChild !== svg.group) {
+          nodesContainer.appendChild(svg.group);
+        }
+      }
+
+      // 3. Mirrored bone dot when mirrorX is ON
       const mirrorBone = weightPaintUi.mirrorX ? MIRROR[weightPaintUi.activeBone] : undefined;
       const mirrorPt =
         mirrorBone && mirrorBone !== weightPaintUi.activeBone
@@ -153,25 +220,9 @@ export function WeightPaintOverlay() {
         fillOpacity={0.14}
         strokeWidth={2}
         strokeOpacity={0.9}
-        style={{ display: 'none' }}
+        style={{ display: 'none', pointerEvents: 'none' }}
       />
-      <circle
-        data-part="active-bone-halo"
-        r={11}
-        fill="none"
-        stroke="#ffffff"
-        strokeWidth={2}
-        strokeOpacity={0.9}
-        style={{ display: 'none' }}
-      />
-      <circle
-        data-part="active-bone-dot"
-        r={5}
-        fill="#22d3ee"
-        stroke="#101216"
-        strokeWidth={1.75}
-        style={{ display: 'none' }}
-      />
+      <g data-part="bone-nodes" />
       <circle
         data-part="mirror-bone-dot"
         r={5}
@@ -180,7 +231,7 @@ export function WeightPaintOverlay() {
         stroke="#101216"
         strokeWidth={1.75}
         strokeDasharray="2 2"
-        style={{ display: 'none' }}
+        style={{ display: 'none', pointerEvents: 'none' }}
       />
     </g>
   );

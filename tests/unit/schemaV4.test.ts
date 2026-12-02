@@ -82,7 +82,7 @@ describe('schema v4 — light & camera', () => {
     expect(r.doc.camera.projection).toBe('perspective');
     expect(r.doc.camera.orthoHeight).toBe(0.3);
     expect(r.doc.camera.frame).toEqual({ preset: 'free', widthPx: 256, heightPx: 8192 });
-    expect(r.doc.camera.dof).toEqual({ enabled: false, focusDistance: 30, aperture: 1.4 });
+    expect(r.doc.camera.dof).toEqual({ enabled: false, focusDistance: 30, aperture: 1.4, rolloff: 0.5 });
     expect(r.doc.camera.overlays).toEqual({ thirds: true, golden: false, center: true, safe: false, horizon: true });
     expect(r.doc.camera.bookmarks).toHaveLength(12);
     expect(r.doc.camera.bookmarks[0]).toMatchObject({

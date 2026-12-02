@@ -1,5 +1,9 @@
 import type { FrameSpec } from '../doc/types';
-import type { ExportMemoryEstimate, ExportMode, ExportScale, TileSpec } from './types';
+import type { ExportMemoryEstimate, ExportMode, ExportScale, ImageFormat, TileSpec } from './types';
+
+export interface ExportBudgetReport extends ExportMemoryEstimate {
+  estimatedFileSizeMB: number;
+}
 
 const MIN_EXPORT_PX = 256;
 const MAX_EXPORT_PX = 8192;
@@ -119,21 +123,23 @@ function computePeakMemoryMB(
   passCount: number,
   includeBackdrop: boolean,
 ): number {
-  const fullFrameExtras = Math.max(0, passCount) + (includeBackdrop ? 1 : 0);
   const objects = Math.max(0, objectLayerCount);
+  const passes = Math.max(0, passCount);
+  const trimmedLayerCount = objects * (1 + passes);
+  const backdropLayerCount = includeBackdrop ? 1 + Math.min(passes, 5) : 0;
 
   switch (mode) {
     case 'image':
       return layerRgbaMB * 2.2;
     case 'zip':
-      return layerRgbaMB * 2.5 + (objects + fullFrameExtras) * layerRgbaMB * 0.12;
+      return layerRgbaMB * 2.5 + (trimmedLayerCount + backdropLayerCount) * layerRgbaMB * 0.12;
     case 'psd': {
       const workingBuffer = layerRgbaMB;
-      const fullLayers = fullFrameExtras * layerRgbaMB * 0.85;
-      const trimmedObjects = objects * layerRgbaMB * 0.35;
+      const fullLayers = backdropLayerCount * layerRgbaMB * 0.85;
+      const trimmedObjects = trimmedLayerCount * layerRgbaMB * 0.35;
       const psdOutput = Math.max(
         layerRgbaMB * 0.5,
-        (objects * 0.35 + fullFrameExtras) * layerRgbaMB * 0.45,
+        (trimmedLayerCount * 0.35 + backdropLayerCount) * layerRgbaMB * 0.45,
       );
       return workingBuffer + fullLayers + trimmedObjects + psdOutput;
     }
@@ -175,14 +181,62 @@ function evaluateLevel(
   return { level: 'ok' };
 }
 
+/** Formats an estimated file size in MB as a human-friendly `~490 KB` or `~2.4 MB`. */
+export function formatFileSize(mb: number): string {
+  if (!Number.isFinite(mb) || mb <= 0) return '~1 KB';
+  if (mb < 1) {
+    return `~${Math.max(1, Math.round(mb * 1024))} KB`;
+  }
+  return mb < 10 ? `~${mb.toFixed(1)} MB` : `~${Math.round(mb)} MB`;
+}
+
+function computeEstimatedFileSizeMB(params: {
+  width: number;
+  height: number;
+  layerRgbaMB: number;
+  mode: ExportMode;
+  format?: ImageFormat;
+  jpgQuality?: number;
+  objectLayerCount: number;
+  passCount: number;
+  includeBackdrop: boolean;
+}): number {
+  const { width, height, layerRgbaMB, mode, format = 'png', jpgQuality = 0.92, objectLayerCount, passCount, includeBackdrop } = params;
+  const objects = Math.max(0, objectLayerCount);
+  const passes = Math.max(0, passCount);
+  const trimmedLayerCount = objects * (1 + passes);
+  const backdropLayerCount = includeBackdrop ? 1 + Math.min(passes, 5) : 0;
+
+  switch (mode) {
+    case 'image': {
+      if (format === 'jpg') {
+        const q = Math.max(0.5, Math.min(1, jpgQuality));
+        const qualityScale = 0.55 + 0.65 * ((q - 0.5) / 0.5);
+        return ((width * height * 0.16) / BYTES_PER_MB) * qualityScale;
+      }
+      return (width * height * 0.25) / BYTES_PER_MB;
+    }
+    case 'zip': {
+      const layersMB = backdropLayerCount * layerRgbaMB * 0.18 + trimmedLayerCount * layerRgbaMB * 0.08;
+      return Math.max(layerRgbaMB * 0.08, layersMB);
+    }
+    case 'psd': {
+      const layersMB = backdropLayerCount * layerRgbaMB * 0.55 + trimmedLayerCount * layerRgbaMB * 0.22;
+      return Math.max(layerRgbaMB * 0.22, layersMB);
+    }
+  }
+}
+
 /**
- * Estimates peak RAM and safety level (`ok` | `warn` | `blocked`) for an export configuration,
+ * Estimates peak RAM, output file size, and safety level (`ok` | `warn` | `blocked`) for an export configuration,
  * suggesting a `safeFit` scale/resolution whenever `level !== 'ok'`.
  */
 export function estimateExportMemoryMB(params: {
   width: number;
   height: number;
   mode: ExportMode;
+  format?: ImageFormat;
+  jpgQuality?: number;
   objectLayerCount: number;
   passCount: number;
   includeBackdrop: boolean;
@@ -190,11 +244,13 @@ export function estimateExportMemoryMB(params: {
   currentScale: ExportScale;
   baseWidth: number;
   baseHeight: number;
-}): ExportMemoryEstimate {
+}): ExportBudgetReport {
   const {
     width,
     height,
     mode,
+    format,
+    jpgQuality,
     objectLayerCount,
     passCount,
     includeBackdrop,
@@ -212,6 +268,17 @@ export function estimateExportMemoryMB(params: {
     passCount,
     includeBackdrop,
   );
+  const estimatedFileSizeMB = computeEstimatedFileSizeMB({
+    width,
+    height,
+    layerRgbaMB,
+    mode,
+    format,
+    jpgQuality,
+    objectLayerCount,
+    passCount,
+    includeBackdrop,
+  });
   const { level, reason } = evaluateLevel(width, height, estimatedPeakMB, isMobile);
 
   if (level === 'ok') {
@@ -220,6 +287,7 @@ export function estimateExportMemoryMB(params: {
       height,
       layerRgbaMB,
       estimatedPeakMB,
+      estimatedFileSizeMB,
       level,
     };
   }
@@ -264,6 +332,7 @@ export function estimateExportMemoryMB(params: {
     height,
     layerRgbaMB,
     estimatedPeakMB,
+    estimatedFileSizeMB,
     level,
     reason,
     safeFit,

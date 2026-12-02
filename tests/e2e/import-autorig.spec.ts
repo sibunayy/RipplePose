@@ -5,6 +5,7 @@ import {
   createSyntheticObjText,
   createSyntheticRiggedGlbBytes,
 } from '../helpers/syntheticModels';
+import { openTab } from './helpers/ui';
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -404,6 +405,7 @@ test('4. Apple Pencil weight-painting brush, Mirror X, Undo/Redo & .rwgt reload 
       bone: 'leftUpperArm',
       mode: 'add',
       mirrorX: true,
+      radius: 0.1,
       hitLocal: [0.22, 1.32, 0],
       pressure: 0.85,
       pointerType: 'pen',
@@ -490,6 +492,7 @@ test('5. .ripplepose full asset & .rwgt round-trip across clean IndexedDB', asyn
       bone: 'leftUpperArm',
       mode: 'add',
       mirrorX: true,
+      radius: 0.1,
       hitLocal: [0.22, 1.32, 0],
       pressure: 0.85,
       pointerType: 'pen',
@@ -566,17 +569,9 @@ test('5. .ripplepose full asset & .rwgt round-trip across clean IndexedDB', asyn
 test('6. UI touch targets (>=44x44px) & Scene -> Import tab layout', async ({ page }) => {
   const errors = await boot(page);
 
-  await expectMinTouchTarget(page, 'btn-import-rail');
+  await expectMinTouchTarget(page, 'btn-import');
 
-  const sceneTab = page.getByTestId('tab-scene');
-  if (!(await sceneTab.isVisible())) {
-    await page.getByRole('button', { name: 'Body', exact: true }).click();
-    await expect(sceneTab).toBeVisible();
-  }
-  await sceneTab.scrollIntoViewIfNeeded();
-  await sceneTab.click();
-  await expect(sceneTab).toHaveAttribute('aria-selected', 'true');
-  await settled(page);
+  await openTab(page, 'scene');
 
   const subTabs = ['add-tab-figures', 'add-tab-props', 'add-tab-animals', 'scene-tab-import'];
   for (const id of subTabs) {
@@ -587,7 +582,7 @@ test('6. UI touch targets (>=44x44px) & Scene -> Import tab layout', async ({ pa
   await expectMinTouchTarget(page, 'btn-import-model');
 
   const panelOverflow = await page.getByTestId('scene-tab-import').evaluate((el) => {
-    const container = el.closest('.panel-scroll, .sheet-body, .inspector') ?? el.parentElement!;
+    const container = el.closest('.panel-scroll') ?? el.parentElement!;
     return {
       scrollWidth: container.scrollWidth,
       clientWidth: container.clientWidth,

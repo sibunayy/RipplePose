@@ -42,6 +42,7 @@ import {
 import type { HumanBone } from '../rig/humanBones';
 import { getActiveWeightPaintSession } from '../rig/weightPaintSession';
 import { useScene } from '../store/sceneStore';
+import { beginLightDragInteraction, endLightDragInteraction } from '../ui/actions';
 import { notify } from '../ui/notify';
 import { useUi } from '../ui/uiStore';
 import { createCameraRig, type CameraRig, type RigCamera } from './cameraRig';
@@ -353,6 +354,13 @@ type ActiveDrag =
   | { kind: 'autoRigMarker'; markerId: AutoRigMarkerId; wasPlaced: boolean }
   | { kind: 'weightPaint'; objectId: string };
 
+function createOrthoCamera(): THREE.OrthographicCamera {
+  const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, -50, 200);
+  // Prevent R3F's updateCamera() from overwriting left/right/top/bottom to ±size/2 on DPR or resize changes.
+  (cam as THREE.OrthographicCamera & { manual?: boolean }).manual = true;
+  return cam;
+}
+
 /** Owns the camera rig, the gesture arbiter and the canvas input wiring. */
 function Controller({ lookRenderHookRef }: { lookRenderHookRef: MutableRefObject<LookRenderHook | null> }) {
   const canvas = useThree((s) => s.gl.domElement);
@@ -366,6 +374,7 @@ function Controller({ lookRenderHookRef }: { lookRenderHookRef: MutableRefObject
   const synced = useRef<CameraState | null>(null);
   /** The handle drag in progress (gizmo or IK/pole target). */
   const drag = useRef<ActiveDrag | null>(null);
+  const pendingLightAimRef = useRef<{ lightId: string; x: number; y: number } | null>(null);
 
   useLayoutEffect(() => {
     const currentCam = get().camera;
@@ -376,7 +385,7 @@ function Controller({ lookRenderHookRef }: { lookRenderHookRef: MutableRefObject
     let startCam: RigCamera = perspCamRef.current ?? (currentCam as THREE.PerspectiveCamera);
     if (cam.projection === 'orthographic') {
       if (!orthoCamRef.current) {
-        orthoCamRef.current = new THREE.OrthographicCamera(-1, 1, 1, -1, -50, 200);
+        orthoCamRef.current = createOrthoCamera();
       }
       startCam = orthoCamRef.current;
       set({ camera: startCam });
@@ -396,9 +405,12 @@ function Controller({ lookRenderHookRef }: { lookRenderHookRef: MutableRefObject
   useEffect(
     () => () => {
       if (!drag.current) return;
+      const wasDragLight = drag.current.kind === 'dragLight';
       drag.current = null;
+      pendingLightAimRef.current = null;
       gizmoUi.active = null;
       ikUi.active = null;
+      if (wasDragLight) endLightDragInteraction();
       useScene.getState().cancelEdit();
     },
     [],
@@ -421,7 +433,7 @@ function Controller({ lookRenderHookRef }: { lookRenderHookRef: MutableRefObject
     let nextCam: RigCamera;
     if (docCamera.projection === 'orthographic') {
       if (!orthoCamRef.current) {
-        orthoCamRef.current = new THREE.OrthographicCamera(-1, 1, 1, -1, -50, 200);
+        orthoCamRef.current = createOrthoCamera();
       }
       nextCam = orthoCamRef.current;
     } else {
@@ -485,6 +497,11 @@ function Controller({ lookRenderHookRef }: { lookRenderHookRef: MutableRefObject
   }, [rig, docCamera, cameraMode]);
 
   useFrame((state, delta) => {
+    if (pendingLightAimRef.current) {
+      const pending = pendingLightAimRef.current;
+      pendingLightAimRef.current = null;
+      aimLightAt(pending.lightId, pending.x, pending.y);
+    }
     rig?.update(delta);
     runViewportFrame(state.camera, state.size);
   });
@@ -689,6 +706,8 @@ function Controller({ lookRenderHookRef }: { lookRenderHookRef: MutableRefObject
     }
     if (i.target.kind === 'dragLight') {
       drag.current = { kind: 'dragLight', lightId: i.target.lightId };
+      pendingLightAimRef.current = null;
+      beginLightDragInteraction();
       s.beginEdit();
       aimLightAt(i.target.lightId, i.x, i.y);
       return;
@@ -807,7 +826,7 @@ function Controller({ lookRenderHookRef }: { lookRenderHookRef: MutableRefObject
       const d = drag.current;
       if (!d) return;
       if (d.kind === 'dragLight') {
-        aimLightAt(d.lightId, i.x, i.y);
+        pendingLightAimRef.current = { lightId: d.lightId, x: i.x, y: i.y };
         emitViewportMotion(true);
         return;
       }
@@ -844,6 +863,14 @@ function Controller({ lookRenderHookRef }: { lookRenderHookRef: MutableRefObject
       const d = drag.current;
       if (!d) return;
       endDrag();
+      if (d.kind === 'dragLight') {
+        if (pendingLightAimRef.current) {
+          const pending = pendingLightAimRef.current;
+          pendingLightAimRef.current = null;
+          aimLightAt(pending.lightId, pending.x, pending.y);
+        }
+        endLightDragInteraction();
+      }
       if (d.kind === 'autoRigMarker') {
         if (!d.wasPlaced) {
           advanceAutoRigStep(d.markerId);
@@ -875,6 +902,10 @@ function Controller({ lookRenderHookRef }: { lookRenderHookRef: MutableRefObject
       const d = drag.current;
       if (!d) return;
       endDrag();
+      if (d.kind === 'dragLight') {
+        pendingLightAimRef.current = null;
+        endLightDragInteraction();
+      }
       if (d.kind === 'autoRigMarker') return;
       if (d.kind === 'weightPaint') {
         const session = getActiveWeightPaintSession();

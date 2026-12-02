@@ -5,15 +5,21 @@ import type { ImportAnalysis } from '../import/types';
 import type { HumanBone } from '../rig/humanBones';
 import type { WeightBrushMode } from '../rig/weightBrush';
 
-export type SheetSnap = 'closed' | 'peek' | 'full';
-/** Sheet heights as a share of the space above the bottom toolbar. */
-export const SHEET_SNAP: Record<Exclude<SheetSnap, 'closed'>, number> = { peek: 0.35, full: 0.85 };
-
 /** An open joint menu, anchored at client (page) px. */
 export type JointMenu = { x: number; y: number; objectId: string; bone: HumanBone };
 
-/** Sections of the shared inspector, in the right panel and the bottom sheet. */
+/**
+ * Sections of the shared inspector. The inspector shows four workflow tabs (Pose, Body, Scene,
+ * Studio); 'hands' and 'library' are accepted by `setActiveTab` for convenience and open the Pose
+ * tab on that sub-tab.
+ */
 export type InspectorTab = 'scene' | 'pose' | 'hands' | 'library' | 'body' | 'studio';
+
+/** Sub-pills inside the Pose tab. */
+export type PoseSubTab = 'controls' | 'library' | 'hands';
+
+/** At or below this width (portrait iPad, phones) the inspector is a slide-in drawer. */
+export const PORTRAIT_MAX_WIDTH = 840;
 
 export type StudioSubTab = 'light' | 'camera' | 'look';
 export type CanvasTool = 'pose' | 'dragLight' | 'tapFocus' | 'autorig-markers' | 'weight-paint';
@@ -66,13 +72,15 @@ export interface CopiedPose {
 
 interface UiState {
   focusMode: boolean;
-  /** Landscape right panel. */
+  /** The Properties inspector: docked in landscape, a top-right slide-in drawer in portrait. */
+  inspectorOpen: boolean;
+  /** @deprecated Mirror of `inspectorOpen`, kept so older panels keep working. */
   panelOpen: boolean;
-  /** Portrait / phone bottom sheet. */
-  sheet: SheetSnap;
   menu: JointMenu | null;
-  /** Which inspector section the panel and sheet show. */
+  /** Which of the four inspector tabs is showing (never 'hands' or 'library'). */
   activeTab: InspectorTab;
+  /** Which sub-pill the Pose tab shows. */
+  poseSubTab: PoseSubTab;
   /** Last copied pose, held in memory only — never saved, never in undo history. */
   copiedPose: CopiedPose | null;
   /** Outliner rows ticked for multi-select (Group works on these). View-only, never saved. */
@@ -112,11 +120,13 @@ interface UiState {
   /** Phase 7 weight painting brush/HUD state; null when inactive. Ephemeral, never saved. */
   weightPaintUi: WeightPaintUiState | null;
   setFocusMode: (on: boolean) => void;
+  setInspectorOpen: (open: boolean) => void;
+  toggleInspector: () => void;
   setPanelOpen: (open: boolean) => void;
-  setSheet: (s: SheetSnap) => void;
   openMenu: (m: JointMenu) => void;
   closeMenu: () => void;
   setActiveTab: (tab: InspectorTab) => void;
+  setPoseSubTab: (tab: PoseSubTab) => void;
   setCopiedPose: (copied: CopiedPose | null) => void;
   toggleSelectedId: (id: string) => void;
   clearSelectedIds: () => void;
@@ -141,13 +151,17 @@ interface UiState {
   updateWeightPaintUi: (patch: Partial<WeightPaintUiState>) => void;
 }
 
+/** Open and docked in landscape; collapsed in portrait so a closed drawer never covers the model. */
+const INITIAL_INSPECTOR_OPEN = typeof window !== 'undefined' ? window.innerWidth > PORTRAIT_MAX_WIDTH : true;
+
 /** View-only UI state: never saved, never in undo history. */
-export const useUi = create<UiState>((set) => ({
+export const useUi = create<UiState>((set, get) => ({
   focusMode: false,
-  panelOpen: true,
-  sheet: 'closed',
+  inspectorOpen: INITIAL_INSPECTOR_OPEN,
+  panelOpen: INITIAL_INSPECTOR_OPEN,
   menu: null,
   activeTab: 'pose',
+  poseSubTab: 'controls',
   copiedPose: null,
   selectedIds: [],
   attachingPropId: null,
@@ -168,11 +182,18 @@ export const useUi = create<UiState>((set) => ({
   autoRigUi: null,
   weightPaintUi: null,
   setFocusMode: (focusMode) => set({ focusMode, menu: null }),
-  setPanelOpen: (panelOpen) => set({ panelOpen }),
-  setSheet: (sheet) => set({ sheet }),
+  setInspectorOpen: (inspectorOpen) => set({ inspectorOpen, panelOpen: inspectorOpen }),
+  toggleInspector: () => get().setInspectorOpen(!get().inspectorOpen),
+  setPanelOpen: (panelOpen) => set({ inspectorOpen: panelOpen, panelOpen }),
   openMenu: (menu) => set({ menu }),
   closeMenu: () => set({ menu: null }),
-  setActiveTab: (activeTab) => set({ activeTab }),
+  setActiveTab: (tab) =>
+    set(
+      tab === 'hands' || tab === 'library'
+        ? { activeTab: 'pose', poseSubTab: tab }
+        : { activeTab: tab },
+    ),
+  setPoseSubTab: (poseSubTab) => set({ poseSubTab }),
   setCopiedPose: (copiedPose) => set({ copiedPose }),
   toggleSelectedId: (id) =>
     set((s) => ({

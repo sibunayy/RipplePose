@@ -10,8 +10,8 @@
   padding: max(var(--space-4), var(--safe-t)) max(var(--space-4), var(--safe-r))
     max(var(--space-4), var(--safe-b)) max(var(--space-4), var(--safe-l));
   background: var(--modal-backdrop);
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
   touch-action: none;
   animation: rp-modal-fade var(--dur) var(--ease);
 }
@@ -31,11 +31,13 @@
   min-width: 0;
   overflow: hidden;
   border-radius: var(--radius-l);
-  background: var(--surface);
+  background: var(--panel);
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
   color: var(--text);
   box-shadow:
     var(--shadow-pop),
-    inset 0 0 0 1px var(--border-strong);
+    inset 0 0 0 1px var(--border);
   animation: rp-modal-pop var(--dur) var(--ease);
 }
 

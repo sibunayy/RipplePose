@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import type { LightingPresetId } from '../../src/doc/types';
 import { touchDrag } from './helpers/pointers';
+import { closeDrawerIfPortrait, expandSection, openStudio } from './helpers/ui';
 
 test.describe.configure({ timeout: 90_000 });
 
@@ -12,10 +13,6 @@ async function boot(page: Page) {
   await expect(page.getByTestId('viewport')).toBeVisible();
   await page.waitForFunction(() => !!window.__ripple?.jointScreenPoint('char-1', 'hips'));
   return errors;
-}
-
-async function settled(page: Page) {
-  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {}))));
 }
 
 async function waitFrames(page: Page, count = 2) {
@@ -31,32 +28,12 @@ async function waitFrames(page: Page, count = 2) {
 }
 
 async function openStudioLight(page: Page) {
-  const studioTab = page.getByTestId('tab-studio');
-  if (!(await studioTab.isVisible())) {
-    await page.getByRole('button', { name: 'Body', exact: true }).click();
-    await expect(studioTab).toBeVisible();
-  }
-  if ((await studioTab.getAttribute('aria-selected')) !== 'true') {
-    await studioTab.scrollIntoViewIfNeeded();
-    await studioTab.click();
-    await expect(studioTab).toHaveAttribute('aria-selected', 'true');
-  }
-  const lightSubtab = page.getByTestId('studio-subtab-light');
-  await expect(lightSubtab).toBeVisible();
-  if ((await lightSubtab.getAttribute('aria-selected')) !== 'true') {
-    await lightSubtab.click();
-  }
+  await openStudio(page, 'light');
   await expect(page.getByTestId('light-panel')).toBeVisible();
-  await settled(page);
 }
 
-async function closeSheetIfCompact(page: Page) {
-  const closeBtn = page.getByRole('button', { name: 'Close sheet' });
-  if (await closeBtn.isVisible()) {
-    await closeBtn.click();
-    await settled(page);
-  }
-}
+/** Collapses the portrait drawer so the canvas is unobstructed. */
+const closeSheetIfCompact = closeDrawerIfPortrait;
 
 interface PixelStats {
   meanLum: number;
@@ -313,6 +290,9 @@ test('custom lights, kinds, and quality shadow-caster cap', async ({ page }) => 
   await expect
     .poll(() => page.evaluate(() => window.__ripple!.getLighting().lights.length))
     .toBe(initialCount + 1);
+
+  // The selected light's controls live inside the (collapsed by default) Custom Lights section.
+  await expandSection(page, 'section-custom-lights');
 
   for (const kind of ['spot', 'point', 'area'] as const) {
     const kindBtn = page.getByTestId(`light-kind-${kind}`);

@@ -83,6 +83,31 @@ export const IconFrame = () => (
   </Svg>
 );
 
+/** Corner focus brackets framing a single centered figure: Frame Subject. */
+export const IconFrameSubject = () => (
+  <Svg>
+    <path d="M4 8.5V4h4.5" />
+    <path d="M15.5 4H20v4.5" />
+    <path d="M20 15.5V20h-4.5" />
+    <path d="M8.5 20H4v-4.5" />
+    <circle cx="12" cy="9.2" r="2.1" />
+    <path d="M8.2 17a3.8 3.8 0 0 1 7.6 0" />
+  </Svg>
+);
+
+/** Wide framing brackets around multiple scene objects: Frame All. */
+export const IconFrameAll = () => (
+  <Svg>
+    <path d="M3.5 7.5V3.5h4" />
+    <path d="M16.5 3.5h4v4" />
+    <path d="M20.5 16.5v4h-4" />
+    <path d="M7.5 20.5h-4v-4" />
+    <circle cx="8.8" cy="10" r="1.7" />
+    <path d="M6 16a2.8 2.8 0 0 1 5.6 0" />
+    <rect x="13.8" y="9.5" width="4.2" height="6.2" rx="1" />
+  </Svg>
+);
+
 export const IconFocus = () => (
   <Svg>
     <path d="M14 4h6v6" />
@@ -620,18 +645,26 @@ export const WeightBrushIcon = () => (
 
 /* ---------- Phase 8 Polish: settings, help, theme, shortcuts, welcome ---------- */
 
-/** Cog with a hub: open Settings. */
+/** Eight-tooth precision cog with a hub: open Settings. */
 export const SettingsIcon = () => (
+  <Glyph strokeWidth={1.6}>
+    <path d="M15.69 8.10 L18.10 8.72 L18.10 11.28 L15.69 11.90 L15.37 12.68 L16.63 14.82 L14.82 16.63 L12.68 15.37 L11.90 15.69 L11.28 18.10 L8.72 18.10 L8.10 15.69 L7.32 15.37 L5.18 16.63 L3.37 14.82 L4.63 12.68 L4.31 11.90 L1.90 11.28 L1.90 8.72 L4.31 8.10 L4.63 7.32 L3.37 5.18 L5.18 3.37 L7.32 4.63 L8.10 4.31 L8.72 1.90 L11.28 1.90 L11.90 4.31 L12.68 4.63 L14.82 3.37 L16.63 5.18 L15.37 7.32 Z" />
+    <circle cx="10" cy="10" r="2.75" />
+  </Glyph>
+);
+
+/** Lightning bolt: the Work (fast) preview toggle. */
+export const IconWorkFast = () => (
   <Glyph>
-    <circle cx="10" cy="10" r="2.4" />
-    <path d="M10 2.7v1.9" />
-    <path d="M10 15.4v1.9" />
-    <path d="M2.7 10h1.9" />
-    <path d="M15.4 10h1.9" />
-    <path d="m4.8 4.8 1.4 1.4" />
-    <path d="m13.8 13.8 1.4 1.4" />
-    <path d="m15.2 4.8-1.4 1.4" />
-    <path d="m6.2 13.8-1.4 1.4" />
+    <path d="M11 2.5 4.5 11h5l-1 6.5L15.5 9h-5l.5-6.5z" />
+  </Glyph>
+);
+
+/** Right-sidebar panel toggle with a divider: open or close the inspect drawer. */
+export const IconInspectDrawer = () => (
+  <Glyph>
+    <rect x="2.5" y="3.5" width="15" height="13" rx="2.5" />
+    <path d="M12.5 3.5v13" />
   </Glyph>
 );
 

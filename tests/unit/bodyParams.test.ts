@@ -1,8 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import {
   MORPH_NAMES,
+  bodyMorphKey,
   bodyToMorphWeights,
   bodyToProportions,
+  bodyToSculptParams,
 } from '../../src/character/bodyParams';
 import { DEFAULT_BODY } from '../../src/doc/defaults';
 import type { BodyParams, BodyStyle } from '../../src/doc/types';
@@ -104,5 +106,40 @@ describe('bodyToProportions', () => {
     const hero = bodyToProportions({ ...DEFAULT_BODY, style: 'heroic', styleAmount: 1, height: 1, headSize: 1 });
     expect(hero.rootScale).toBeCloseTo(1.06 * 1.15);
     expect(hero.headScale).toBeCloseTo(0.9 * 1.25);
+  });
+});
+
+describe('bodyToSculptParams & bodyMorphKey', () => {
+  it('defaults bust and glutes to neutral 0 and chibiHead to 0', () => {
+    expect(bodyToSculptParams(DEFAULT_BODY)).toEqual({
+      bust: 0,
+      glutes: 0,
+      chibiHead: 0,
+    });
+  });
+
+  it('maps bust and glutes from [0,1] to [-1,1] with clamping', () => {
+    expect(bodyToSculptParams({ ...DEFAULT_BODY, bust: 1, glutes: 0 })).toEqual({
+      bust: 1,
+      glutes: -1,
+      chibiHead: 0,
+    });
+    expect(bodyToSculptParams({ ...DEFAULT_BODY, bust: 2, glutes: -1 })).toEqual({
+      bust: 1,
+      glutes: -1,
+      chibiHead: 0,
+    });
+  });
+
+  it('activates chibiHead only when style is chibi', () => {
+    expect(bodyToSculptParams({ ...DEFAULT_BODY, style: 'anime', styleAmount: 1 }).chibiHead).toBe(0);
+    expect(bodyToSculptParams({ ...DEFAULT_BODY, style: 'chibi', styleAmount: 0.75 }).chibiHead).toBe(0.75);
+  });
+
+  it('bodyMorphKey changes when bust, glutes, style, or styleAmount change', () => {
+    const base = bodyMorphKey(DEFAULT_BODY);
+    expect(bodyMorphKey({ ...DEFAULT_BODY, bust: 0.8 })).not.toBe(base);
+    expect(bodyMorphKey({ ...DEFAULT_BODY, glutes: 0.2 })).not.toBe(base);
+    expect(bodyMorphKey({ ...DEFAULT_BODY, style: 'chibi', styleAmount: 0.5 })).not.toBe(base);
   });
 });

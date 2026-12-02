@@ -24,6 +24,7 @@ import type { HumanBone } from '../rig/humanBones';
 
 export const TAP_MAX_MS = 250;
 export const TAP_SLOP_PX = 10;
+export const PEN_DRAG_SLOP_PX = 5;
 export const LONG_PRESS_MS = 500;
 export const LONG_PRESS_SLOP_PX = 8;
 export const HIT_RADIUS = { pen: 12, touch: 22, mouse: 8 } as const;
@@ -270,8 +271,17 @@ export function createGestureArbiter(hitTest: HitTestFn): GestureArbiter {
     }
     const target = hitTest(s.x, s.y, s.type);
     if (target) {
-      mode = { k: 'handle', id: s.id, target };
-      out.push(dragIntent('handleDragStart', s.x, s.y, target, s));
+      const penLongPressTarget =
+        s.type === 'pen' &&
+        (target.kind === 'joint' || target.kind === 'ikHandle' || (target.kind === 'gizmo' && target.axis === 'free'));
+      if (penLongPressTarget) {
+        // Apple Pencil on a joint/IK/free-disc waits inside a 5px slop so long-press can open the menu,
+        // while any drag > 5px transitions to handleDragStart + handleDrag immediately.
+        mode = { k: 'pending', id: s.id, target };
+      } else {
+        mode = { k: 'handle', id: s.id, target };
+        out.push(dragIntent('handleDragStart', s.x, s.y, target, s));
+      }
     } else {
       mode = { k: 'pending', id: s.id, target: null };
     }
@@ -291,7 +301,8 @@ export function createGestureArbiter(hitTest: HitTestFn): GestureArbiter {
 
     switch (mode.k) {
       case 'pending': {
-        if (mode.id !== s.id || d <= TAP_SLOP_PX) return [];
+        const slop = p.type === 'pen' ? PEN_DRAG_SLOP_PX : TAP_SLOP_PX;
+        if (mode.id !== s.id || d <= slop) return [];
         const target = mode.target;
         if (target) {
           mode = { k: 'handle', id: s.id, target };
@@ -341,7 +352,8 @@ export function createGestureArbiter(hitTest: HitTestFn): GestureArbiter {
     p.x = s.x;
     p.y = s.y;
     const d = Math.hypot(s.x - p.sx, s.y - p.sy);
-    const quick = s.t - p.st <= TAP_MAX_MS && d <= TAP_SLOP_PX;
+    const slop = p.type === 'pen' ? PEN_DRAG_SLOP_PX : TAP_SLOP_PX;
+    const quick = s.t - p.st <= TAP_MAX_MS && d <= slop;
     const out: Intent[] = [];
 
     switch (mode.k) {
@@ -419,8 +431,9 @@ export function createGestureArbiter(hitTest: HitTestFn): GestureArbiter {
     if (mode.target?.kind === 'dragLight') return [];
     if (mode.target?.kind === 'autoRigMarker' || mode.target?.kind === 'weightPaint') return [];
     const p = ptrs.get(mode.id);
-    if (!p || p.type !== 'touch') return [];
-    if (t - p.st < LONG_PRESS_MS || p.maxD > LONG_PRESS_SLOP_PX) return [];
+    if (!p || (p.type !== 'touch' && p.type !== 'pen')) return [];
+    const longPressSlop = p.type === 'pen' ? PEN_DRAG_SLOP_PX : LONG_PRESS_SLOP_PX;
+    if (t - p.st < LONG_PRESS_MS || p.maxD > longPressSlop) return [];
     mode = { k: 'done' };
     taps = null;
     return [{ kind: 'contextMenu', x: p.x, y: p.y, type: p.type }];

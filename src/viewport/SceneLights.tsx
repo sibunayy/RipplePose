@@ -1,6 +1,6 @@
-import { useLayoutEffect, useMemo, useRef } from 'react';
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { useThree } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
 import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js';
 import { isEffectivelyHidden, worldPosition } from '../doc/objectOps';
 import type { LightSpec, Vec3 } from '../doc/types';
@@ -8,6 +8,7 @@ import { lightColorHex } from '../lighting/kelvin';
 import { selectShadowCasterIds, sphericalToVec3 } from '../lighting/presets';
 import { POINT_SHADOW_MAP, QUALITY, useQuality, type Level } from '../platform/quality';
 import { useScene } from '../store/sceneStore';
+import { onLightInteraction } from './viewportBridge';
 
 const CHARACTER_RADIUS = 1.45;
 const SHADOW_MARGIN = 0.25;
@@ -58,7 +59,7 @@ interface SingleLightProps {
   blurSamples: number;
 }
 
-function DirectionalStageLight({
+const DirectionalStageLight = memo(function DirectionalStageLight({
   light,
   targetPos,
   stageRadius,
@@ -89,8 +90,7 @@ function DirectionalStageLight({
     cam.near = Math.max(0.1, light.distance - stageRadius);
     cam.far = light.distance + stageRadius;
     cam.updateProjectionMatrix();
-    gl.shadowMap.needsUpdate = true;
-  }, [target, targetPos, stageRadius, light.distance, pos, gl]);
+  }, [target, targetPos, stageRadius, light.distance, pos]);
 
   useLayoutEffect(() => {
     const sh = lightRef.current?.shadow;
@@ -121,9 +121,9 @@ function DirectionalStageLight({
       <primitive object={target} />
     </>
   );
-}
+});
 
-function SpotStageLight({
+const SpotStageLight = memo(function SpotStageLight({
   light,
   targetPos,
   activeCastShadow,
@@ -146,8 +146,7 @@ function SpotStageLight({
   useLayoutEffect(() => {
     target.position.set(targetPos[0], targetPos[1], targetPos[2]);
     target.updateMatrixWorld();
-    gl.shadowMap.needsUpdate = true;
-  }, [target, targetPos, pos, angle, penumbra, gl]);
+  }, [target, targetPos, pos, angle, penumbra]);
 
   useLayoutEffect(() => {
     const sh = lightRef.current?.shadow;
@@ -181,9 +180,9 @@ function SpotStageLight({
       <primitive object={target} />
     </>
   );
-}
+});
 
-function PointStageLight({
+const PointStageLight = memo(function PointStageLight({
   light,
   targetPos,
   activeCastShadow,
@@ -223,9 +222,9 @@ function PointStageLight({
       shadow-normalBias={0.03}
     />
   );
-}
+});
 
-function AreaStageLight({ light, targetPos }: { light: LightSpec; targetPos: Vec3 }) {
+const AreaStageLight = memo(function AreaStageLight({ light, targetPos }: { light: LightSpec; targetPos: Vec3 }) {
   ensureRectAreaInit();
   const lightRef = useRef<THREE.RectAreaLight>(null);
   const pos = useMemo(
@@ -252,7 +251,7 @@ function AreaStageLight({ light, targetPos }: { light: LightSpec; targetPos: Vec
       height={height}
     />
   );
-}
+});
 
 /**
  * Renders the scene's `doc.lighting` rig: hemisphere ambient fill plus all enabled lights
@@ -264,17 +263,61 @@ export function SceneLights() {
   const gl = useThree((s) => s.gl);
   const { center, radius } = useStageSphere();
 
+  const [lightInteracting, setLightInteracting] = useState(false);
+  const lightInteractingRef = useRef(false);
+  const shadowDirtyRef = useRef(false);
+  const frameCountRef = useRef(0);
+
+  useEffect(() => {
+    return onLightInteraction((active) => {
+      lightInteractingRef.current = active;
+      setLightInteracting(active);
+    });
+  }, []);
+
   const shadowMapSize = QUALITY[level].shadowMap;
   const pointShadowSize = POINT_SHADOW_MAP[level];
-  const blurSamples = SHADOW_BLUR_SAMPLES[level];
+  const fullBlurSamples = SHADOW_BLUR_SAMPLES[level];
+  const blurSamples = lightInteracting ? Math.min(fullBlurSamples, 4) : fullBlurSamples;
   const shadowCasterIds = useMemo(
     () => selectShadowCasterIds(lighting.lights, level),
     [lighting.lights, level],
   );
 
+  const shadowKey = useMemo(() => {
+    const parts = lighting.lights
+      .filter((l) => l.enabled && shadowCasterIds.has(l.id))
+      .map(
+        (l) =>
+          `${l.id}:${l.kind}:${l.azimuthDeg}:${l.elevationDeg}:${l.distance}:${l.spotAngleDeg}:${l.softness}`,
+      );
+    return `${level}|${center.join(',')}|${radius}|${parts.join(';')}`;
+  }, [lighting.lights, shadowCasterIds, level, center, radius]);
+
   useLayoutEffect(() => {
-    gl.shadowMap.needsUpdate = true;
-  }, [lighting, level, center, radius, gl]);
+    if (lightInteractingRef.current) {
+      shadowDirtyRef.current = true;
+    } else {
+      gl.shadowMap.needsUpdate = true;
+    }
+  }, [shadowKey, gl]);
+
+  useLayoutEffect(() => {
+    if (!lightInteracting) {
+      shadowDirtyRef.current = false;
+      gl.shadowMap.needsUpdate = true;
+    }
+  }, [lightInteracting, gl]);
+
+  useFrame(() => {
+    if (!lightInteractingRef.current || !shadowDirtyRef.current) return;
+    frameCountRef.current++;
+    const interval = level === 'low' ? 3 : 2;
+    if (frameCountRef.current % interval === 0) {
+      shadowDirtyRef.current = false;
+      gl.shadowMap.needsUpdate = true;
+    }
+  });
 
   return (
     <>

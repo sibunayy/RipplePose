@@ -3,12 +3,15 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { clear, get, set } from 'idb-keyval';
 import { AUTOSAVE_KEY } from '../../src/persist/autosave';
 import {
+  CUSTOM_POSES_BACKUP_KEY,
   CUSTOM_POSES_KEY,
   FAVOURITE_POSES_KEY,
   deleteCustomPose,
   loadCustomPoses,
   loadFavouritePoseIds,
+  resetPoseLibraryCacheForTests,
   saveCustomPose,
+  saveCustomPoseWithStatus,
   saveFavouritePoseIds,
 } from '../../src/persist/poseLibrary';
 
@@ -20,6 +23,10 @@ const tick = () => new Promise((r) => setTimeout(r, 5));
 
 beforeEach(async () => {
   await clear();
+  resetPoseLibraryCacheForTests();
+  if (typeof localStorage !== 'undefined') {
+    localStorage.removeItem(CUSTOM_POSES_BACKUP_KEY);
+  }
 });
 
 describe('poseLibrary custom poses', () => {
@@ -133,5 +140,87 @@ describe('poseLibrary favourites', () => {
     const saved = await saveCustomPose({ name: 'Kept', pose: {}, rootOffset: [0, 0, 0] });
     await saveFavouritePoseIds([saved.id]);
     expect(await loadCustomPoses()).toEqual([saved]);
+  });
+});
+
+describe('poseLibrary reload & resilience (#22)', () => {
+  it('restores saved poses after a cache reset (simulated reload)', async () => {
+    const saved = await saveCustomPose({
+      name: 'Reload Test',
+      pose: { hips: HIPS },
+      rootOffset: [0, 0.2, 0],
+    });
+    resetPoseLibraryCacheForTests();
+    const reloaded = await loadCustomPoses();
+    expect(reloaded).toEqual([saved]);
+  });
+
+  it('recovers from localStorage backup when IndexedDB is cleared/evicted', async () => {
+    // Provide a minimal localStorage polyfill if running in a bare Node env.
+    const store = new Map<string, string>();
+    const origLS = globalThis.localStorage;
+    if (typeof origLS === 'undefined') {
+      Object.defineProperty(globalThis, 'localStorage', {
+        configurable: true,
+        value: {
+          getItem: (k: string) => store.get(k) ?? null,
+          setItem: (k: string, v: string) => store.set(k, v),
+          removeItem: (k: string) => store.delete(k),
+        },
+      });
+    }
+
+    try {
+      const saved = await saveCustomPose({
+        name: 'Backed Up',
+        pose: { head: HEAD },
+        rootOffset: [0, 0, 0],
+      });
+      await clear();
+      resetPoseLibraryCacheForTests();
+
+      const recovered = await loadCustomPoses();
+      expect(recovered).toEqual([saved]);
+    } finally {
+      if (typeof origLS === 'undefined') {
+        // @ts-expect-error cleanup polyfill
+        delete globalThis.localStorage;
+      }
+    }
+  });
+
+  it('serializes concurrent saves without losing any pose', async () => {
+    const [a, b, c] = await Promise.all([
+      saveCustomPose({ name: 'One', pose: {}, rootOffset: [0, 0, 0] }),
+      saveCustomPose({ name: 'Two', pose: {}, rootOffset: [0, 0, 0] }),
+      saveCustomPose({ name: 'Three', pose: {}, rootOffset: [0, 0, 0] }),
+    ]);
+
+    resetPoseLibraryCacheForTests();
+    const loaded = await loadCustomPoses();
+    expect(loaded.map((p) => p.id).sort()).toEqual([a.id, b.id, c.id].sort());
+  });
+
+  it('does not wipe cached poses if IndexedDB read rejects or returns corrupt data', async () => {
+    const saved = await saveCustomPoseWithStatus({
+      name: 'Session Safe',
+      pose: { hips: HIPS },
+      rootOffset: [0, 0, 0],
+    });
+    expect(saved.ok).toBe(true);
+
+    // Corrupt IDB behind the scenes while cache is warm.
+    await set(CUSTOM_POSES_KEY, 'corrupt');
+    const loaded = await loadCustomPoses();
+    expect(loaded).toEqual([saved.pose]);
+
+    // And another save still keeps the previous pose!
+    const second = await saveCustomPoseWithStatus({
+      name: 'Second Safe',
+      pose: { head: HEAD },
+      rootOffset: [0, 0, 0],
+    });
+    expect(second.poses.map((p) => p.name)).toContain('Session Safe');
+    expect(second.poses.map((p) => p.name)).toContain('Second Safe');
   });
 });

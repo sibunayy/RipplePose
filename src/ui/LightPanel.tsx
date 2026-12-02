@@ -4,13 +4,16 @@ import { lightColorHex } from '../lighting/kelvin';
 import { MAX_LIGHTS } from '../lighting/lightOps';
 import { HDRI_CATALOG, LIGHTING_PRESET_LIST, selectShadowCasterIds } from '../lighting/presets';
 import { useQuality } from '../platform/quality';
+import { Section } from './Section';
 import { useScene } from '../store/sceneStore';
 import {
   addLightAction,
   applyLightingPresetAction,
+  beginLightDragInteraction,
   beginLightSliderEdit,
   commitLightSliderEdit,
   editLightSlider,
+  endLightDragInteraction,
   removeLightAction,
   setAmbientIntensityAction,
   setHdriAction,
@@ -26,6 +29,16 @@ const LIGHT_KINDS: readonly { kind: LightKind; label: string }[] = [
   { kind: 'point', label: 'Bulb' },
   { kind: 'area', label: 'Softbox' },
 ];
+
+function beginLightPanelSlider(): void {
+  beginLightSliderEdit();
+  beginLightDragInteraction();
+}
+
+function commitLightPanelSlider(label: string): void {
+  commitLightSliderEdit(label);
+  endLightDragInteraction();
+}
 
 const ROLE_LABELS: Record<LightRole, string> = {
   key: 'Key',
@@ -185,9 +198,9 @@ function SelectedLightCard({
         max={10}
         step={0.05}
         formatValue={(v) => v.toFixed(2)}
-        onBegin={beginLightSliderEdit}
+        onBegin={beginLightPanelSlider}
         onChange={(v) => editLightSlider(light.id, { intensity: v })}
-        onCommit={commitLightSliderEdit}
+        onCommit={commitLightPanelSlider}
         commitLabel={`Light: ${light.name} brightness`}
         testId="slider-light-intensity"
       />
@@ -199,9 +212,9 @@ function SelectedLightCard({
         max={12000}
         step={50}
         formatValue={(v) => `${Math.round(v)} K`}
-        onBegin={beginLightSliderEdit}
+        onBegin={beginLightPanelSlider}
         onChange={(v) => editLightSlider(light.id, { kelvin: v, color: undefined })}
-        onCommit={commitLightSliderEdit}
+        onCommit={commitLightPanelSlider}
         commitLabel={`Light: ${light.name} warmth`}
         className="slider-kelvin"
         testId="slider-light-kelvin"
@@ -240,9 +253,9 @@ function SelectedLightCard({
         step={1}
         neutral={0}
         formatValue={(v) => `${Math.round(v)}°`}
-        onBegin={beginLightSliderEdit}
+        onBegin={beginLightPanelSlider}
         onChange={(v) => editLightSlider(light.id, { azimuthDeg: v })}
-        onCommit={commitLightSliderEdit}
+        onCommit={commitLightPanelSlider}
         commitLabel={`Light: ${light.name} angle`}
         testId="slider-light-azimuth"
       />
@@ -255,9 +268,9 @@ function SelectedLightCard({
         step={1}
         neutral={0}
         formatValue={(v) => `${Math.round(v)}°`}
-        onBegin={beginLightSliderEdit}
+        onBegin={beginLightPanelSlider}
         onChange={(v) => editLightSlider(light.id, { elevationDeg: v })}
-        onCommit={commitLightSliderEdit}
+        onCommit={commitLightPanelSlider}
         commitLabel={`Light: ${light.name} height`}
         testId="slider-light-elevation"
       />
@@ -269,9 +282,9 @@ function SelectedLightCard({
         max={12}
         step={0.1}
         formatValue={(v) => `${v.toFixed(1)} m`}
-        onBegin={beginLightSliderEdit}
+        onBegin={beginLightPanelSlider}
         onChange={(v) => editLightSlider(light.id, { distance: v })}
-        onCommit={commitLightSliderEdit}
+        onCommit={commitLightPanelSlider}
         commitLabel={`Light: ${light.name} distance`}
         testId="slider-light-distance"
       />
@@ -284,9 +297,9 @@ function SelectedLightCard({
           max={85}
           step={1}
           formatValue={(v) => `${Math.round(v)}°`}
-          onBegin={beginLightSliderEdit}
+          onBegin={beginLightPanelSlider}
           onChange={(v) => editLightSlider(light.id, { spotAngleDeg: v })}
-          onCommit={commitLightSliderEdit}
+          onCommit={commitLightPanelSlider}
           commitLabel={`Light: ${light.name} cone angle`}
           testId="slider-light-spot-angle"
         />
@@ -301,9 +314,9 @@ function SelectedLightCard({
             max={6}
             step={0.1}
             formatValue={(v) => `${v.toFixed(1)} m`}
-            onBegin={beginLightSliderEdit}
+            onBegin={beginLightPanelSlider}
             onChange={(v) => editLightSlider(light.id, { areaSize: [v, light.areaSize[1]] })}
-            onCommit={commitLightSliderEdit}
+            onCommit={commitLightPanelSlider}
             commitLabel={`Light: ${light.name} width`}
           />
           <ContinuousSlider
@@ -313,9 +326,9 @@ function SelectedLightCard({
             max={6}
             step={0.1}
             formatValue={(v) => `${v.toFixed(1)} m`}
-            onBegin={beginLightSliderEdit}
+            onBegin={beginLightPanelSlider}
             onChange={(v) => editLightSlider(light.id, { areaSize: [light.areaSize[0], v] })}
-            onCommit={commitLightSliderEdit}
+            onCommit={commitLightPanelSlider}
             commitLabel={`Light: ${light.name} height`}
           />
         </div>
@@ -354,9 +367,9 @@ function SelectedLightCard({
             max={100}
             step={1}
             formatValue={(v) => `${Math.round(v)}%`}
-            onBegin={beginLightSliderEdit}
+            onBegin={beginLightPanelSlider}
             onChange={(v) => editLightSlider(light.id, { softness: v / 100 })}
-            onCommit={commitLightSliderEdit}
+            onCommit={commitLightPanelSlider}
             commitLabel={`Light: ${light.name} shadow softness`}
             testId="slider-light-softness"
           />
@@ -405,10 +418,7 @@ export function LightPanel() {
         <span>{isDragLight ? 'Drag on figure to aim light — Done' : 'Drag on Figure to Aim Light'}</span>
       </button>
 
-      <section className="scene-section" aria-label="Lighting presets">
-        <div className="scene-section-head">
-          <span className="scene-section-title">Presets</span>
-        </div>
+      <Section title="Presets" defaultOpen={true} testId="section-light-presets">
         <div className="light-preset-grid">
           {LIGHTING_PRESET_LIST.map((preset) => {
             const active = lighting.preset === preset.id;
@@ -430,16 +440,14 @@ export function LightPanel() {
             );
           })}
         </div>
-      </section>
+      </Section>
 
-      <section className="scene-section" aria-label="Lights">
-        <div className="scene-section-head">
-          <span className="scene-section-title">
-            Lights
-            <span className="scene-section-count">
-              {lighting.lights.length} / {MAX_LIGHTS}
-            </span>
-          </span>
+      <Section
+        title="Custom Lights"
+        badge={`${lighting.lights.length} / ${MAX_LIGHTS}`}
+        defaultOpen={false}
+        testId="section-custom-lights"
+        rightAction={
           <button
             type="button"
             className="btn btn-quiet studio-head-btn"
@@ -450,8 +458,8 @@ export function LightPanel() {
             <PlusIcon />
             <span>Add Light</span>
           </button>
-        </div>
-
+        }
+      >
         <ul className="light-list" role="list">
           {lighting.lights.map((light) => {
             const selected = activeLight?.id === light.id;
@@ -501,13 +509,9 @@ export function LightPanel() {
             }
           />
         )}
-      </section>
+      </Section>
 
-      <section className="scene-section" aria-label="Sky & Ambient">
-        <div className="scene-section-head">
-          <span className="scene-section-title">Sky & Ambient</span>
-        </div>
-
+      <Section title="Environment Sky (HDRI)" defaultOpen={true} testId="section-light-sky">
         <div className="hdri-grid">
           {HDRI_CATALOG.map((entry) => {
             const active = lighting.hdri.id === entry.id;
@@ -535,9 +539,9 @@ export function LightPanel() {
               max={3}
               step={0.05}
               formatValue={(v) => v.toFixed(2)}
-              onBegin={beginLightSliderEdit}
+              onBegin={beginLightPanelSlider}
               onChange={(v) => setHdriAction({ intensity: v })}
-              onCommit={commitLightSliderEdit}
+              onCommit={commitLightPanelSlider}
               commitLabel="Sky brightness"
               testId="slider-hdri-intensity"
             />
@@ -548,9 +552,9 @@ export function LightPanel() {
               max={360}
               step={1}
               formatValue={(v) => `${Math.round(v)}°`}
-              onBegin={beginLightSliderEdit}
+              onBegin={beginLightPanelSlider}
               onChange={(v) => setHdriAction({ rotationDeg: v })}
-              onCommit={commitLightSliderEdit}
+              onCommit={commitLightPanelSlider}
               commitLabel="Sky rotation"
               testId="slider-hdri-rotation"
             />
@@ -577,13 +581,13 @@ export function LightPanel() {
           max={2}
           step={0.05}
           formatValue={(v) => v.toFixed(2)}
-          onBegin={beginLightSliderEdit}
+          onBegin={beginLightPanelSlider}
           onChange={(v) => setAmbientIntensityAction(v)}
-          onCommit={commitLightSliderEdit}
+          onCommit={commitLightPanelSlider}
           commitLabel="Ambient fill"
           testId="slider-ambient-intensity"
         />
-      </section>
+      </Section>
     </div>
   );
 }

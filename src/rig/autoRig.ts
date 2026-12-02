@@ -4,6 +4,226 @@ import type { AutoRigMarkerId, AutoRigMarkers, Vec3 } from '../doc/types';
 import { AUTO_RIG_MARKER_IDS } from '../doc/types';
 import { HUMAN_PARENT, type HumanBone } from './humanBones';
 
+export type AutoRigPreset = 'humanoid' | 'chain';
+
+export interface AutoRigChainNode {
+  id: string;
+  label: string;
+  pos: Vec3;
+}
+
+export interface AutoRigExtraNode {
+  id: string;
+  label: string;
+  parentBone: HumanBone;
+  pos: Vec3;
+}
+
+export interface AutoRigConfig {
+  preset: AutoRigPreset;
+  chainNodes?: AutoRigChainNode[];
+  extraNodes?: AutoRigExtraNode[];
+  removedMarkers?: AutoRigMarkerId[];
+}
+
+export type AutoRigMarkersWithConfig = AutoRigMarkers & {
+  __preset?: AutoRigPreset;
+  __chainNodes?: AutoRigChainNode[];
+  __extraNodes?: AutoRigExtraNode[];
+  __removedMarkers?: AutoRigMarkerId[];
+};
+
+export const CHAIN_VRM_BONES: readonly HumanBone[] = [
+  'hips',
+  'spine',
+  'chest',
+  'upperChest',
+  'neck',
+  'head',
+] as const;
+
+export function getAutoRigConfig(markers: AutoRigMarkers): AutoRigConfig {
+  const m = markers as AutoRigMarkersWithConfig;
+  return {
+    preset: m.__preset === 'chain' ? 'chain' : 'humanoid',
+    chainNodes: Array.isArray(m.__chainNodes) ? m.__chainNodes : undefined,
+    extraNodes: Array.isArray(m.__extraNodes) ? m.__extraNodes : undefined,
+    removedMarkers: Array.isArray(m.__removedMarkers) ? m.__removedMarkers : undefined,
+  };
+}
+
+export function withAutoRigConfig(markers: AutoRigMarkers, config: AutoRigConfig): AutoRigMarkers {
+  const out: AutoRigMarkersWithConfig = { ...markers };
+  out.__preset = config.preset;
+  if (config.chainNodes && config.chainNodes.length > 0) {
+    out.__chainNodes = config.chainNodes.map((n) => ({
+      id: n.id,
+      label: n.label,
+      pos: [n.pos[0], n.pos[1], n.pos[2]],
+    }));
+  } else {
+    delete out.__chainNodes;
+  }
+  if (config.extraNodes && config.extraNodes.length > 0) {
+    out.__extraNodes = config.extraNodes.map((n) => ({
+      id: n.id,
+      label: n.label,
+      parentBone: n.parentBone,
+      pos: [n.pos[0], n.pos[1], n.pos[2]],
+    }));
+  } else {
+    delete out.__extraNodes;
+  }
+  if (config.removedMarkers && config.removedMarkers.length > 0) {
+    out.__removedMarkers = [...config.removedMarkers];
+  } else {
+    delete out.__removedMarkers;
+  }
+  return out;
+}
+
+function relabelChainNodes(nodes: AutoRigChainNode[]): AutoRigChainNode[] {
+  return nodes.map((n, i) => ({
+    id: `node_${i}`,
+    label: i === 0 ? 'Root' : i === nodes.length - 1 ? 'Tip' : `Node ${i + 1}`,
+    pos: [n.pos[0], n.pos[1], n.pos[2]],
+  }));
+}
+
+/**
+ * Estimates `count` (default 6) evenly spaced linear chain markers along the mesh's longest axis
+ * in `root`-local space.
+ */
+export function estimateChainAutoRigMarkers(root: THREE.Object3D, count = 6): AutoRigChainNode[] {
+  root.updateWorldMatrix(true, true);
+  const box = new THREE.Box3().setFromObject(root);
+  const rootWorldInv = new THREE.Matrix4().copy(root.matrixWorld).invert();
+
+  const empty = box.isEmpty();
+  const min = empty ? new THREE.Vector3(-0.15, 0, -0.5) : box.min.clone().applyMatrix4(rootWorldInv);
+  const max = empty ? new THREE.Vector3(0.15, 0.3, 0.5) : box.max.clone().applyMatrix4(rootWorldInv);
+
+  const bMin: Vec3 = [Math.min(min.x, max.x), Math.min(min.y, max.y), Math.min(min.z, max.z)];
+  const bMax: Vec3 = [Math.max(min.x, max.x), Math.max(min.y, max.y), Math.max(min.z, max.z)];
+  return buildChainNodesFromBounds(bMin, bMax, count);
+}
+
+export function estimateChainNodesFromMarkers(markers: AutoRigMarkers, count = 6): AutoRigChainNode[] {
+  const bMin: Vec3 = [Infinity, Infinity, Infinity];
+  const bMax: Vec3 = [-Infinity, -Infinity, -Infinity];
+  for (const id of AUTO_RIG_MARKER_IDS) {
+    const p = markers[id];
+    if (!p) continue;
+    for (let k = 0; k < 3; k++) {
+      if (p[k]! < bMin[k]!) bMin[k] = p[k]!;
+      if (p[k]! > bMax[k]!) bMax[k] = p[k]!;
+    }
+  }
+  if (!Number.isFinite(bMin[0])) {
+    return buildChainNodesFromBounds([-0.2, 0, -0.5], [0.2, 0.4, 0.5], count);
+  }
+  return buildChainNodesFromBounds(bMin, bMax, count);
+}
+
+function buildChainNodesFromBounds(bMin: Vec3, bMax: Vec3, count: number): AutoRigChainNode[] {
+  const n = Math.max(2, Math.floor(count));
+  const spanX = Math.max(bMax[0] - bMin[0], 1e-4);
+  const spanY = Math.max(bMax[1] - bMin[1], 1e-4);
+  const spanZ = Math.max(bMax[2] - bMin[2], 1e-4);
+  const cx = (bMin[0] + bMax[0]) * 0.5;
+  const cy = (bMin[1] + bMax[1]) * 0.5;
+  const cz = (bMin[2] + bMax[2]) * 0.5;
+
+  const axis = spanY >= spanX && spanY >= spanZ ? 1 : spanZ >= spanX ? 2 : 0;
+  const nodes: AutoRigChainNode[] = [];
+  for (let i = 0; i < n; i++) {
+    const t = 0.08 + (0.84 * i) / (n - 1);
+    const pos: Vec3 = [cx, cy, cz];
+    pos[axis] = bMin[axis]! + (bMax[axis]! - bMin[axis]!) * t;
+    nodes.push({ id: `node_${i}`, label: '', pos });
+  }
+  return relabelChainNodes(nodes);
+}
+
+export function addAutoRigNode(markers: AutoRigMarkers): { markers: AutoRigMarkers; addedId: string } {
+  const cfg = getAutoRigConfig(markers);
+  if (cfg.preset === 'chain') {
+    const cur = cfg.chainNodes && cfg.chainNodes.length >= 2
+      ? cfg.chainNodes.map((n) => ({ ...n, pos: [...n.pos] as Vec3 }))
+      : estimateChainNodesFromMarkers(markers, 6);
+    const last = cur[cur.length - 1]!;
+    const prev = cur[cur.length - 2]!;
+    const mid: Vec3 = [
+      (prev.pos[0] + last.pos[0]) * 0.5,
+      (prev.pos[1] + last.pos[1]) * 0.5,
+      (prev.pos[2] + last.pos[2]) * 0.5,
+    ];
+    const nextList = [...cur.slice(0, -1), { id: '', label: '', pos: mid }, last];
+    const relabeled = relabelChainNodes(nextList);
+    const addedId = relabeled[relabeled.length - 2]!.id;
+    return {
+      markers: withAutoRigConfig(markers, { ...cfg, chainNodes: relabeled }),
+      addedId,
+    };
+  }
+
+  // Humanoid: restore removed marker first if any, else add an extra tail/branch node
+  const removed = cfg.removedMarkers ? [...cfg.removedMarkers] : [];
+  if (removed.length > 0) {
+    const restored = removed.pop()!;
+    return {
+      markers: withAutoRigConfig(markers, { ...cfg, removedMarkers: removed }),
+      addedId: restored,
+    };
+  }
+
+  const extras = cfg.extraNodes ? [...cfg.extraNodes] : [];
+  const idx = extras.length + 1;
+  const groin = markers.groin;
+  const addedId = `extra_${idx}`;
+  extras.push({
+    id: addedId,
+    label: `Extra ${idx}`,
+    parentBone: 'hips',
+    pos: [groin[0], groin[1] + 0.02, groin[2] - 0.16 * idx],
+  });
+  return {
+    markers: withAutoRigConfig(markers, { ...cfg, extraNodes: extras }),
+    addedId,
+  };
+}
+
+export function removeAutoRigNode(markers: AutoRigMarkers, nodeId?: string): AutoRigMarkers {
+  const cfg = getAutoRigConfig(markers);
+  if (cfg.preset === 'chain') {
+    const cur = cfg.chainNodes && cfg.chainNodes.length >= 2
+      ? cfg.chainNodes.map((n) => ({ ...n, pos: [...n.pos] as Vec3 }))
+      : estimateChainNodesFromMarkers(markers, 6);
+    if (cur.length <= 2) return markers;
+    let removeIdx = cur.length - 2; // default: remove last interior node (preserve Root & Tip)
+    if (nodeId) {
+      const found = cur.findIndex((n) => n.id === nodeId);
+      if (found > 0) removeIdx = found;
+    }
+    const nextList = cur.filter((_, i) => i !== removeIdx);
+    return withAutoRigConfig(markers, { ...cfg, chainNodes: relabelChainNodes(nextList) });
+  }
+
+  const extras = cfg.extraNodes ? [...cfg.extraNodes] : [];
+  if (extras.length > 0) {
+    if (nodeId) {
+      const idx = extras.findIndex((n) => n.id === nodeId);
+      if (idx >= 0) extras.splice(idx, 1);
+      else extras.pop();
+    } else {
+      extras.pop();
+    }
+    return withAutoRigConfig(markers, { ...cfg, extraNodes: extras });
+  }
+
+  return markers;
+}
+
 /**
  * Full 13-marker guided auto-rig placement order.
  */
@@ -559,7 +779,7 @@ function pointToSegmentDistance(
 
 const SMOOTH_SLOTS = 6;
 const FINAL_SLOTS = 4;
-const LAPLACIAN_ITERATIONS = 10;
+const LAPLACIAN_ITERATIONS = 14;
 const LAPLACIAN_LAMBDA = 0.5;
 
 function computeSmoothedSkinWeights(
@@ -663,7 +883,7 @@ function computeSmoothedSkinWeights(
         if (vy < groinY - 0.08) gate *= 4;
       }
 
-      const dEff = d * gate + 0.015;
+      const dEff = d * gate + 0.025;
       const d2 = dEff * dEff;
       rawW[b] = 1 / (d2 * d2);
     }
@@ -803,8 +1023,267 @@ function computeSmoothedSkinWeights(
   return { weldedIndices, weldedWeights };
 }
 
+function computeChainSkinWeights(
+  weldGraph: WeldGraph,
+  headPositions: Vec3[],
+  tailPositions: Vec3[],
+): { weldedIndices: Uint16Array; weldedWeights: Float32Array } {
+  const boneCount = headPositions.length;
+  const V = weldGraph.weldedCount;
+  const weldedIndices = new Uint16Array(V * FINAL_SLOTS);
+  const weldedWeights = new Float32Array(V * FINAL_SLOTS);
+  if (V === 0 || boneCount === 0) return { weldedIndices, weldedWeights };
+
+  let curIdx = new Uint16Array(V * SMOOTH_SLOTS);
+  let curWgt = new Float32Array(V * SMOOTH_SLOTS);
+  let nxtIdx = new Uint16Array(V * SMOOTH_SLOTS);
+  let nxtWgt = new Float32Array(V * SMOOTH_SLOTS);
+  const rawW = new Float32Array(boneCount);
+  const topB = new Int32Array(SMOOTH_SLOTS);
+  const topV = new Float32Array(SMOOTH_SLOTS);
+
+  for (let v = 0; v < V; v++) {
+    const vx = weldGraph.weldedPositions[v * 3]!;
+    const vy = weldGraph.weldedPositions[v * 3 + 1]!;
+    const vz = weldGraph.weldedPositions[v * 3 + 2]!;
+    for (let b = 0; b < boneCount; b++) {
+      const a = headPositions[b]!;
+      const t = tailPositions[b]!;
+      const d = pointToSegmentDistance(vx, vy, vz, a[0], a[1], a[2], t[0], t[1], t[2]);
+      const dEff = d + 0.025;
+      const d2 = dEff * dEff;
+      rawW[b] = 1 / (d2 * d2);
+    }
+
+    topB.fill(0);
+    topV.fill(-1);
+    for (let b = 0; b < boneCount; b++) {
+      const w = rawW[b]!;
+      if (w <= topV[SMOOTH_SLOTS - 1]!) continue;
+      let pos = SMOOTH_SLOTS - 1;
+      while (pos > 0 && w > topV[pos - 1]!) {
+        topV[pos] = topV[pos - 1]!;
+        topB[pos] = topB[pos - 1]!;
+        pos--;
+      }
+      topV[pos] = w;
+      topB[pos] = b;
+    }
+
+    let sum = 0;
+    for (let k = 0; k < SMOOTH_SLOTS; k++) {
+      if (topV[k]! > 0) sum += topV[k]!;
+    }
+    const base = v * SMOOTH_SLOTS;
+    if (sum > 0) {
+      const inv = 1 / sum;
+      for (let k = 0; k < SMOOTH_SLOTS; k++) {
+        curIdx[base + k] = topB[k]!;
+        curWgt[base + k] = topV[k]! > 0 ? topV[k]! * inv : 0;
+      }
+    } else {
+      curIdx[base] = 0;
+      curWgt[base] = 1;
+    }
+  }
+
+  const accum = new Float32Array(boneCount);
+  for (let iter = 0; iter < LAPLACIAN_ITERATIONS; iter++) {
+    for (let v = 0; v < V; v++) {
+      const nbrs = weldGraph.neighbors[v]!;
+      const base = v * SMOOTH_SLOTS;
+      if (nbrs.length === 0) {
+        for (let k = 0; k < SMOOTH_SLOTS; k++) {
+          nxtIdx[base + k] = curIdx[base + k]!;
+          nxtWgt[base + k] = curWgt[base + k]!;
+        }
+        continue;
+      }
+
+      accum.fill(0);
+      const selfFactor = 1 - LAPLACIAN_LAMBDA;
+      for (let k = 0; k < SMOOTH_SLOTS; k++) {
+        const w = curWgt[base + k]!;
+        if (w > 0) accum[curIdx[base + k]!]! += selfFactor * w;
+      }
+
+      const nbrFactor = LAPLACIAN_LAMBDA / nbrs.length;
+      for (let i = 0; i < nbrs.length; i++) {
+        const nBase = nbrs[i]! * SMOOTH_SLOTS;
+        for (let k = 0; k < SMOOTH_SLOTS; k++) {
+          const w = curWgt[nBase + k]!;
+          if (w > 0) accum[curIdx[nBase + k]!]! += nbrFactor * w;
+        }
+      }
+
+      topB.fill(0);
+      topV.fill(-1);
+      for (let b = 0; b < boneCount; b++) {
+        const w = accum[b]!;
+        if (w <= topV[SMOOTH_SLOTS - 1]!) continue;
+        let pos = SMOOTH_SLOTS - 1;
+        while (pos > 0 && w > topV[pos - 1]!) {
+          topV[pos] = topV[pos - 1]!;
+          topB[pos] = topB[pos - 1]!;
+          pos--;
+        }
+        topV[pos] = w;
+        topB[pos] = b;
+      }
+
+      let sum = 0;
+      for (let k = 0; k < SMOOTH_SLOTS; k++) {
+        if (topV[k]! > 0) sum += topV[k]!;
+      }
+      if (sum > 0) {
+        const inv = 1 / sum;
+        for (let k = 0; k < SMOOTH_SLOTS; k++) {
+          nxtIdx[base + k] = topB[k]!;
+          nxtWgt[base + k] = topV[k]! > 0 ? topV[k]! * inv : 0;
+        }
+      } else {
+        nxtIdx[base] = curIdx[base]!;
+        nxtWgt[base] = 1;
+      }
+    }
+    const tmpIdx = curIdx; curIdx = nxtIdx; nxtIdx = tmpIdx;
+    const tmpWgt = curWgt; curWgt = nxtWgt; nxtWgt = tmpWgt;
+  }
+
+  for (let v = 0; v < V; v++) {
+    const sBase = v * SMOOTH_SLOTS;
+    const fBase = v * FINAL_SLOTS;
+    let sum = 0;
+    for (let k = 0; k < FINAL_SLOTS; k++) {
+      const w = curWgt[sBase + k]!;
+      if (Number.isFinite(w) && w >= 1e-4) {
+        weldedIndices[fBase + k] = curIdx[sBase + k]!;
+        weldedWeights[fBase + k] = w;
+        sum += w;
+      } else {
+        weldedIndices[fBase + k] = 0;
+        weldedWeights[fBase + k] = 0;
+      }
+    }
+    if (sum > 0) {
+      const inv = 1 / sum;
+      for (let k = 0; k < FINAL_SLOTS; k++) {
+        weldedWeights[fBase + k] = weldedWeights[fBase + k]! * inv;
+      }
+    } else {
+      weldedIndices[fBase] = curIdx[sBase]!;
+      weldedWeights[fBase] = 1;
+    }
+  }
+
+  return { weldedIndices, weldedWeights };
+}
+
+function buildChainAutoRiggedModel(
+  geometry: THREE.BufferGeometry,
+  materials: THREE.Material[],
+  weldGraph: WeldGraph,
+  vertexCount: number,
+  chainNodes: AutoRigChainNode[],
+  precomputedWeights?: { skinIndices: Uint16Array; skinWeights: Float32Array } | null,
+): AutoRigBuildResult {
+  const nodes = chainNodes.length >= 2 ? chainNodes : [
+    { id: 'node_0', label: 'Root', pos: [0, 0, 0] as Vec3 },
+    { id: 'node_1', label: 'Tip', pos: [0, 1, 0] as Vec3 },
+  ];
+
+  const root = new THREE.Group();
+  root.name = 'AutoRigCharacter';
+
+  const bones: Partial<Record<HumanBone, THREE.Bone>> = {};
+  const boneArray: THREE.Bone[] = [];
+  const boneOrder: HumanBone[] = [];
+  const headPositions: Vec3[] = [];
+  const tailPositions: Vec3[] = [];
+
+  for (let i = 0; i < nodes.length; i++) {
+    const node = nodes[i]!;
+    const vrmName = i < CHAIN_VRM_BONES.length ? CHAIN_VRM_BONES[i]! : undefined;
+    const bone = new THREE.Bone();
+    bone.name = vrmName ?? `chain_${i}`;
+    if (vrmName) {
+      bones[vrmName] = bone;
+      boneOrder.push(vrmName);
+    }
+    boneArray.push(bone);
+
+    if (i === 0) {
+      bone.position.set(node.pos[0], node.pos[1], node.pos[2]);
+      root.add(bone);
+    } else {
+      const prev = nodes[i - 1]!;
+      bone.position.set(node.pos[0] - prev.pos[0], node.pos[1] - prev.pos[1], node.pos[2] - prev.pos[2]);
+      boneArray[i - 1]!.add(bone);
+    }
+
+    headPositions.push(node.pos);
+    if (i < nodes.length - 1) {
+      tailPositions.push(nodes[i + 1]!.pos);
+    } else {
+      tailPositions.push(projectTip(nodes[i - 1]!.pos, node.pos, 0.35, 0.04));
+    }
+  }
+  root.updateMatrixWorld(true);
+
+  let skinIndices: Uint16Array;
+  let skinWeights: Float32Array;
+  if (
+    precomputedWeights &&
+    precomputedWeights.skinIndices.length === vertexCount * FINAL_SLOTS &&
+    precomputedWeights.skinWeights.length === vertexCount * FINAL_SLOTS
+  ) {
+    skinIndices = new Uint16Array(precomputedWeights.skinIndices);
+    skinWeights = new Float32Array(precomputedWeights.skinWeights);
+  } else {
+    const { weldedIndices, weldedWeights } = computeChainSkinWeights(weldGraph, headPositions, tailPositions);
+    skinIndices = new Uint16Array(vertexCount * FINAL_SLOTS);
+    skinWeights = new Float32Array(vertexCount * FINAL_SLOTS);
+    for (let rv = 0; rv < vertexCount; rv++) {
+      const wv = weldGraph.renderToWelded[rv]!;
+      const srcBase = wv * FINAL_SLOTS;
+      const dstBase = rv * FINAL_SLOTS;
+      for (let k = 0; k < FINAL_SLOTS; k++) {
+        skinIndices[dstBase + k] = weldedIndices[srcBase + k]!;
+        skinWeights[dstBase + k] = weldedWeights[srcBase + k]!;
+      }
+    }
+  }
+
+  geometry.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(skinIndices, FINAL_SLOTS));
+  geometry.setAttribute('skinWeight', new THREE.Float32BufferAttribute(skinWeights, FINAL_SLOTS));
+
+  const skinnedMesh = new THREE.SkinnedMesh(
+    geometry,
+    materials.length === 1 ? materials[0]! : materials,
+  );
+  skinnedMesh.name = 'AutoRigSkinnedMesh';
+  skinnedMesh.frustumCulled = false;
+  skinnedMesh.castShadow = true;
+  skinnedMesh.receiveShadow = true;
+  root.add(skinnedMesh);
+
+  const skeleton = new THREE.Skeleton(boneArray);
+  skinnedMesh.bind(skeleton);
+
+  return {
+    root,
+    skinnedMesh,
+    skeleton,
+    bones,
+    boneOrder,
+    weldGraph,
+    skinIndices,
+    skinWeights,
+  };
+}
+
 /**
- * Builds a 22-bone VRM 1.0 humanoid `THREE.SkinnedMesh` + `THREE.Skeleton`
+ * Builds a VRM 1.0 humanoid (or linear chain/snake) `THREE.SkinnedMesh` + `THREE.Skeleton`
  * from `sourceRoot` and `markers`, computing Laplacian-smoothed skin weights
  * (or applying `precomputedWeights` when provided).
  */
@@ -821,6 +1300,22 @@ export function buildAutoRiggedModel(
   const posAttr = geometry.getAttribute('position');
   const vertexCount = posAttr ? posAttr.count : 0;
   const weldGraph = buildWeldGraph(geometry);
+
+  const config = getAutoRigConfig(markers);
+  if (config.preset === 'chain') {
+    const chainNodes =
+      config.chainNodes && config.chainNodes.length >= 2
+        ? config.chainNodes
+        : estimateChainAutoRigMarkers(sourceRoot, 6);
+    return buildChainAutoRiggedModel(
+      geometry,
+      materials,
+      weldGraph,
+      vertexCount,
+      chainNodes,
+      precomputedWeights,
+    );
+  }
 
   const groin = markers.groin;
   const neck = markers.neck;

@@ -1,25 +1,13 @@
 import { useRef, type ReactNode } from 'react';
 import { useScene } from '../store/sceneStore';
-import {
-  addCharacterToScene,
-  duplicateActiveCharacter,
-  frameAll,
-  frameCharacter,
-  mod,
-  redo,
-  saveQuickPngAction,
-  undo,
-} from './actions';
+import { frameAll, frameCharacter, mod, redo, saveQuickPngAction, undo } from './actions';
 import { importModelFileAction } from './importActions';
 import {
-  ExportLayersIcon,
   ExportPngIcon,
   FkIcon,
-  IconAddFigure,
-  IconBody,
-  IconDuplicateFigure,
   IconFocus,
-  IconFrame,
+  IconFrameAll,
+  IconFrameSubject,
   IconRedo,
   IconUndo,
   IkIcon,
@@ -69,52 +57,21 @@ export function IconButton({
   );
 }
 
-/** 1-tap IK / FK posing mode segmented pill. */
-function PoseModePill({ compact = false }: { compact?: boolean }) {
+/**
+ * The slim floating pose rail on the left edge, in landscape and portrait alike. Only the core
+ * posing and canvas tools live here; everything else is in the top bar or the inspector.
+ */
+export function ToolRail() {
   const poseMode = useScene((s) => s.poseMode);
   const setPoseMode = useScene((s) => s.setPoseMode);
-  const btnStyle = compact ? { paddingInline: 8 } : undefined;
-  return (
-    <div className="mode-pill" role="group" aria-label="Posing mode">
-      <button
-        type="button"
-        className="mode-pill-btn"
-        data-testid="pose-mode-ik"
-        aria-label="IK"
-        title="IK — Drag limbs (K)"
-        aria-pressed={poseMode === 'ik'}
-        style={btnStyle}
-        onClick={() => setPoseMode('ik')}
-      >
-        <IkIcon />
-        <span>IK</span>
-      </button>
-      <button
-        type="button"
-        className="mode-pill-btn"
-        data-testid="pose-mode-fk"
-        aria-label="FK"
-        title="FK — Rotate joints (R)"
-        aria-pressed={poseMode === 'fk'}
-        style={btnStyle}
-        onClick={() => setPoseMode('fk')}
-      >
-        <FkIcon />
-        <span>FK</span>
-      </button>
-    </div>
-  );
-}
-
-/** The shared action set: posing mode, history, view. */
-function ToolGroups({ compact = false }: { compact?: boolean }) {
   const canUndo = useScene((s) => s.canUndo);
   const canRedo = useScene((s) => s.canRedo);
   const setFocusMode = useUi((s) => s.setFocusMode);
   const exportingPng = useUi((s) => s.exportingPng);
   const importInputRef = useRef<HTMLInputElement | null>(null);
+
   return (
-    <>
+    <div className="tool-rail" data-testid="tool-rail" role="toolbar" aria-orientation="vertical" aria-label="Pose tools">
       <input
         ref={importInputRef}
         type="file"
@@ -127,49 +84,67 @@ function ToolGroups({ compact = false }: { compact?: boolean }) {
           void importModelFileAction(file);
         }}
       />
-      <PoseModePill compact={compact} />
+      <div className="tool-group" role="group" aria-label="Posing mode">
+        <IconButton
+          label="Pose (IK)"
+          tip="Pose — drag limbs with IK (K)"
+          testId="tool-pose"
+          pressed={poseMode === 'ik'}
+          onClick={() => setPoseMode('ik')}
+        >
+          <IkIcon />
+        </IconButton>
+        <IconButton
+          label="Rotate (FK)"
+          tip="Rotate — turn joints with FK (R)"
+          testId="tool-rotate"
+          pressed={poseMode === 'fk'}
+          onClick={() => setPoseMode('fk')}
+        >
+          <FkIcon />
+        </IconButton>
+      </div>
       <div className="tool-sep" aria-hidden="true" />
       <div className="tool-group" role="group" aria-label="History">
-        <IconButton label="Undo" tip={`Undo (${mod('Z')})`} disabled={!canUndo} onClick={undo}>
+        <IconButton label="Undo" tip={`Undo (${mod('Z')})`} testId="btn-undo" disabled={!canUndo} onClick={undo}>
           <IconUndo />
         </IconButton>
-        <IconButton label="Redo" tip={`Redo (${mod('Z', true)})`} disabled={!canRedo} onClick={redo}>
+        <IconButton label="Redo" tip={`Redo (${mod('Z', true)})`} testId="btn-redo" disabled={!canRedo} onClick={redo}>
           <IconRedo />
         </IconButton>
       </div>
       <div className="tool-sep" aria-hidden="true" />
-      <div className="tool-group" role="group" aria-label="Figures">
-        <IconButton label="Add figure" tip="Add figure" onClick={() => void addCharacterToScene()}>
-          <IconAddFigure />
+      <div className="tool-group" role="group" aria-label="View">
+        <IconButton label="Frame subject" tip="Frame subject (F)" testId="btn-frame" onClick={frameCharacter}>
+          <IconFrameSubject />
         </IconButton>
         <IconButton
-          label="Import 3D model"
-          tip="Import 3D model"
-          testId="btn-import-rail"
-          onClick={() => importInputRef.current?.click()}
+          label="Frame all figures"
+          tip="Frame the whole stage (Shift+F)"
+          testId="btn-frame-all"
+          onClick={frameAll}
         >
-          <ImportModelIcon />
+          <IconFrameAll />
         </IconButton>
-        {!compact && (
-          <IconButton label="Duplicate figure" tip="Duplicate figure" onClick={() => void duplicateActiveCharacter()}>
-            <IconDuplicateFigure />
-          </IconButton>
-        )}
-      </div>
-      <div className="tool-sep" aria-hidden="true" />
-      <div className="tool-group" role="group" aria-label="View">
-        <IconButton label="Frame character" tip="Frame character (F)" onClick={frameCharacter}>
-          <IconFrame />
-        </IconButton>
-        <IconButton label="Frame all figures" tip="Frame the whole stage (Shift+F)" onClick={frameAll}>
-          <IconFrame />
-        </IconButton>
-        <IconButton label="Focus mode" tip="Focus mode: hide all panels" onClick={() => setFocusMode(true)}>
+        <IconButton
+          label="Focus mode"
+          tip="Focus mode: hide all panels"
+          testId="btn-focus"
+          onClick={() => setFocusMode(true)}
+        >
           <IconFocus />
         </IconButton>
       </div>
       <div className="tool-sep" aria-hidden="true" />
-      <div className="tool-group" role="group" aria-label="Export">
+      <div className="tool-group" role="group" aria-label="Import and save">
+        <IconButton
+          label="Import 3D model"
+          tip="Import 3D model"
+          testId="btn-import"
+          onClick={() => importInputRef.current?.click()}
+        >
+          <ImportModelIcon />
+        </IconButton>
         <IconButton
           label="Save PNG"
           tip="Save PNG"
@@ -178,59 +153,6 @@ function ToolGroups({ compact = false }: { compact?: boolean }) {
           onClick={() => void saveQuickPngAction()}
         >
           <ExportPngIcon />
-        </IconButton>
-        <IconButton
-          label="Export PSD, ZIP & Layers"
-          tip="Export PSD, ZIP & Layers"
-          testId="btn-export"
-          onClick={() => useUi.getState().setExportModalOpen(true)}
-        >
-          <ExportLayersIcon />
-        </IconButton>
-      </div>
-    </>
-  );
-}
-
-/** Landscape: vertical rail on the left edge, inspector/body-panel toggle at the foot. */
-export function ToolRail() {
-  const panelOpen = useUi((s) => s.panelOpen);
-  const setPanelOpen = useUi((s) => s.setPanelOpen);
-  return (
-    <div className="tool-rail" data-testid="tool-rail" role="toolbar" aria-orientation="vertical" aria-label="Tools">
-      <div className="tool-rail-main">
-        <ToolGroups />
-      </div>
-      <IconButton
-        label="Body"
-        tip={panelOpen ? 'Hide inspector panel' : 'Show inspector panel'}
-        pressed={panelOpen}
-        onClick={() => setPanelOpen(!panelOpen)}
-      >
-        <IconBody />
-      </IconButton>
-    </div>
-  );
-}
-
-/** Portrait / phone: one bar along the bottom edge, above the home indicator. */
-export function BottomToolbar() {
-  const sheet = useUi((s) => s.sheet);
-  const setSheet = useUi((s) => s.setSheet);
-  const open = sheet !== 'closed';
-  return (
-    <div className="bottom-toolbar" data-testid="bottom-toolbar">
-      <div className="bottom-toolbar-inner" role="toolbar" aria-label="Tools">
-        <ToolGroups compact />
-        <div className="tool-sep" aria-hidden="true" />
-        <IconButton
-          label="Body"
-          tip={open ? 'Hide inspector sheet' : 'Show inspector sheet'}
-          pressed={open}
-          expanded={open}
-          onClick={() => setSheet(open ? 'closed' : 'peek')}
-        >
-          <IconBody />
         </IconButton>
       </div>
     </div>

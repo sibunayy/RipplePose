@@ -111,7 +111,7 @@ import {
   type RendererInfo,
 } from './viewport/viewportBridge';
 import { resetOnboardingSeen } from './platform/onboarding';
-import type { Level } from './platform/quality';
+import { useQuality, type Level } from './platform/quality';
 import { useTheme, type ResolvedTheme, type ThemePreference } from './platform/theme';
 import { computeGizmoLayout } from './viewport/RotateGizmo';
 import { GIZMO_RADIUS_PX } from './viewport/gizmoMath';
@@ -240,6 +240,8 @@ export interface RippleHooks {
     bone?: HumanBone;
     mode?: WeightBrushMode;
     mirrorX?: boolean;
+    /** Brush radius in metres; defaults to the session's current (precise 0.035) radius. */
+    radius?: number;
     hitLocal: Vec3;
     pressure?: number;
     pointerType?: string;
@@ -255,6 +257,11 @@ export interface RippleHooks {
   resetOnboarding(): void;
   getTheme(): { preference: ThemePreference; resolved: ResolvedTheme; domTheme: string | null };
   setTheme(pref: ThemePreference): void;
+  /** Whether Fast Work mode (temporary Low quality) is on. */
+  getWorkMode(): boolean;
+  setWorkMode(on: boolean): void;
+  /** Opens or closes the Properties inspector (docked in landscape, drawer in portrait). */
+  setInspectorOpen(open: boolean): void;
 }
 
 declare global {
@@ -583,6 +590,7 @@ export function installTestHooks(): void {
       if (params.bone) setWeightPaintBoneAction(params.bone);
       if (params.mode) setWeightPaintModeAction(params.mode);
       if (params.mirrorX !== undefined) setWeightPaintMirrorAction(params.mirrorX);
+      if (params.radius !== undefined) session.setRadius(params.radius);
 
       const geom = session.skinnedMesh.geometry;
       const posAttr = geom.getAttribute('position');
@@ -702,5 +710,8 @@ export function installTestHooks(): void {
       };
     },
     setTheme: (pref) => useTheme.getState().setPreference(pref),
+    getWorkMode: () => useQuality.getState().workMode,
+    setWorkMode: (on) => useQuality.getState().setWorkMode(on),
+    setInspectorOpen: (open) => useUi.getState().setInspectorOpen(open),
   };
 }

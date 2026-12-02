@@ -2,6 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { RELAXED_POSE } from '../../src/doc/defaults';
 import type { Quat } from '../../src/doc/types';
 import type { HumanBone } from '../../src/rig/humanBones';
+import { openTab } from './helpers/ui';
 
 test.describe.configure({ timeout: 60_000 });
 
@@ -15,23 +16,9 @@ async function boot(page: Page) {
   return errors;
 }
 
-async function settled(page: Page) {
-  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {}))));
-}
-
 async function openLibrary(page: Page) {
-  const libTab = page.getByTestId('tab-library');
-  if (!(await libTab.isVisible())) {
-    await page.getByRole('button', { name: 'Body', exact: true }).click();
-    await expect(libTab).toBeVisible();
-  }
-  if ((await libTab.getAttribute('aria-selected')) !== 'true') {
-    await libTab.scrollIntoViewIfNeeded();
-    await libTab.click();
-    await expect(libTab).toHaveAttribute('aria-selected', 'true');
-  }
+  await openTab(page, 'library');
   await expect(page.getByRole('searchbox', { name: 'Search poses' })).toBeVisible();
-  await settled(page);
 }
 
 const pose = (page: Page, bone: HumanBone) =>

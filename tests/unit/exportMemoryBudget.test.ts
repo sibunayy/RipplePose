@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   computeTileGrid,
   estimateExportMemoryMB,
+  formatFileSize,
   resolveExportDimensions,
 } from '../../src/export/memoryBudget';
 
@@ -197,5 +198,100 @@ describe('estimateExportMemoryMB', () => {
     const desktop = estimateExportMemoryMB({ ...params, isMobile: false });
     expect(mobile.level).toBe('warn');
     expect(desktop.level).toBe('ok');
+  });
+
+  it('estimates realistic compressed file sizes separately from peak RAM (#55)', () => {
+    const pngEst = estimateExportMemoryMB({
+      width: 1920,
+      height: 1080,
+      mode: 'image',
+      format: 'png',
+      objectLayerCount: 1,
+      passCount: 0,
+      includeBackdrop: false,
+      isMobile: true,
+      currentScale: 1,
+      baseWidth: 1920,
+      baseHeight: 1080,
+    });
+    expect(pngEst.estimatedFileSizeMB).toBeCloseTo(0.494, 2);
+    expect(formatFileSize(pngEst.estimatedFileSizeMB)).toBe('~506 KB');
+    expect(pngEst.estimatedPeakMB).toBeGreaterThan(15);
+
+    const jpgEst = estimateExportMemoryMB({
+      width: 1920,
+      height: 1080,
+      mode: 'image',
+      format: 'jpg',
+      jpgQuality: 0.92,
+      objectLayerCount: 1,
+      passCount: 0,
+      includeBackdrop: false,
+      isMobile: true,
+      currentScale: 1,
+      baseWidth: 1920,
+      baseHeight: 1080,
+    });
+    expect(jpgEst.estimatedFileSizeMB).toBeLessThan(pngEst.estimatedFileSizeMB);
+    expect(formatFileSize(jpgEst.estimatedFileSizeMB)).toMatch(/KB$/);
+
+    const zipEst = estimateExportMemoryMB({
+      width: 1920,
+      height: 1080,
+      mode: 'zip',
+      objectLayerCount: 2,
+      passCount: 1,
+      includeBackdrop: true,
+      isMobile: true,
+      currentScale: 1,
+      baseWidth: 1920,
+      baseHeight: 1080,
+    });
+    expect(zipEst.estimatedFileSizeMB).toBeGreaterThan(1);
+    expect(zipEst.estimatedFileSizeMB).toBeLessThan(10);
+    expect(formatFileSize(zipEst.estimatedFileSizeMB)).toMatch(/MB$/);
+
+    const psdEst = estimateExportMemoryMB({
+      width: 1920,
+      height: 1080,
+      mode: 'psd',
+      objectLayerCount: 2,
+      passCount: 1,
+      includeBackdrop: true,
+      isMobile: true,
+      currentScale: 1,
+      baseWidth: 1920,
+      baseHeight: 1080,
+    });
+    expect(psdEst.estimatedFileSizeMB).toBeGreaterThan(zipEst.estimatedFileSizeMB);
+  });
+
+  it('scales PSD/ZIP peak RAM and file size with per-object pass count', () => {
+    const oneObj = estimateExportMemoryMB({
+      width: 1920,
+      height: 1080,
+      mode: 'psd',
+      objectLayerCount: 1,
+      passCount: 3,
+      includeBackdrop: false,
+      isMobile: true,
+      currentScale: 1,
+      baseWidth: 1920,
+      baseHeight: 1080,
+    });
+    const threeObjs = estimateExportMemoryMB({
+      width: 1920,
+      height: 1080,
+      mode: 'psd',
+      objectLayerCount: 3,
+      passCount: 3,
+      includeBackdrop: false,
+      isMobile: true,
+      currentScale: 1,
+      baseWidth: 1920,
+      baseHeight: 1080,
+    });
+    expect(threeObjs.estimatedPeakMB).toBeGreaterThan(oneObj.estimatedPeakMB * 2);
+    expect(threeObjs.estimatedFileSizeMB).toBeGreaterThan(oneObj.estimatedFileSizeMB * 2.5);
   });
 });

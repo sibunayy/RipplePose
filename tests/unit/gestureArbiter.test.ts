@@ -3,6 +3,7 @@ import {
   HIT_RADIUS,
   LONG_PRESS_MS,
   LONG_PRESS_SLOP_PX,
+  PEN_DRAG_SLOP_PX,
   TAP_MAX_MS,
   TAP_SLOP_PX,
   createGestureArbiter,
@@ -186,11 +187,37 @@ describe('gesture arbiter', () => {
     expect(a.down(pen(10, 600, 600, 40))).toEqual([{ kind: 'handleDragCancel', target: JOINT }]);
   });
 
-  it('pen down on joint starts handle drag', () => {
+  it('pen down on joint starts handle drag once past pen slop', () => {
     const a = createGestureArbiter(hitTest);
-    expect(a.down(pen(10, 50, 50, 0))).toEqual([{ kind: 'handleDragStart', x: 50, y: 50, target: JOINT }]);
-    expect(a.move(pen(10, 60, 55, 16))).toEqual([{ kind: 'handleDrag', x: 60, y: 55, target: JOINT }]);
+    expect(a.down(pen(10, 50, 50, 0))).toEqual([]);
+    expect(a.move(pen(10, 60, 55, 16))).toEqual([
+      { kind: 'handleDragStart', x: 50, y: 50, target: JOINT },
+      { kind: 'handleDrag', x: 60, y: 55, target: JOINT },
+    ]);
     expect(a.up(pen(10, 90, 55, 400))).toEqual([{ kind: 'handleDragEnd', x: 90, y: 55, target: JOINT }]);
+  });
+
+  it('Apple Pencil long-press on a joint dot emits contextMenu (#18)', () => {
+    const a = createGestureArbiter(hitTest);
+    expect(a.down(pen(10, 50, 50, 0))).toEqual([]);
+    expect(a.tick(LONG_PRESS_MS - 1)).toEqual([]);
+    // Slight jitter within PEN_DRAG_SLOP_PX (5px) still allows long-press.
+    expect(a.move(pen(10, 52, 51, 200))).toEqual([]);
+    expect(a.tick(LONG_PRESS_MS)).toEqual([{ kind: 'contextMenu', x: 52, y: 51, type: 'pen' }]);
+    expect(a.tick(LONG_PRESS_MS + 100)).toEqual([]);
+    expect(a.move(pen(10, 80, 51, 600))).toEqual([]);
+    expect(a.up(pen(10, 80, 51, 620))).toEqual([]);
+  });
+
+  it('Apple Pencil drag > 5px on a joint dot enters handleDrag without firing contextMenu (#18)', () => {
+    const a = createGestureArbiter(hitTest);
+    expect(a.down(pen(10, 50, 50, 0))).toEqual([]);
+    expect(a.move(pen(10, 50 + PEN_DRAG_SLOP_PX + 1, 50, 16))).toEqual([
+      { kind: 'handleDragStart', x: 50, y: 50, target: JOINT },
+      { kind: 'handleDrag', x: 50 + PEN_DRAG_SLOP_PX + 1, y: 50, target: JOINT },
+    ]);
+    expect(a.tick(LONG_PRESS_MS + 50)).toEqual([]);
+    expect(a.up(pen(10, 80, 50, 600))).toEqual([{ kind: 'handleDragEnd', x: 80, y: 50, target: JOINT }]);
   });
 
   it('mouse-left down on joint starts handle drag', () => {
@@ -365,8 +392,11 @@ describe('gesture arbiter', () => {
     const ik: HitTarget = { kind: 'ikHandle', effector: 'leftHand', objectId: 'char-1' };
     const a = createGestureArbiter((x, y) => (x < 100 && y < 100 ? ik : null));
 
-    expect(a.down(pen(10, 50, 50, 0))).toEqual([{ kind: 'handleDragStart', x: 50, y: 50, target: ik }]);
-    expect(a.move(pen(10, 75, 60, 16))).toEqual([{ kind: 'handleDrag', x: 75, y: 60, target: ik }]);
+    expect(a.down(pen(10, 50, 50, 0))).toEqual([]);
+    expect(a.move(pen(10, 75, 60, 16))).toEqual([
+      { kind: 'handleDragStart', x: 50, y: 50, target: ik },
+      { kind: 'handleDrag', x: 75, y: 60, target: ik },
+    ]);
     expect(a.up(pen(10, 80, 65, 32))).toEqual([{ kind: 'handleDragEnd', x: 80, y: 65, target: ik }]);
 
     expect(a.down(s(11, 'mouse', 50, 50, 100))).toEqual([{ kind: 'handleDragStart', x: 50, y: 50, target: ik }]);

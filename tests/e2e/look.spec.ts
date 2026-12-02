@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import type { LookPresetId, ViewportStyle } from '../../src/doc/types';
+import { closeDrawerIfPortrait, expandSectionByTitle, openStudio } from './helpers/ui';
 
 test.describe.configure({ timeout: 90_000 });
 
@@ -11,10 +12,6 @@ async function boot(page: Page) {
   await expect(page.getByTestId('viewport')).toBeVisible();
   await page.waitForFunction(() => !!window.__ripple?.jointScreenPoint('char-1', 'hips'));
   return errors;
-}
-
-async function settled(page: Page) {
-  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {}))));
 }
 
 async function waitFrames(page: Page, count = 2) {
@@ -30,33 +27,12 @@ async function waitFrames(page: Page, count = 2) {
 }
 
 async function openStudioSubtab(page: Page, sub: 'light' | 'camera' | 'look') {
-  const studioTab = page.getByTestId('tab-studio');
-  if (!(await studioTab.isVisible())) {
-    await page.getByRole('button', { name: 'Body', exact: true }).click();
-    await expect(studioTab).toBeVisible();
-  }
-  if ((await studioTab.getAttribute('aria-selected')) !== 'true') {
-    await studioTab.scrollIntoViewIfNeeded();
-    await studioTab.click();
-    await expect(studioTab).toHaveAttribute('aria-selected', 'true');
-  }
-  const subBtn = page.getByTestId(`studio-subtab-${sub}`);
-  await expect(subBtn).toBeVisible();
-  if ((await subBtn.getAttribute('aria-selected')) !== 'true') {
-    await subBtn.click();
-    await expect(subBtn).toHaveAttribute('aria-selected', 'true');
-  }
+  await openStudio(page, sub);
   await expect(page.getByTestId(`${sub}-panel`)).toBeVisible();
-  await settled(page);
 }
 
-async function closeSheetIfCompact(page: Page) {
-  const closeBtn = page.getByRole('button', { name: 'Close sheet' });
-  if (await closeBtn.isVisible()) {
-    await closeBtn.click();
-    await settled(page);
-  }
-}
+/** Collapses the portrait drawer so the canvas is unobstructed. */
+const closeSheetIfCompact = closeDrawerIfPortrait;
 
 interface PixelStats {
   meanLum: number;
@@ -252,9 +228,7 @@ test('all 6 built-in presets, custom IndexedDB preset CRUD, and undo/redo', asyn
   await expect.poll(() => page.evaluate(() => window.__ripple!.getLook().style)).toBe('toon');
 
   // Save a custom look preset ("My Ink Test") in IndexedDB.
-  const savedLooksSummary = page.locator('summary', { hasText: 'My Saved Looks' });
-  await savedLooksSummary.scrollIntoViewIfNeeded();
-  await savedLooksSummary.click();
+  await expandSectionByTitle(page, 'My Saved Looks');
 
   const nameInput = page.getByTestId('custom-look-name');
   await nameInput.scrollIntoViewIfNeeded();
@@ -266,7 +240,7 @@ test('all 6 built-in presets, custom IndexedDB preset CRUD, and undo/redo', asyn
   await page.reload();
   await page.waitForFunction(() => !!window.__ripple?.jointScreenPoint('char-1', 'hips'));
   await openStudioSubtab(page, 'look');
-  await page.locator('summary', { hasText: 'My Saved Looks' }).click();
+  await expandSectionByTitle(page, 'My Saved Looks');
 
   const savedRow = page.locator('.look-custom-preset-row', { hasText: 'My Ink Test' });
   await expect(savedRow).toBeVisible();

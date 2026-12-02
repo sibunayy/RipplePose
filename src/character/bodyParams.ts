@@ -70,3 +70,32 @@ export function bodyToProportions(b: BodyParams): Proportions {
     torsoLength: lerp(base.torsoLength, preset.torsoLength, t),
   };
 }
+
+export interface SculptParams {
+  /** -1 (smaller) … 0 (neutral) … +1 (larger) */
+  bust: number;
+  /** -1 (smaller) … 0 (neutral) … +1 (larger) */
+  glutes: number;
+  /** 0…1 spherical chibi head blend */
+  chibiHead: number;
+}
+
+export function bodyToSculptParams(b: BodyParams): SculptParams {
+  const bust01 = clamp(b.bust ?? 0.5, 0, 1);
+  const glutes01 = clamp(b.glutes ?? 0.5, 0, 1);
+  const chibiHead = b.style === 'chibi' ? clamp(b.styleAmount, 0, 1) : 0;
+  return {
+    bust: (bust01 - 0.5) * 2,
+    glutes: (glutes01 - 0.5) * 2,
+    chibiHead,
+  };
+}
+
+export function bodyMorphKey(b: BodyParams): string {
+  const weights = bodyToMorphWeights(b);
+  const p = bodyToProportions(b);
+  const s = bodyToSculptParams(b);
+  let key = `${p.limbLength},${p.torsoLength},${p.headScale},${s.bust},${s.glutes},${s.chibiHead}`;
+  for (const m of MORPH_NAMES) key += `,${weights[m]}`;
+  return key;
+}

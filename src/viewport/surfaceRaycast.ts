@@ -26,6 +26,7 @@ const _closestOnRay = new THREE.Vector3();
 const _offset = new THREE.Vector3();
 const _camRight = new THREE.Vector3();
 const _camFwd = new THREE.Vector3();
+const _camPos = new THREE.Vector3();
 const _plane = new THREE.Plane();
 const _targetVec = new THREE.Vector3();
 
@@ -97,12 +98,14 @@ export function raycastSceneSurface(
   }
 
   // Also include any scene subtrees explicitly tagged with pickObjectId (e.g. synthetic test scenes).
-  scene.traverse((obj) => {
-    if (typeof obj.userData?.pickObjectId === 'string' && !seenRoots.has(obj)) {
-      seenRoots.add(obj);
-      targets.push({ objectId: obj.userData.pickObjectId, root: obj });
-    }
-  });
+  if (targets.length === 0) {
+    scene.traverse((obj) => {
+      if (typeof obj.userData?.pickObjectId === 'string' && !seenRoots.has(obj)) {
+        seenRoots.add(obj);
+        targets.push({ objectId: obj.userData.pickObjectId, root: obj });
+      }
+    });
+  }
 
   let bestHit: THREE.Intersection | null = null;
   let bestObjectId: string | null = null;
@@ -188,6 +191,14 @@ export function raycastSceneSurface(
   };
 }
 
+function planarViewDepth(point: Vec3, camera: THREE.Camera): number {
+  camera.updateMatrixWorld();
+  camera.getWorldDirection(_camFwd).normalize();
+  _camPos.setFromMatrixPosition(camera.matrixWorld);
+  const viewZ = _hitPt.set(point[0], point[1], point[2]).sub(_camPos).dot(_camFwd);
+  return THREE.MathUtils.clamp(viewZ, 0.2, 30);
+}
+
 /**
  * Computes a Tap-to-Focus distance in `[0.2, 30]` m from a real mesh hit if present,
  * otherwise intersecting the camera-facing plane through `fallbackTarget`.
@@ -202,7 +213,7 @@ export function raycastFocusDistance(
   const hit = raycastSceneSurface(ndcX, ndcY, camera, scene);
   if (hit && !hit.isFallback) {
     return {
-      distance: THREE.MathUtils.clamp(hit.distance, 0.2, 30),
+      distance: planarViewDepth(hit.point, camera),
       point: hit.point,
       hitSurface: true,
     };
@@ -215,15 +226,16 @@ export function raycastFocusDistance(
   _raycaster.setFromCamera(_ndc.set(ndcX, ndcY), camera);
 
   if (_raycaster.ray.intersectPlane(_plane, _hitPt)) {
+    const pt: Vec3 = [_hitPt.x, _hitPt.y, _hitPt.z];
     return {
-      distance: THREE.MathUtils.clamp(_raycaster.ray.origin.distanceTo(_hitPt), 0.2, 30),
-      point: [_hitPt.x, _hitPt.y, _hitPt.z],
+      distance: planarViewDepth(pt, camera),
+      point: pt,
       hitSurface: false,
     };
   }
 
   return {
-    distance: THREE.MathUtils.clamp(camera.position.distanceTo(_targetVec), 0.2, 30),
+    distance: planarViewDepth(fallbackTarget, camera),
     point: fallbackTarget,
     hitSurface: false,
   };

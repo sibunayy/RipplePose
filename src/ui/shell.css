@@ -1,4 +1,5 @@
-/* App shell, rail, panel, sheet, toolbar, sliders and menu. Values come from tokens.css. */
+/* App shell, top bar, pose rail, inspector drawer and menu. Sliders and sections live in controls.css.
+   Values come from tokens.css. */
 
 html,
 body,
@@ -32,25 +33,22 @@ h2 {
 /* ---------- Frame ---------- */
 
 .app-shell {
-  --rail-col: calc(var(--rail-w) + var(--safe-l));
-  --panel-col: calc(var(--panel-w) + var(--safe-r));
   position: relative;
   width: 100%;
   height: 100vh;
   height: 100dvh;
   overflow: hidden;
   display: grid;
-  grid-template-areas: 'rail stage panel';
+  grid-template-areas: 'stage inspector';
   grid-template-rows: minmax(0, 1fr);
-  grid-template-columns: 0px minmax(0, 1fr) 0px;
+  /* Landscape: the docked inspector is the second column (0 wide while collapsed).
+     Portrait: the inspector is a fixed drawer, so it takes no grid space. */
+  grid-template-columns: minmax(0, 1fr) 0px;
   background: var(--bg);
   transition: grid-template-columns var(--dur) var(--ease);
 }
-.app-shell[data-layout='wide']:not([data-focus]) {
-  grid-template-columns: var(--rail-col) minmax(0, 1fr) 0px;
-}
-.app-shell[data-layout='wide'][data-panel='open'] {
-  grid-template-columns: var(--rail-col) minmax(0, 1fr) var(--panel-col);
+.app-shell[data-layout='wide'][data-inspector='open']:not([data-focus]) {
+  grid-template-columns: minmax(0, 1fr) calc(var(--panel-w) + var(--safe-r));
 }
 
 .stage {
@@ -84,43 +82,88 @@ h2 {
   border: 0;
 }
 
+.pwa-statusbar-guard {
+  display: none;
+}
+
+@media (display-mode: standalone) {
+  .pwa-statusbar-guard {
+    display: block;
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: max(env(safe-area-inset-top, 0px), 6px);
+    background-color: var(--stage-bg);
+    pointer-events: none;
+    z-index: 95;
+  }
+}
+
+/* ---------- Top bar: slim, full-width, transparent in the middle ---------- */
+
 .stage-topbar {
   position: absolute;
-  top: max(var(--space-3), var(--safe-t));
-  left: var(--space-4);
-  z-index: 2;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 12;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2);
+  box-sizing: border-box;
+  padding: max(var(--space-2), var(--safe-t)) max(var(--space-3), var(--safe-r)) 0
+    max(var(--space-3), var(--safe-l));
+  /* The middle stays open for the canvas: only the buttons take touches. */
+  pointer-events: none;
+}
+/* With the inspector docked beside the stage, the panel already owns the right safe area. */
+.app-shell[data-layout='wide'][data-inspector='open'] .stage-topbar {
+  padding-right: var(--space-3);
+}
+.topbar-cluster {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  max-width: calc(100% - var(--space-4) * 2);
+  min-width: 0;
   pointer-events: none;
 }
-.app-shell[data-layout='compact'] .stage-topbar {
-  left: max(var(--space-4), var(--safe-l));
+.topbar-cluster > * {
+  pointer-events: auto;
+}
+.topbar-cluster--left {
+  flex: 1 1 auto;
+}
+.topbar-cluster--right {
+  flex: none;
 }
 
-.projects-pill {
-  pointer-events: auto;
+/* One glass button style for every top-bar control. */
+.projects-pill,
+.topbar-icon-pill,
+.topbar-btn {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-2);
-  min-height: var(--hit);
+  justify-content: center;
+  gap: 6px;
+  flex: none;
   min-width: var(--hit);
-  max-width: min(260px, 55vw);
+  min-height: var(--hit);
   padding: 0 var(--space-3);
   border: 0;
-  border-radius: 999px;
-  background: var(--scrim);
+  border-radius: 14px;
+  background: var(--panel);
   color: var(--text);
   font: inherit;
   font-size: var(--fs-s);
   font-weight: 600;
   cursor: pointer;
   box-shadow:
-    var(--shadow-pop),
-    inset 0 0 0 1px var(--border-strong);
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
+    var(--shadow-float),
+    inset 0 0 0 1px var(--border);
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
   transition:
@@ -128,9 +171,22 @@ h2 {
     color var(--dur) var(--ease),
     box-shadow var(--dur) var(--ease);
 }
-.projects-pill svg {
+.projects-pill svg,
+.topbar-icon-pill svg,
+.topbar-btn svg {
   flex: none;
   color: var(--text-muted);
+  transition: color var(--dur) var(--ease);
+}
+.projects-pill {
+  flex: 0 1 auto;
+  justify-content: flex-start;
+  max-width: min(260px, 100%);
+  /* Only the project name may truncate; the pill itself never drops below a 44px touch target. */
+  min-width: var(--hit);
+}
+.topbar-icon-pill {
+  padding: 0;
 }
 .projects-pill-name {
   min-width: 0;
@@ -139,60 +195,70 @@ h2 {
   text-overflow: ellipsis;
 }
 @media (hover: hover) {
-  .projects-pill:hover {
+  .projects-pill:hover,
+  .topbar-icon-pill:hover,
+  .topbar-btn:hover {
     background: var(--surface-hover);
   }
-}
-.projects-pill:active {
-  background: var(--surface-active);
-}
-.projects-pill:focus-visible {
-  outline-offset: 2px;
-}
-
-.topbar-icon-pill {
-  pointer-events: auto;
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: var(--hit);
-  height: var(--hit);
-  min-width: var(--hit);
-  min-height: var(--hit);
-  padding: 0;
-  border: 0;
-  border-radius: 999px;
-  background: var(--scrim);
-  color: var(--text);
-  cursor: pointer;
-  box-shadow:
-    var(--shadow-pop),
-    inset 0 0 0 1px var(--border-strong);
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
-  touch-action: manipulation;
-  -webkit-tap-highlight-color: transparent;
-  transition:
-    background-color var(--dur) var(--ease),
-    color var(--dur) var(--ease),
-    box-shadow var(--dur) var(--ease);
-}
-.topbar-icon-pill svg {
-  color: var(--text-muted);
-}
-@media (hover: hover) {
-  .topbar-icon-pill:hover {
-    background: var(--surface-hover);
-  }
-  .topbar-icon-pill:hover svg {
+  .projects-pill:hover svg,
+  .topbar-icon-pill:hover svg,
+  .topbar-btn:hover svg {
     color: var(--text);
   }
 }
-.topbar-icon-pill:active {
+.projects-pill:active,
+.topbar-icon-pill:active,
+.topbar-btn:active {
   background: var(--surface-active);
 }
-.topbar-icon-pill:focus-visible {
+.projects-pill:focus-visible,
+.topbar-icon-pill:focus-visible,
+.topbar-btn:focus-visible {
   outline-offset: 2px;
+}
+
+/* Labels hide on small screens; the aria-label / title always carry the name. */
+.topbar-btn-label {
+  display: none;
+}
+@media (min-width: 600px) {
+  .topbar-btn-label {
+    display: inline;
+  }
+}
+@media (min-width: 420px) {
+  .topbar-btn-label--work {
+    display: inline;
+  }
+}
+
+/* Work mode (fast, low quality) is amber; Preview is calm and neutral. */
+.topbar-btn[data-work='true'] {
+  background: var(--pin-tint);
+  color: var(--pin);
+  box-shadow:
+    var(--shadow-float),
+    inset 0 0 0 1px var(--pin-strong);
+}
+.topbar-btn[data-work='true'] svg {
+  color: var(--pin);
+}
+
+/* The Properties toggle: the biggest top-bar control, always top-right, where the drawer slides out. */
+.inspector-toggle {
+  min-width: 48px;
+  min-height: 48px;
+  padding: 0 var(--space-3);
+}
+.inspector-toggle[aria-pressed='true'] {
+  background: var(--accent-tint-strong);
+  color: var(--accent-text);
+  box-shadow:
+    var(--shadow-float),
+    inset 0 0 0 1px var(--accent);
+}
+.inspector-toggle[aria-pressed='true'] svg {
+  color: var(--accent-text);
 }
 
 /* ---------- Icon buttons ---------- */
@@ -209,6 +275,7 @@ h2 {
   background: transparent;
   color: var(--text-muted);
   cursor: pointer;
+  touch-action: manipulation;
   transition:
     background-color var(--dur) var(--ease),
     color var(--dur) var(--ease);
@@ -236,75 +303,150 @@ h2 {
   outline-offset: 2px;
 }
 
-/* ---------- Tool rail (wide) ---------- */
+/* ---------- Pose rail: a slim floating glass column on the left edge ---------- */
 
 .tool-rail {
-  grid-area: rail;
+  position: absolute;
+  z-index: 10;
+  top: calc(var(--safe-t) + var(--topbar-h));
+  left: max(var(--space-2), var(--safe-l));
+  box-sizing: border-box;
+  width: calc(var(--hit) + var(--space-3));
+  max-height: calc(100% - var(--safe-t) - var(--topbar-h) - var(--safe-b) - var(--space-3));
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: space-between;
-  min-width: 0;
-  padding: max(var(--space-3), var(--safe-t)) 0 max(var(--space-3), var(--safe-b)) var(--safe-l);
-  background: var(--surface);
-  box-shadow: inset -1px 0 var(--border);
-  overflow: hidden;
-  z-index: 2;
+  gap: 2px;
+  padding: 6px 0;
+  border-radius: 16px;
+  background: var(--panel);
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
+  box-shadow:
+    var(--shadow-float),
+    inset 0 0 0 1px var(--border);
+  /* A short screen scrolls the rail instead of clipping a tool. */
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
 }
-.tool-rail-main,
+.tool-rail::-webkit-scrollbar {
+  display: none;
+}
 .tool-group {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--space-1);
-}
-.tool-rail-main {
-  flex: 1 1 auto;
-  min-height: 0;
-  width: 100%;
-  overflow-y: auto;
-  scrollbar-width: none;
-  -webkit-overflow-scrolling: touch;
-}
-.tool-rail-main::-webkit-scrollbar {
-  display: none;
+  gap: 2px;
 }
 .tool-sep {
   flex: none;
   width: 24px;
   height: 1px;
-  margin: var(--space-2) 0;
+  margin: 4px 0;
   background: var(--border-strong);
 }
+/* Ultra-narrow phones: a bare 44px icon column hugging the left edge. */
+@media (max-width: 480px) {
+  .tool-rail {
+    left: var(--safe-l);
+    width: var(--hit);
+    padding: var(--space-1) 0;
+    border-radius: 0 14px 14px 0;
+  }
+}
 
-/* ---------- Side panel (wide) ---------- */
+/* ---------- Inspector drawer ----------
+   Landscape (> 840px): docked on the right, 300px wide, collapsible from the top-right toggle.
+   Portrait (<= 840px): a floating glass drawer that slides in from the top-right edge, right below
+   the top bar, so a closed drawer never covers the model. */
 
-.side-panel {
-  grid-area: panel;
+.inspector-drawer {
+  grid-area: inspector;
   display: flex;
   flex-direction: column;
-  width: var(--panel-col);
+  width: 100%;
+  min-width: 0;
   min-height: 0;
-  padding-right: var(--safe-r);
   box-sizing: border-box;
-  background: var(--surface);
+  padding-right: var(--safe-r);
+  overflow: hidden;
+  background: var(--panel);
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
   box-shadow: inset 1px 0 var(--border);
-  z-index: 2;
+  z-index: 14;
   visibility: visible;
   transition: visibility 0s linear 0s;
 }
-.side-panel[data-open='false'] {
+.inspector-drawer[data-open='false'] {
   visibility: hidden;
   transition: visibility 0s linear var(--dur);
 }
+.inspector-head {
+  flex: none;
+  padding: var(--space-2) var(--space-2) 0;
+}
+.inspector-name {
+  margin: 0 var(--space-1) var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 840px) {
+  .inspector-drawer {
+    position: fixed;
+    top: calc(var(--safe-t) + var(--topbar-h));
+    right: var(--safe-r);
+    bottom: calc(var(--safe-b) + var(--space-3));
+    width: min(328px, 88vw);
+    padding-right: 0;
+    border: 1px solid var(--border);
+    border-right: 0;
+    border-radius: 14px 0 0 14px;
+    box-shadow: var(--shadow-pop);
+    transform: translateX(0);
+    opacity: 1;
+    pointer-events: auto;
+    transition:
+      transform var(--dur) var(--ease),
+      opacity var(--dur) var(--ease),
+      visibility 0s linear 0s;
+  }
+  .inspector-drawer[data-open='false'] {
+    transform: translateX(calc(100% + 16px));
+    opacity: 0;
+    pointer-events: none;
+    visibility: hidden;
+    transition:
+      transform var(--dur) var(--ease),
+      opacity var(--dur) var(--ease),
+      visibility 0s linear var(--dur);
+  }
+}
+@media (max-width: 480px) {
+  /* Leaves the 44px pose rail uncovered on the left. */
+  .inspector-drawer {
+    width: min(328px, calc(100vw - 52px));
+  }
+}
+
 .panel-header {
   flex: none;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
-  min-height: 56px;
-  padding: max(var(--space-2), var(--safe-t)) var(--space-2) 0 var(--space-4);
+  min-height: 48px;
+  padding: var(--space-2) var(--space-2) 0 var(--space-4);
 }
 .panel-title {
   display: flex;
@@ -335,7 +477,28 @@ h2 {
   overflow-y: auto;
   overscroll-behavior: contain;
   touch-action: pan-y;
-  padding: 0 var(--space-4) max(var(--space-4), var(--safe-b));
+  -webkit-overflow-scrolling: touch;
+  padding: 0 var(--space-3) max(var(--space-4), var(--safe-b));
+}
+/* A tab that still renders its own <aside> shell sits flat inside the drawer. */
+.side-panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.panel-scroll .side-panel {
+  width: auto;
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.panel-scroll .side-panel > .panel-header {
+  display: none;
+}
+.panel-scroll .side-panel .panel-scroll {
+  overflow: visible;
+  padding: 0;
 }
 .panel-empty,
 .panel-hint {
@@ -352,115 +515,6 @@ h2 {
   padding-top: var(--space-2);
   border-top: 1px solid var(--border);
 }
-.slider-row {
-  padding-top: var(--space-2);
-}
-.slider-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  height: 20px;
-}
-.slider-label {
-  font-size: var(--fs-s);
-  font-weight: 500;
-  color: var(--text);
-  cursor: default;
-  user-select: none;
-  -webkit-user-select: none;
-  touch-action: manipulation;
-}
-.slider-value {
-  min-width: 3ch;
-  text-align: right;
-  font-size: var(--fs-s);
-  font-variant-numeric: tabular-nums;
-  color: var(--text-muted);
-}
-
-/* Native range: 44px hit row, 28px thumb, 4px track filled from the neutral point. */
-.slider {
-  display: block;
-  width: 100%;
-  height: var(--hit);
-  margin: 0;
-  padding: 0;
-  background: transparent;
-  -webkit-appearance: none;
-  appearance: none;
-  cursor: pointer;
-  touch-action: pan-y;
-}
-.slider::-webkit-slider-runnable-track {
-  height: 4px;
-  border-radius: 2px;
-  background: linear-gradient(
-    to right,
-    var(--track) 0 var(--fill-a),
-    var(--accent) var(--fill-a) var(--fill-b),
-    var(--track) var(--fill-b) 100%
-  );
-}
-.slider::-moz-range-track {
-  height: 4px;
-  border-radius: 2px;
-  background: linear-gradient(
-    to right,
-    var(--track) 0 var(--fill-a),
-    var(--accent) var(--fill-a) var(--fill-b),
-    var(--track) var(--fill-b) 100%
-  );
-}
-.slider::-webkit-slider-thumb {
-  -webkit-appearance: none;
-  appearance: none;
-  width: 28px;
-  height: 28px;
-  margin-top: -12px;
-  border: 0;
-  border-radius: 50%;
-  background: var(--thumb);
-  box-shadow:
-    0 0 0 0.5px var(--thumb-border),
-    0 2px 6px rgba(0, 0, 0, 0.35);
-  transition: transform var(--dur) var(--ease);
-}
-.slider::-moz-range-thumb {
-  width: 28px;
-  height: 28px;
-  border: 0;
-  border-radius: 50%;
-  background: var(--thumb);
-  box-shadow:
-    0 0 0 0.5px var(--thumb-border),
-    0 2px 6px rgba(0, 0, 0, 0.35);
-}
-.slider:active::-webkit-slider-thumb {
-  transform: scale(1.1);
-}
-.slider:focus-visible {
-  outline: none;
-}
-.slider:focus-visible::-webkit-slider-thumb {
-  box-shadow:
-    0 0 0 2px var(--surface),
-    0 0 0 4px var(--focus-ring);
-}
-.slider:focus-visible::-moz-range-thumb {
-  box-shadow:
-    0 0 0 2px var(--surface),
-    0 0 0 4px var(--focus-ring);
-}
-.slider-ends {
-  display: flex;
-  justify-content: space-between;
-  margin: -10px 0 var(--space-1);
-  font-size: var(--fs-xs);
-  line-height: 14px;
-  color: var(--text-muted);
-  pointer-events: none;
-}
-
 .segmented {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -500,133 +554,6 @@ h2 {
 }
 .segment:focus-visible {
   outline-offset: -2px;
-}
-
-/* ---------- Bottom toolbar and sheet (compact) ---------- */
-
-.bottom-toolbar {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 20;
-  height: calc(var(--toolbar-h) + var(--safe-b));
-  padding: 0 var(--safe-r) var(--safe-b) var(--safe-l);
-  box-sizing: border-box;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  background: var(--surface);
-  box-shadow: inset 0 1px var(--border);
-}
-.bottom-toolbar-inner,
-.bottom-toolbar .tool-group {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  gap: var(--space-1);
-}
-.bottom-toolbar-inner {
-  gap: 0;
-  max-width: 100%;
-  /* Never clip a tool on a narrow phone: the row scrolls sideways instead. */
-  overflow-x: auto;
-  overflow-y: hidden;
-  scrollbar-width: none;
-  -webkit-overflow-scrolling: touch;
-}
-.bottom-toolbar-inner::-webkit-scrollbar {
-  display: none;
-}
-.bottom-toolbar .tool-sep {
-  width: 1px;
-  height: 24px;
-  margin: 0 6px;
-}
-
-.bottom-sheet {
-  --avail: calc(100% - var(--toolbar-h) - var(--safe-b));
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: calc(var(--toolbar-h) + var(--safe-b));
-  z-index: 15;
-  max-width: 640px;
-  margin: 0 auto;
-  height: calc(var(--avail) * 0.35);
-  display: flex;
-  flex-direction: column;
-  background: var(--surface);
-  border-radius: var(--radius-l) var(--radius-l) 0 0;
-  box-shadow:
-    var(--shadow-sheet),
-    inset 0 1px var(--border-strong);
-  transform: translateY(0);
-  visibility: visible;
-  transition:
-    height var(--dur) var(--ease),
-    transform var(--dur) var(--ease),
-    visibility 0s linear 0s;
-}
-.bottom-sheet[data-snap='full'] {
-  height: calc(var(--avail) * 0.85);
-}
-.bottom-sheet[data-snap='closed'] {
-  transform: translateY(100%);
-  visibility: hidden;
-  transition:
-    height var(--dur) var(--ease),
-    transform var(--dur) var(--ease),
-    visibility 0s linear var(--dur);
-}
-.sheet-header {
-  flex: none;
-  position: relative;
-  display: flex;
-  align-items: center;
-  height: 60px;
-  padding: 14px var(--space-2) 0 var(--space-4);
-  box-sizing: border-box;
-  touch-action: none;
-  cursor: grab;
-  user-select: none;
-  -webkit-user-select: none;
-}
-.sheet-title {
-  flex: 1;
-}
-.sheet-handle {
-  position: absolute;
-  top: 0;
-  left: 50%;
-  width: 64px;
-  height: var(--hit);
-  margin-left: -32px;
-  padding: 8px 0 0;
-  border: 0;
-  background: transparent;
-  display: flex;
-  justify-content: center;
-  align-items: flex-start;
-  cursor: grab;
-}
-.sheet-grip {
-  width: 36px;
-  height: 5px;
-  border-radius: 3px;
-  background: var(--text-disabled);
-}
-.sheet-scroll {
-  flex: 1;
-  min-width: 0;
-  min-height: 0;
-  /* Same rule as .panel-scroll: the sheet scrolls down only, never sideways. */
-  overflow-x: hidden;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  touch-action: pan-y;
-  -webkit-overflow-scrolling: touch;
-  padding: 0 max(var(--space-4), var(--safe-r)) var(--space-4) max(var(--space-4), var(--safe-l));
 }
 
 /* ---------- Focus mode ---------- */
@@ -733,9 +660,6 @@ h2 {
   display: flex;
   justify-content: center;
   pointer-events: none;
-}
-.app-shell[data-layout='compact'] ~ .toast-region {
-  bottom: calc(var(--toolbar-h) + var(--safe-b) + var(--space-3));
 }
 .toast {
   pointer-events: auto;
@@ -896,29 +820,16 @@ h2 {
   }
 }
 
-/* ---------- Inspector tabs (panel header and sheet header) ---------- */
+/* ---------- Inspector tabs: four evenly spaced workflow tabs (Pose, Body, Scene, Studio) ---------- */
 
-/* Five tabs (Scene, Pose, Hands, Library, Body). Columns share the width evenly but never
-   shrink below a 44px touch target; on a very narrow phone the row scrolls sideways instead. */
 .inspector-tabs {
   display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(var(--hit), 1fr);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 2px;
-  margin: 0 0 var(--space-3);
-  padding: 2px;
-  border-radius: var(--radius-m);
-  background: var(--bg);
-  box-shadow: inset 0 0 0 1px var(--border);
-  overflow-x: auto;
-  overflow-y: hidden;
-  overscroll-behavior-x: contain;
-  scrollbar-width: none;
-  -webkit-overflow-scrolling: touch;
-  touch-action: pan-x;
-}
-.inspector-tabs::-webkit-scrollbar {
-  display: none;
+  margin: 0 0 var(--space-2);
+  padding: 3px;
+  border-radius: 12px;
+  background: var(--seg-track);
 }
 .inspector-tab {
   display: flex;
@@ -926,35 +837,44 @@ h2 {
   align-items: center;
   justify-content: center;
   gap: 2px;
-  min-width: var(--hit);
+  min-width: 0;
   min-height: var(--hit);
-  padding: 4px 1px;
+  padding: 4px 2px;
   border: 0;
-  border-radius: var(--radius-s);
+  border-radius: 9px;
   background: transparent;
   color: var(--text-muted);
   font: inherit;
   font-size: var(--fs-xs);
-  font-weight: 500;
+  font-weight: 600;
+  letter-spacing: 0.02em;
   line-height: 14px;
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
   cursor: pointer;
   touch-action: manipulation;
   transition:
     background-color var(--dur) var(--ease),
-    color var(--dur) var(--ease);
+    color var(--dur) var(--ease),
+    box-shadow var(--dur) var(--ease);
+}
+.inspector-tab span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 @media (hover: hover) {
   .inspector-tab:hover {
     color: var(--text);
   }
 }
-.inspector-tab[aria-selected='true'],
-.inspector-tab[aria-pressed='true'],
-.inspector-tab[data-active='true'] {
-  background: var(--accent-tint-strong);
+.inspector-tab[aria-selected='true'] {
+  background: var(--seg-on);
+  color: var(--text);
+  box-shadow:
+    0 1px 3px rgba(0, 0, 0, 0.22),
+    inset 0 0 0 1px var(--border);
+}
+.inspector-tab[aria-selected='true'] svg {
   color: var(--accent-text);
 }
 .inspector-tab:focus-visible {
@@ -1006,18 +926,6 @@ h2 {
 .mode-pill-btn:focus-visible {
   outline-offset: -2px;
 }
-/* The rail stacks the pill; toolbars keep it in a row. */
-.tool-rail .mode-pill {
-  flex-direction: column;
-  border-radius: var(--radius-m);
-}
-.tool-rail .mode-pill-btn {
-  flex-direction: column;
-  gap: 2px;
-  padding: 4px 0;
-  border-radius: var(--radius-s);
-}
-
 /* ---------- Action grid (Mirror, Copy, Paste, Resets, Pin) ---------- */
 
 .action-grid {
@@ -2204,18 +2112,11 @@ h2 {
     animation: attach-banner-in var(--dur) var(--ease);
   }
 }
-.app-shell[data-layout='compact']:not([data-focus]) .attach-banner {
-  top: calc(max(var(--space-3), var(--safe-t)) + var(--hit) + var(--space-2));
-}
-@media (max-width: 1180px) {
-  .app-shell:not([data-focus]) .attach-banner {
-    top: calc(max(var(--space-3), var(--safe-t)) + var(--hit) + var(--space-2));
-  }
+/* Banners sit just under the slim top bar. */
+.app-shell:not([data-focus]) .attach-banner {
+  top: calc(var(--safe-t) + var(--topbar-h));
 }
 @media (max-width: 520px) {
-  .projects-pill {
-    max-width: calc(100vw - 96px);
-  }
   .attach-banner {
     flex-wrap: wrap;
     justify-content: center;

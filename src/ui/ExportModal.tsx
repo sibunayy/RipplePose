@@ -1,6 +1,6 @@
 import { useId, useMemo, useRef, useState, type CSSProperties } from 'react';
 import type { FramePresetId, SceneDoc, SceneObject } from '../doc/types';
-import { estimateExportMemoryMB, resolveExportDimensions } from '../export/memoryBudget';
+import { estimateExportMemoryMB, formatFileSize, resolveExportDimensions } from '../export/memoryBudget';
 import {
   EXPORT_PASS_IDS,
   EXPORT_PASS_META,
@@ -140,6 +140,8 @@ export function ExportModal() {
         width,
         height,
         mode,
+        format,
+        jpgQuality,
         objectLayerCount,
         passCount,
         includeBackdrop,
@@ -148,7 +150,20 @@ export function ExportModal() {
         baseWidth,
         baseHeight,
       }),
-    [width, height, mode, objectLayerCount, passCount, includeBackdrop, isMobile, scale, baseWidth, baseHeight],
+    [
+      width,
+      height,
+      mode,
+      format,
+      jpgQuality,
+      objectLayerCount,
+      passCount,
+      includeBackdrop,
+      isMobile,
+      scale,
+      baseWidth,
+      baseHeight,
+    ],
   );
 
   if (!exportModalOpen) return null;
@@ -520,7 +535,10 @@ export function ExportModal() {
                 </strong>{' '}
                 · {totalLayers} {totalLayers === 1 ? 'layer' : 'layers'}
               </span>
-              <span>~{Math.round(estimate.estimatedPeakMB)} MB</span>
+              <span data-testid="export-file-size">
+                <strong>Est. file {formatFileSize(estimate.estimatedFileSizeMB)}</strong> · Memory ~
+                {Math.round(estimate.estimatedPeakMB)} MB RAM
+              </span>
             </div>
 
             {estimate.level !== 'ok' && (

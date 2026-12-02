@@ -1,7 +1,9 @@
 import type * as THREE from 'three';
 import type { HumanBone } from '../rig/humanBones';
 
-export type ImportedModelFormat = 'glb' | 'gltf' | 'vrm' | 'fbx' | 'obj';
+export type ImportedModelFormat = 'glb' | 'gltf' | 'vrm' | 'fbx' | 'obj' | 'dae' | 'zip';
+
+export const ACCEPTED_MODEL_EXTENSIONS = '.glb,.gltf,.vrm,.fbx,.obj,.dae,.zip';
 
 export type RigSourceKind = 'vrm1' | 'vrm0' | 'mixamo' | 'rigify' | 'generic' | 'autorig';
 
@@ -54,6 +56,8 @@ const FORMAT_BY_EXT: Record<string, ImportedModelFormat> = {
   vrm: 'vrm',
   fbx: 'fbx',
   obj: 'obj',
+  dae: 'dae',
+  zip: 'zip',
 };
 
 export function detectModelFormat(filename: string): ImportedModelFormat | null {

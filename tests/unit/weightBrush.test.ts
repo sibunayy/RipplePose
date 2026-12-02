@@ -3,6 +3,9 @@ import { describe, expect, it } from 'vitest';
 import type { HumanBone } from '../../src/rig/humanBones';
 import { decodeWeights } from '../../src/rig/weightCodec';
 import {
+  DEFAULT_BRUSH_MIRROR_X,
+  DEFAULT_BRUSH_RADIUS,
+  DEFAULT_BRUSH_STRENGTH,
   applyWeightBrushDab,
   buildSurfaceWeldGraph,
   computeEffectiveStrength,
@@ -372,5 +375,84 @@ describe('WeightPaintSession', () => {
 
     unsub();
     setActiveWeightPaintSession(null);
+  });
+
+  it('uses smaller precision defaults (radius 0.035, strength 0.25, mirrorX false) and geodesic front-facing flood', () => {
+    expect(DEFAULT_BRUSH_RADIUS).toBeCloseTo(0.035, 5);
+    expect(DEFAULT_BRUSH_STRENGTH).toBeCloseTo(0.25, 5);
+    expect(DEFAULT_BRUSH_MIRROR_X).toBe(false);
+
+    const { skinnedMesh, bones } = createTestSkinnedMesh();
+    const session = new WeightPaintSession({
+      objectId: 'char_defaults',
+      skinnedMesh,
+      bones,
+    });
+    const snap = session.getSnapshot();
+    expect(snap.radius).toBeCloseTo(0.035, 5);
+    expect(snap.strength).toBeCloseTo(0.25, 5);
+    expect(snap.mirrorX).toBe(false);
+    session.dispose(true);
+
+    // Geodesic + backface test:
+    // v0 at (0, 0, 0) front (+Z normal), connected to v1 at (0.02, 0, 0) front (+Z normal)
+    // v2 at (0, 0, 0.01) is physically close (1cm) but DISCONNECTED and back-facing (-Z normal)
+    // v3 at (0.02, 0, 0.01) is connected ONLY to v2 (back-facing)
+    const weldedPositions = new Float32Array([
+      0, 0, 0,
+      0.02, 0, 0,
+      0, 0, 0.01,
+      0.02, 0, 0.01,
+    ]);
+    const weldedNormals = new Float32Array([
+      0, 0, 1,
+      0, 0, 1,
+      0, 0, -1,
+      0, 0, -1,
+    ]);
+    const neighbors = [
+      new Int32Array([1]),
+      new Int32Array([0]),
+      new Int32Array([3]),
+      new Int32Array([2]),
+    ];
+    const weldedIndices = new Uint16Array(16);
+    const weldedWeights = new Float32Array([
+      1, 0, 0, 0,
+      1, 0, 0, 0,
+      1, 0, 0, 0,
+      1, 0, 0, 0,
+    ]);
+
+    const mod = applyWeightBrushDab(
+      {
+        hitLocal: new THREE.Vector3(0, 0, 0),
+        radius: 0.05,
+        strength: 1.0,
+        pressure: 1.0,
+        pointerType: 'pen',
+        mode: 'add',
+        boneIndex: 1,
+        fallbackParentBoneIndex: 0,
+        mirrorX: false,
+        hitTriangle: [0, 1, 1],
+        hitNormal: new THREE.Vector3(0, 0, 1),
+      },
+      {
+        weldedCount: 4,
+        weldedPositions,
+        weldedNormals,
+        neighbors,
+        weldedIndices,
+        weldedWeights,
+      },
+    );
+
+    expect(Array.from(mod).sort()).toEqual([0, 1]);
+    expect(getBoneWeightAt(weldedIndices, weldedWeights, 0, 1)).toBeGreaterThan(0.5);
+    expect(getBoneWeightAt(weldedIndices, weldedWeights, 4, 1)).toBeGreaterThan(0.5);
+    // Disconnected / back-facing vertices 2 & 3 must remain completely untouched
+    expect(getBoneWeightAt(weldedIndices, weldedWeights, 8, 1)).toBe(0);
+    expect(getBoneWeightAt(weldedIndices, weldedWeights, 12, 1)).toBe(0);
   });
 });

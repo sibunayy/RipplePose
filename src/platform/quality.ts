@@ -149,6 +149,16 @@ interface QualityState {
   rendererName: string | null;
   /** 'auto' once the device has been probed, 'user' for a stored or chosen level, 'default' before. */
   source: 'default' | 'auto' | 'user';
+  /** Work mode: a temporary fast preview tier that never overwrites the saved user choice. */
+  workMode: boolean;
+  /** The live level saved when Work mode was switched on (internal). */
+  savedLevelBeforeWork: Level | null;
+  /** Whether the live level was auto-picked when Work mode was switched on (internal). */
+  savedAutoBeforeWork: boolean;
+  /** Flips Work mode on/off. */
+  toggleWorkMode: () => void;
+  /** Turns Work mode on (fast low tier) or off (restoring the previous tier). */
+  setWorkMode: (on: boolean) => void;
   /** Reads the saved choice, once. Storage is never touched at import time (it can throw). */
   load: () => void;
   /** The user's choice: kept across visits. */
@@ -166,21 +176,68 @@ export const useQuality = create<QualityState>((set, get) => ({
   detectedLevel: 'medium',
   rendererName: null,
   source: 'default',
+  workMode: false,
+  savedLevelBeforeWork: null,
+  savedAutoBeforeWork: false,
   load: () => {
     if (loaded) return;
     loaded = true;
     const stored = readStoredQuality();
     if (stored && get().source === 'default') set({ level: stored, source: 'user' });
   },
+  toggleWorkMode: () => {
+    get().setWorkMode(!get().workMode);
+  },
+  setWorkMode: (on) => {
+    const current = get();
+    if (on === current.workMode) return;
+
+    if (on) {
+      // Keep the live tier and its provenance, but drop the view to low. Storage is untouched,
+      // so the user's saved preset survives a refresh while Work mode is active.
+      set({
+        workMode: true,
+        savedLevelBeforeWork: current.level,
+        savedAutoBeforeWork: current.source === 'auto',
+        level: 'low',
+      });
+      return;
+    }
+
+    const restoreLevel = current.savedLevelBeforeWork ?? current.detectedLevel;
+    const wasAuto = current.savedAutoBeforeWork;
+    set({
+      workMode: false,
+      savedLevelBeforeWork: null,
+      savedAutoBeforeWork: false,
+    });
+    if (wasAuto) {
+      get().chooseAuto();
+    } else {
+      set({ level: restoreLevel });
+    }
+  },
   choose: (level) => {
     loaded = true;
     writeStoredQuality(level);
-    set({ level, source: 'user' });
+    set({
+      level,
+      source: 'user',
+      workMode: false,
+      savedLevelBeforeWork: null,
+      savedAutoBeforeWork: false,
+    });
   },
   chooseAuto: () => {
     loaded = true;
     clearStoredQuality();
-    set({ level: get().detectedLevel, source: 'auto' });
+    set({
+      level: get().detectedLevel,
+      source: 'auto',
+      workMode: false,
+      savedLevelBeforeWork: null,
+      savedAutoBeforeWork: false,
+    });
   },
   setAuto: (level, rendererName) => {
     get().load();
@@ -188,7 +245,8 @@ export const useQuality = create<QualityState>((set, get) => ({
     if (rendererName !== undefined) {
       patch.rendererName = rendererName;
     }
-    if (get().source !== 'user') {
+    // While Work mode holds the view at low, a probe only records the detected tier.
+    if (get().source !== 'user' && !get().workMode) {
       patch.level = level;
       patch.source = 'auto';
     }

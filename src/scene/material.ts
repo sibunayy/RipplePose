@@ -5,11 +5,11 @@ import * as THREE from 'three';
  * metalness 0). Props share cached material instances so adding objects adds zero shader bloat.
  */
 export const PROP_VARIANT_COLORS = [
-  '#b9b4ad', // clayMain (matches mannequin)
-  '#c4b8a6', // clayWarm
-  '#9ea4ad', // clayCool
-  '#6c7078', // clayDark
-  '#8f8a82', // clayAccent
+  '#e4e0d8', // Plaster
+  '#c5b299', // Sand
+  '#a9674f', // Terracotta
+  '#6b7582', // Slate
+  '#363940', // Charcoal
 ] as const;
 
 const materialPool = new Map<number, THREE.MeshStandardMaterial>();

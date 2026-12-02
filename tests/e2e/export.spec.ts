@@ -66,33 +66,13 @@ function countOpaquePixels(layer: Layer | undefined): number {
 }
 
 async function openExportModal(page: Page) {
-  const railExport = page.getByTestId('btn-export');
-  if (await railExport.isVisible()) {
-    const box = (await railExport.boundingBox())!;
-    expect(box.width, 'btn-export width >= 44').toBeGreaterThanOrEqual(44);
-    expect(box.height, 'btn-export height >= 44').toBeGreaterThanOrEqual(44);
-    await railExport.click();
-  } else {
-    const studioTab = page.getByTestId('tab-studio');
-    if (!(await studioTab.isVisible())) {
-      await page.getByRole('button', { name: 'Body', exact: true }).click();
-      await expect(studioTab).toBeVisible();
-    }
-    await studioTab.scrollIntoViewIfNeeded();
-    await studioTab.click();
-    await expect(studioTab).toHaveAttribute('aria-selected', 'true');
-
-    const lookSubtab = page.getByTestId('studio-subtab-look');
-    await lookSubtab.click();
-    await expect(page.getByTestId('look-panel')).toBeVisible();
-
-    const openExportBtn = page.getByTestId('look-open-export');
-    await openExportBtn.scrollIntoViewIfNeeded();
-    const box = (await openExportBtn.boundingBox())!;
-    expect(box.width, 'look-open-export width >= 44').toBeGreaterThanOrEqual(44);
-    expect(box.height, 'look-open-export height >= 44').toBeGreaterThanOrEqual(44);
-    await openExportBtn.click();
-  }
+  // Export lives in the top bar on every layout.
+  const topBarExport = page.getByTestId('btn-export');
+  await expect(topBarExport).toBeVisible();
+  const box = (await topBarExport.boundingBox())!;
+  expect(box.width, 'btn-export width >= 44').toBeGreaterThanOrEqual(44);
+  expect(box.height, 'btn-export height >= 44').toBeGreaterThanOrEqual(44);
+  await topBarExport.click();
   await expect(page.getByTestId('export-modal')).toBeVisible();
   await settled(page);
 }
@@ -202,28 +182,68 @@ test('layered PSD stack, Occluded vs Full isolation, and all 7 Extra Passes', as
   const topChildren = occludedPsd.children ?? [];
   expect(topChildren.length).toBeGreaterThanOrEqual(4);
   expect(topChildren[0]!.name).toBe('Backdrop');
-  expect(topChildren[topChildren.length - 1]!.name).toBe('Extra Passes');
+  expect(findLayerByName(topChildren, 'Extra Passes')).toBeUndefined();
 
-  expect(findLayerByName(topChildren, 'Character 1')).toBeDefined();
-  expect(findLayerByName(topChildren, setup.char2Name!)).toBeDefined();
-  expect(findLayerByName(topChildren, setup.propName!)).toBeDefined();
-
-  const extraPassesFolder = topChildren[topChildren.length - 1]!;
-  const passChildren = extraPassesFolder.children ?? [];
-  expect(passChildren.length).toBe(7);
-
-  const byPassName = new Map(passChildren.map((l) => [l.name, l]));
-  for (const name of ['Line Art', 'Shadows', 'Ambient Occlusion']) {
-    const layer = byPassName.get(name);
-    expect(layer, `pass ${name} exists`).toBeDefined();
-    expect(layer!.blendMode, `${name} blendMode`).toBe('multiply');
-    expect(!!layer!.hidden, `${name} visible by default`).toBe(false);
+  // Backdrop folder has base Backdrop at bottom + 5 clipped passes above (no Line Art / Colour ID)
+  const backdropFolder = topChildren[0]!;
+  const backdropChildren = backdropFolder.children ?? [];
+  expect(backdropChildren.map((c) => c.name)).toEqual([
+    'Backdrop',
+    'Shadows',
+    'Ambient Occlusion',
+    'Lighting',
+    'Depth',
+    'Normals',
+  ]);
+  expect(!!backdropChildren[0]!.clipping).toBe(false);
+  for (const clippedBackdropPass of backdropChildren.slice(1)) {
+    expect(clippedBackdropPass.clipping, `Backdrop ${clippedBackdropPass.name} clipping`).toBe(true);
   }
-  for (const name of ['Lighting', 'Depth', 'Normals', 'Colour ID']) {
-    const layer = byPassName.get(name);
-    expect(layer, `pass ${name} exists`).toBeDefined();
-    expect(!!layer!.hidden, `${name} hidden by default`).toBe(true);
+
+  for (const objName of ['Character 1', setup.char2Name!, setup.propName!]) {
+    const objFolder = findLayerByName(topChildren, objName);
+    expect(objFolder, `${objName} folder exists`).toBeDefined();
+    const objChildren = objFolder!.children ?? [];
+    expect(objChildren.map((c) => c.name)).toEqual([
+      objName,
+      'Shadows',
+      'Ambient Occlusion',
+      'Lighting',
+      'Depth',
+      'Normals',
+      'Colour ID',
+      'Line Art',
+    ]);
+
+    const baseLayer = objChildren[0]!;
+    expect(!!baseLayer.clipping, `${objName} base clipping`).toBe(false);
+
+    const byPassName = new Map(objChildren.slice(1).map((l) => [l.name, l]));
+    for (const name of ['Line Art', 'Shadows', 'Ambient Occlusion']) {
+      const layer = byPassName.get(name);
+      expect(layer, `${objName} pass ${name} exists`).toBeDefined();
+      expect(layer!.blendMode, `${objName} ${name} blendMode`).toBe('multiply');
+      expect(!!layer!.hidden, `${objName} ${name} visible by default`).toBe(false);
+    }
+    for (const name of ['Lighting', 'Depth', 'Normals', 'Colour ID']) {
+      const layer = byPassName.get(name);
+      expect(layer, `${objName} pass ${name} exists`).toBeDefined();
+      expect(!!layer!.hidden, `${objName} ${name} hidden by default`).toBe(true);
+    }
+    for (const name of ['Shadows', 'Ambient Occlusion', 'Lighting', 'Depth', 'Normals', 'Colour ID']) {
+      expect(byPassName.get(name)!.clipping, `${objName} ${name} clipping`).toBe(true);
+    }
+    expect(!!byPassName.get('Line Art')!.clipping, `${objName} Line Art unclipped`).toBe(false);
   }
+
+  // Per-object Line Art isolation: Character 1 and Sword each have their own distinct Line Art pixels.
+  const char1Folder = findLayerByName(topChildren, 'Character 1')!;
+  const propFolder = findLayerByName(topChildren, setup.propName!)!;
+  const char1LineArt = char1Folder.children!.find((c) => c.name === 'Line Art')!;
+  const propLineArt = propFolder.children!.find((c) => c.name === 'Line Art')!;
+  expect(countOpaquePixels(char1LineArt)).toBeGreaterThan(0);
+  expect(countOpaquePixels(propLineArt)).toBeGreaterThan(0);
+  expect(countOpaquePixels(char1LineArt)).not.toBe(countOpaquePixels(propLineArt));
 
   // Full isolation vs Occluded isolation: back character should have more (or equal) opaque pixels in Full.
   const fullRes = await page.evaluate(() =>
@@ -240,8 +260,10 @@ test('layered PSD stack, Occluded vs Full isolation, and all 7 Extra Passes', as
   expect(fullRes).not.toBeNull();
   const fullPsd = readPsd(new Uint8Array(fullRes!.bytes), { useImageData: true });
 
-  const occludedChar2Px = countOpaquePixels(findLayerByName(occludedPsd.children, setup.char2Name!));
-  const fullChar2Px = countOpaquePixels(findLayerByName(fullPsd.children, setup.char2Name!));
+  const occludedChar2Base = findLayerByName(occludedPsd.children, setup.char2Name!)!.children![0];
+  const fullChar2Base = findLayerByName(fullPsd.children, setup.char2Name!);
+  const occludedChar2Px = countOpaquePixels(occludedChar2Base);
+  const fullChar2Px = countOpaquePixels(fullChar2Base);
   expect(fullChar2Px).toBeGreaterThan(0);
   expect(occludedChar2Px).toBeLessThan(fullChar2Px);
 
@@ -277,7 +299,7 @@ test('PNG Layers ZIP + manifest Colour-ID Legend with transparent backdrop omitt
   expect(filenames.some((f) => /backdrop/i.test(f))).toBe(false);
 
   const pngFiles = filenames.filter((f) => f.endsWith('.png'));
-  expect(pngFiles.length).toBeGreaterThanOrEqual(4); // 2 scene objects + 2 passes
+  expect(pngFiles.length).toBe(6); // 2 scene objects * (base + 2 per-object passes)
   for (const name of pngFiles) {
     const bytes = archive[name]!;
     expect(Array.from(bytes.slice(0, 4)), `${name} PNG magic`).toEqual([0x89, 0x50, 0x4e, 0x47]);

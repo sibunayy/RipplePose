@@ -2,6 +2,10 @@ import * as THREE from 'three';
 
 export type WeightBrushMode = 'add' | 'subtract' | 'smooth';
 
+export const DEFAULT_BRUSH_RADIUS = 0.035;
+export const DEFAULT_BRUSH_STRENGTH = 0.25;
+export const DEFAULT_BRUSH_MIRROR_X = false;
+
 export interface BrushDabParams {
   hitLocal: THREE.Vector3;
   radius: number;
@@ -14,6 +18,10 @@ export interface BrushDabParams {
   fallbackParentBoneIndex: number;
   mirrorFallbackParentBoneIndex?: number;
   mirrorX: boolean;
+  /** Welded vertex indices of the hit triangle for geodesic BFS seeding. */
+  hitTriangle?: [number, number, number] | null;
+  /** Unit surface normal at the hit point in bind-pose local space for backface rejection. */
+  hitNormal?: THREE.Vector3 | null;
 }
 
 export interface SurfaceWeldGraph {
@@ -21,12 +29,14 @@ export interface SurfaceWeldGraph {
   renderToWelded: Int32Array;
   weldedToRender: Int32Array[];
   weldedPositions: Float32Array;
+  weldedNormals: Float32Array;
   neighbors: Int32Array[];
 }
 
 export interface WeldedSkinData {
   weldedCount: number;
   weldedPositions: Float32Array;
+  weldedNormals?: Float32Array;
   neighbors: Int32Array[];
   weldedIndices: Uint16Array;
   weldedWeights: Float32Array;
@@ -103,6 +113,7 @@ export function buildSurfaceWeldGraph(
       renderToWelded: new Int32Array(0),
       weldedToRender: [],
       weldedPositions: new Float32Array(0),
+      weldedNormals: new Float32Array(0),
       neighbors: [],
     };
   }
@@ -174,11 +185,68 @@ export function buildSurfaceWeldGraph(
 
   const neighbors: Int32Array[] = neighborSets.map((set) => Int32Array.from(set));
 
+  // Compute unit normals per welded vertex (from geometry normals if present, else from triangles)
+  const weldedNormals = new Float32Array(weldedCount * 3);
+  const normAttr = geometry.getAttribute('normal');
+  if (normAttr && normAttr.count === vCount) {
+    for (let v = 0; v < vCount; v += 1) {
+      const w = renderToWelded[v]! * 3;
+      weldedNormals[w] = weldedNormals[w]! + normAttr.getX(v);
+      weldedNormals[w + 1] = weldedNormals[w + 1]! + normAttr.getY(v);
+      weldedNormals[w + 2] = weldedNormals[w + 2]! + normAttr.getZ(v);
+    }
+  } else {
+    for (let t = 0; t < triCount; t += 1) {
+      const base = t * 3;
+      const i0 = indexAttr ? indexAttr.getX(base) : base;
+      const i1 = indexAttr ? indexAttr.getX(base + 1) : base + 1;
+      const i2 = indexAttr ? indexAttr.getX(base + 2) : base + 2;
+      if (i0 >= vCount || i1 >= vCount || i2 >= vCount) continue;
+      const w0 = renderToWelded[i0]!;
+      const w1 = renderToWelded[i1]!;
+      const w2 = renderToWelded[i2]!;
+      const ax = weldedPositions[w1 * 3]! - weldedPositions[w0 * 3]!;
+      const ay = weldedPositions[w1 * 3 + 1]! - weldedPositions[w0 * 3 + 1]!;
+      const az = weldedPositions[w1 * 3 + 2]! - weldedPositions[w0 * 3 + 2]!;
+      const bx = weldedPositions[w2 * 3]! - weldedPositions[w0 * 3]!;
+      const by = weldedPositions[w2 * 3 + 1]! - weldedPositions[w0 * 3 + 1]!;
+      const bz = weldedPositions[w2 * 3 + 2]! - weldedPositions[w0 * 3 + 2]!;
+      const nx = ay * bz - az * by;
+      const ny = az * bx - ax * bz;
+      const nz = ax * by - ay * bx;
+      for (const w of [w0, w1, w2]) {
+        const wb = w * 3;
+        weldedNormals[wb] = weldedNormals[wb]! + nx;
+        weldedNormals[wb + 1] = weldedNormals[wb + 1]! + ny;
+        weldedNormals[wb + 2] = weldedNormals[wb + 2]! + nz;
+      }
+    }
+  }
+
+  for (let w = 0; w < weldedCount; w += 1) {
+    const wb = w * 3;
+    const nx = weldedNormals[wb]!;
+    const ny = weldedNormals[wb + 1]!;
+    const nz = weldedNormals[wb + 2]!;
+    const len = Math.hypot(nx, ny, nz);
+    if (len > 1e-8) {
+      const inv = 1 / len;
+      weldedNormals[wb] = nx * inv;
+      weldedNormals[wb + 1] = ny * inv;
+      weldedNormals[wb + 2] = nz * inv;
+    } else {
+      weldedNormals[wb] = 0;
+      weldedNormals[wb + 1] = 1;
+      weldedNormals[wb + 2] = 0;
+    }
+  }
+
   return {
     weldedCount,
     renderToWelded,
     weldedToRender,
     weldedPositions,
+    weldedNormals,
     neighbors,
   };
 }
@@ -408,8 +476,51 @@ export function setBoneWeightAt(
   normalizeVertex4(indices, weights, offset, fallbackParentBone);
 }
 
+interface HeapNode {
+  wIdx: number;
+  dist: number;
+}
+
+function heapPush(heap: HeapNode[], node: HeapNode): void {
+  heap.push(node);
+  let i = heap.length - 1;
+  while (i > 0) {
+    const p = (i - 1) >> 1;
+    if (heap[p]!.dist <= heap[i]!.dist) break;
+    const tmp = heap[p]!;
+    heap[p] = heap[i]!;
+    heap[i] = tmp;
+    i = p;
+  }
+}
+
+function heapPop(heap: HeapNode[]): HeapNode | undefined {
+  if (heap.length === 0) return undefined;
+  const top = heap[0]!;
+  const last = heap.pop()!;
+  if (heap.length > 0) {
+    heap[0] = last;
+    let i = 0;
+    const n = heap.length;
+    while (true) {
+      let smallest = i;
+      const l = 2 * i + 1;
+      const r = 2 * i + 2;
+      if (l < n && heap[l]!.dist < heap[smallest]!.dist) smallest = l;
+      if (r < n && heap[r]!.dist < heap[smallest]!.dist) smallest = r;
+      if (smallest === i) break;
+      const tmp = heap[i]!;
+      heap[i] = heap[smallest]!;
+      heap[smallest] = tmp;
+      i = smallest;
+    }
+  }
+  return top;
+}
+
 /**
- * Applies a single brush dab (and optional X-mirrored dab) to welded vertices within `radius`.
+ * Applies a single geodesic front-facing brush dab (and optional X-mirrored dab)
+ * to welded vertices within `radius` along the mesh surface.
  * Returns a deduplicated `Int32Array` of modified welded vertex indices.
  */
 export function applyWeightBrushDab(
@@ -421,23 +532,110 @@ export function applyWeightBrushDab(
     return new Int32Array(0);
   }
 
-  const radiusSq = params.radius * params.radius;
-  const invRadiusSq = 1 / radiusSq;
-  const { weldedCount, weldedPositions, neighbors, weldedIndices, weldedWeights } = meshData;
+  const radius = params.radius;
+  const invRadius = 1 / radius;
+  const { weldedCount, weldedPositions, weldedNormals, neighbors, weldedIndices, weldedWeights } = meshData;
   const modified = new Set<number>();
 
-  const runDab = (cx: number, cy: number, cz: number, targetBone: number, fallbackBone: number) => {
+  const runDab = (
+    cx: number,
+    cy: number,
+    cz: number,
+    targetBone: number,
+    fallbackBone: number,
+    seedTriangle: [number, number, number] | null | undefined,
+    hitNormal: THREE.Vector3 | null | undefined,
+  ) => {
+    const distMap = new Map<number, number>();
+    const heap: HeapNode[] = [];
+
+    // 1. Seed geodesic BFS from hit triangle vertices (or nearest vertex fallback)
+    if (seedTriangle) {
+      for (let k = 0; k < 3; k += 1) {
+        const w = seedTriangle[k]!;
+        if (w < 0 || w >= weldedCount) continue;
+        const pBase = w * 3;
+        const d = Math.hypot(
+          weldedPositions[pBase]! - cx,
+          weldedPositions[pBase + 1]! - cy,
+          weldedPositions[pBase + 2]! - cz,
+        );
+        if (d < radius && d < (distMap.get(w) ?? Infinity)) {
+          distMap.set(w, d);
+          heapPush(heap, { wIdx: w, dist: d });
+        }
+      }
+    }
+
+    if (heap.length === 0) {
+      let bestW = -1;
+      let bestD = radius;
+      for (let w = 0; w < weldedCount; w += 1) {
+        const pBase = w * 3;
+        const d = Math.hypot(
+          weldedPositions[pBase]! - cx,
+          weldedPositions[pBase + 1]! - cy,
+          weldedPositions[pBase + 2]! - cz,
+        );
+        if (d < bestD) {
+          bestD = d;
+          bestW = w;
+        }
+      }
+      if (bestW >= 0) {
+        distMap.set(bestW, bestD);
+        heapPush(heap, { wIdx: bestW, dist: bestD });
+      }
+    }
+
+    // 2. Geodesic Dijkstra expansion over welded mesh edges
+    while (heap.length > 0) {
+      const top = heapPop(heap)!;
+      const u = top.wIdx;
+      const dU = top.dist;
+      if (dU > (distMap.get(u) ?? Infinity)) continue;
+
+      const uBase = u * 3;
+      const ux = weldedPositions[uBase]!;
+      const uy = weldedPositions[uBase + 1]!;
+      const uz = weldedPositions[uBase + 2]!;
+      const nbrs = neighbors[u];
+      if (!nbrs) continue;
+
+      for (let i = 0; i < nbrs.length; i += 1) {
+        const v = nbrs[i]!;
+        const vBase = v * 3;
+        const edgeLen = Math.hypot(
+          weldedPositions[vBase]! - ux,
+          weldedPositions[vBase + 1]! - uy,
+          weldedPositions[vBase + 2]! - uz,
+        );
+        const nextD = dU + edgeLen;
+        if (nextD < radius && nextD < (distMap.get(v) ?? Infinity)) {
+          distMap.set(v, nextD);
+          heapPush(heap, { wIdx: v, dist: nextD });
+        }
+      }
+    }
+
+    // 3. Evaluate falloff + front-facing normal filter
     const updates: Array<{ wIdx: number; nextW: number }> = [];
+    const checkNormals = Boolean(hitNormal && weldedNormals && weldedNormals.length >= weldedCount * 3);
 
-    for (let wIdx = 0; wIdx < weldedCount; wIdx += 1) {
-      const pBase = wIdx * 3;
-      const dx = weldedPositions[pBase]! - cx;
-      const dy = weldedPositions[pBase + 1]! - cy;
-      const dz = weldedPositions[pBase + 2]! - cz;
-      const distSq = dx * dx + dy * dy + dz * dz;
-      if (distSq >= radiusSq) continue;
+    for (const [wIdx, gDist] of distMap) {
+      if (gDist >= radius) continue;
 
-      const t = 1 - distSq * invRadiusSq;
+      if (checkNormals) {
+        const nBase = wIdx * 3;
+        const dot =
+          weldedNormals![nBase]! * hitNormal!.x +
+          weldedNormals![nBase + 1]! * hitNormal!.y +
+          weldedNormals![nBase + 2]! * hitNormal!.z;
+        if (dot < 0.1) continue;
+      }
+
+      const normD = gDist * invRadius;
+      const t = 1 - normD * normD;
       const falloff = t * t;
       const alpha = clamp(effStrength * falloff, 0, 1);
       if (alpha <= 0) continue;
@@ -479,15 +677,22 @@ export function applyWeightBrushDab(
     params.hitLocal.z,
     params.boneIndex,
     params.fallbackParentBoneIndex,
+    params.hitTriangle,
+    params.hitNormal,
   );
 
   if (params.mirrorX && params.mirrorBoneIndex != null) {
+    const mirrorNormal = params.hitNormal
+      ? new THREE.Vector3(-params.hitNormal.x, params.hitNormal.y, params.hitNormal.z)
+      : null;
     runDab(
       -params.hitLocal.x,
       params.hitLocal.y,
       params.hitLocal.z,
       params.mirrorBoneIndex,
       params.mirrorFallbackParentBoneIndex ?? params.fallbackParentBoneIndex,
+      null,
+      mirrorNormal,
     );
   }
 

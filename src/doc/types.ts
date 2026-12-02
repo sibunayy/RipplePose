@@ -6,6 +6,22 @@ export type Quat = [number, number, number, number];
 
 export type BodyStyle = 'realistic' | 'anime' | 'chibi' | 'heroic';
 
+export const CLOTHING_TOPS = ['none', 'tee', 'hoodie', 'jacket'] as const;
+export type ClothingTop = (typeof CLOTHING_TOPS)[number];
+
+export const CLOTHING_BOTTOMS = ['none', 'shorts', 'pants', 'skirt'] as const;
+export type ClothingBottom = (typeof CLOTHING_BOTTOMS)[number];
+
+export const CLOTHING_OUTERS = ['none', 'cape'] as const;
+export type ClothingOuter = (typeof CLOTHING_OUTERS)[number];
+
+export interface ClothingConfig {
+  top: ClothingTop;
+  bottom: ClothingBottom;
+  outer: ClothingOuter;
+  color: string;
+}
+
 export interface BodyParams {
   /** 0 female … 1 male */
   sex: number;
@@ -22,6 +38,10 @@ export interface BodyParams {
   style: BodyStyle;
   /** 0…1 */
   styleAmount: number;
+  /** 0…1 (0.5 neutral). Optional in JSON for backwards compatibility with v6 scenes. */
+  bust?: number;
+  /** 0…1 (0.5 neutral). Optional in JSON for backwards compatibility with v6 scenes. */
+  glutes?: number;
 }
 
 export type PinEffector = 'leftHand' | 'rightHand' | 'leftFoot' | 'rightFoot';
@@ -66,7 +86,7 @@ export const PROP_KINDS = [
 export type PropKind = (typeof PROP_KINDS)[number];
 export type PropRefKind = PropKind | 'custom';
 
-export const IMPORTED_MODEL_FORMATS = ['glb', 'gltf', 'vrm', 'fbx', 'obj'] as const;
+export const IMPORTED_MODEL_FORMATS = ['glb', 'gltf', 'vrm', 'fbx', 'obj', 'dae', 'zip'] as const;
 export type ImportedModelFormat = (typeof IMPORTED_MODEL_FORMATS)[number];
 
 export const RIG_SOURCE_KINDS = ['vrm1', 'vrm0', 'mixamo', 'rigify', 'generic', 'autorig'] as const;
@@ -194,6 +214,8 @@ export interface DofState {
   enabled: boolean;
   focusDistance: number;
   aperture: number;
+  /** 0..1 (0.5 default). Optional in JSON for backwards compatibility with v6 scenes. */
+  rolloff?: number;
 }
 
 export interface OverlayState {
@@ -342,6 +364,8 @@ export interface CharacterObject extends SceneObjectBase {
   ikPoles: Partial<Record<LimbId, Vec3>>;
   /** Present when this character uses an imported custom model instead of the built-in mannequin. */
   customAsset?: CustomCharacterAssetRef;
+  /** Optional procedural clothing worn by the mannequin. */
+  clothing?: ClothingConfig;
 }
 
 export interface PropObject extends SceneObjectBase {

@@ -26,6 +26,7 @@ export const HANDLE_PX = 14;
 export const HANDLE_SELECTED_PX = 20;
 export const HANDLE_HALO_PX = 34;
 export const ACCENT = '#ffa53a';
+export const ROOT_COLOR = '#f59e0b';
 export const PIN_COLOR = '#ffb020';
 export const POLE_COLOR = '#4fd1ff';
 export const HOVER_COLOR = '#ffe14d';
@@ -127,12 +128,19 @@ export function JointHandles() {
             const visible = p.depth > 0;
             dot.style.display = visible ? '' : 'none';
             const selected = selBone === p.bone;
+            const isRoot = p.bone === 'hips';
             if (visible) {
               dot.setAttribute('cx', p.x.toFixed(1));
               dot.setAttribute('cy', p.y.toFixed(1));
-              dot.setAttribute('r', String((selected ? HANDLE_SELECTED_PX : HANDLE_PX) / 2));
-              dot.setAttribute('fill', selected ? ACCENT : 'rgba(240,242,245,0.92)');
+              dot.setAttribute(
+                'r',
+                String(((selected ? HANDLE_SELECTED_PX : HANDLE_PX) + (isRoot ? 2 : 0)) / 2),
+              );
+              dot.setAttribute('fill', isRoot ? ROOT_COLOR : selected ? ACCENT : 'rgba(240,242,245,0.92)');
+              dot.setAttribute('stroke', isRoot && selected ? '#ffffff' : 'rgba(16,18,22,0.85)');
+              dot.setAttribute('stroke-width', isRoot && selected ? '2.5' : '2');
               dot.setAttribute('data-selected', String(selected));
+              dot.setAttribute('data-root', String(isRoot));
             }
             if (selected && p.depth > 0) {
               halo.style.display = '';
@@ -172,16 +180,29 @@ export function JointHandles() {
           const visible = p.depth > 0 && isJointShown(p.bone, selBone) && !hiddenByIk;
           dot.style.display = visible ? '' : 'none';
           const selected = selBone === p.bone;
+          const isRoot = p.bone === 'hips';
 
           if (visible) {
+            const basePx = selected ? HANDLE_SELECTED_PX : isActive ? HANDLE_PX : HANDLE_PX - 4;
             dot.setAttribute('cx', p.x.toFixed(1));
             dot.setAttribute('cy', p.y.toFixed(1));
-            dot.setAttribute('r', String((selected ? HANDLE_SELECTED_PX : isActive ? HANDLE_PX : HANDLE_PX - 4) / 2));
+            dot.setAttribute('r', String((basePx + (isRoot ? 2 : 0)) / 2));
             dot.setAttribute(
               'fill',
-              selected ? ACCENT : isActive ? 'rgba(240,242,245,0.92)' : 'rgba(240,242,245,0.42)',
+              isRoot
+                ? isActive
+                  ? ROOT_COLOR
+                  : 'rgba(245, 158, 11, 0.55)'
+                : selected
+                  ? ACCENT
+                  : isActive
+                    ? 'rgba(240,242,245,0.92)'
+                    : 'rgba(240,242,245,0.42)',
             );
+            dot.setAttribute('stroke', isRoot && selected ? '#ffffff' : 'rgba(16,18,22,0.85)');
+            dot.setAttribute('stroke-width', isRoot && selected ? '2.5' : '2');
             dot.setAttribute('data-selected', String(selected));
+            dot.setAttribute('data-root', String(isRoot));
           }
 
           if (selected && p.depth > 0) {
@@ -305,17 +326,19 @@ export function JointHandles() {
             if (!visible) continue;
 
             const selected = selBone === p.effector;
+            const isRoot = p.effector === 'hips';
             const ikKey = `ik:${objectId}:${p.effector}`;
             const isActive = activeKey === ikKey;
             const isHover = hoverKey === ikKey;
             const state = isActive ? 'active' : isHover ? 'hover' : selected ? 'selected' : 'idle';
-            const sizePx = selected || isActive || isHover ? 20 : 16;
+            const sizePx = (selected || isActive || isHover ? 20 : 16) + (isRoot ? 2 : 0);
             const half = sizePx / 2;
 
             nodes.group.setAttribute('transform', `translate(${p.x.toFixed(1)}, ${p.y.toFixed(1)})`);
             nodes.group.setAttribute('data-pinned', String(p.pinned));
             nodes.group.setAttribute('data-selected', String(selected));
             nodes.group.setAttribute('data-state', state);
+            nodes.group.setAttribute('data-root', String(isRoot));
 
             nodes.pinRing.style.display = p.pinned ? '' : 'none';
             nodes.diamond.setAttribute('x', String(-half));
@@ -326,16 +349,19 @@ export function JointHandles() {
               'fill',
               isActive || isHover
                 ? HOVER_COLOR
-                : selected
-                  ? ACCENT
-                  : p.pinned
-                    ? 'rgba(255, 224, 160, 0.96)'
-                    : 'rgba(240, 242, 245, 0.94)',
+                : isRoot
+                  ? ROOT_COLOR
+                  : selected
+                    ? ACCENT
+                    : p.pinned
+                      ? 'rgba(255, 224, 160, 0.96)'
+                      : 'rgba(240, 242, 245, 0.94)',
             );
             nodes.diamond.setAttribute(
               'stroke',
-              p.pinned ? PIN_COLOR : 'rgba(16, 18, 22, 0.88)',
+              isRoot && selected ? '#ffffff' : p.pinned ? PIN_COLOR : 'rgba(16, 18, 22, 0.88)',
             );
+            nodes.diamond.setAttribute('stroke-width', isRoot && selected ? '2.5' : '2');
 
             if (selected && g.lastChild !== nodes.group) g.appendChild(nodes.group);
           }

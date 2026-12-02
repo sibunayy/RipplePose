@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { expandSection, openStudio } from './helpers/ui';
 
 test.describe.configure({ timeout: 60_000 });
 
@@ -31,23 +32,8 @@ async function waitFrames(page: Page, count = 2) {
 }
 
 async function openStudioCamera(page: Page) {
-  const studioTab = page.getByTestId('tab-studio');
-  if (!(await studioTab.isVisible())) {
-    await page.getByRole('button', { name: 'Body', exact: true }).click();
-    await expect(studioTab).toBeVisible();
-  }
-  if ((await studioTab.getAttribute('aria-selected')) !== 'true') {
-    await studioTab.scrollIntoViewIfNeeded();
-    await studioTab.click();
-    await expect(studioTab).toHaveAttribute('aria-selected', 'true');
-  }
-  const camSubtab = page.getByTestId('studio-subtab-camera');
-  await expect(camSubtab).toBeVisible();
-  if ((await camSubtab.getAttribute('aria-selected')) !== 'true') {
-    await camSubtab.click();
-  }
+  await openStudio(page, 'camera');
   await expect(page.getByTestId('camera-panel')).toBeVisible();
-  await settled(page);
 }
 
 test('Settings modal: Graphics Quality, Switch Quality shortcut & >=44px touch targets', async ({ page }) => {
@@ -101,6 +87,7 @@ test('Settings modal: Graphics Quality, Switch Quality shortcut & >=44px touch t
   await expect(modal).toHaveCount(0);
 
   await openStudioCamera(page);
+  await expandSection(page, 'section-camera-dof');
   const switchBtn = page.getByTestId('btn-switch-quality').first();
   await switchBtn.scrollIntoViewIfNeeded();
   await expect(switchBtn).toBeVisible();

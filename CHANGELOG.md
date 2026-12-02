@@ -1,5 +1,31 @@
 # Changelog
 
+## Phase 9 — iPad QA Fixes & Studio UI Polish
+
+### What's new
+
+- **A studio that feels like Procreate.** The whole interface has been redesigned around calm dark and warm-white Apple-style surfaces. There's a slim pose rail down the left, and the top bar is now split into the things you reach for most: **Projects**, a real cog **Settings** icon, a one-tap **Work / Preview** quality toggle, **Export**, and a bigger top-right **Inspect** button. Sliders sit inline and compact, and the four workflow tabs — **Pose** (with **Controls | Library | Hands**), **Body**, **Scene** and **Studio** — use collapsible sections, so there's far less scrolling.
+- **Properties that slide out of the way in portrait.** On iPad portrait, Properties now slides smoothly in and out from the top-right. It starts collapsed, so your figure is completely unobstructed, and opens automatically when you tap the model or press the top-right **Inspect** button. In landscape it stays docked on the right as before.
+- **Real 3D cutout thumbnails.** All **120 poses** and **12 hand presets** now show high-contrast, rim-lit 3D mannequin and hand cutouts instead of flat stick icons — so you can see what a pose actually looks like before you apply it.
+- **Clothing for your character.** A new **Clothing** section under **Body** adds clay outfits that follow the pose: **Casual Tee**, **Hoodie**, **Jacket**, **Shorts**, **Pants**, **Skirt** and a **Hero Cape**, each in **6 studio colours**.
+- **Body and posing upgrades.** Character type now has separate **Female / Neutral / Male** options, plus new **Bust** and **Glutes** sliders and a rounder, more stylised **Chibi** head. Human knees and ankles crouch more smoothly with pinned feet, and hand-to-face movement now uses natural wrist and elbow motion. There's a gold-highlighted global root pose dot, Apple Pencil long-press on joint dots, and **3 new Cat poses**: **Sitting**, **Sleeping Upside Down** and **Running**.
+- **Camera, lighting, depth of field and export fixes.** **Orthographic** view no longer blanks while you move or zoom on iPad. A new **Camera Smoothing** toggle lives in Settings. Lighting drags are faster and snap back to full crisp shadows when you let go. **Depth of Field** is halo-free, tap-to-focus depth is accurate, and there's a new **Focus Roll-Off** slider. Clay swatches have higher contrast, **Frame Subject** and **Frame All** now have distinct icons, and Export shows an accurate **Est. file size** next to working RAM. Best of all, **Layered PSDs** now keep each element's extra passes grouped and clipped — so hiding an object in Procreate or Photoshop hides its line art, shadows and AO along with it.
+- **Better importing and rigging.** You can now import **`.zip`** files (with textures) and **`.dae` (Collada)** models. Elbows no longer disconnect or overextend on imported and auto-rigged models. There's a new **Chain / Snake** auto-rig preset with **Add / Remove nodes**, and the **Weight Brush** is upgraded with surface-hugging geodesic accuracy, gentler defaults, and clickable translucent 3D joint nodes right on the model.
+- **Reliability fixes.** Saved custom poses no longer disappear after a reload, Outliner multi-select **Delete / Hide / Lock** now affect only the checked items, and the iPadOS 27 standalone Home Screen status-bar blur is fixed.
+
+### Try this on your iPad
+
+1. Open https://sibunayy.github.io/RipplePose/ and take in the new studio look. Tap through the **Pose** (**Controls | Library | Hands**), **Body**, **Scene** and **Studio** tabs and fold a few sections shut to see how much scrolling that saves.
+2. In **Pose → Library**, check the new **3D cutout thumbnails** on your poses — and the hand presets under **Hands** — then apply one.
+3. Rotate into **landscape**, then back to **portrait**. In portrait, tap the figure or press the top-right **Inspect** button and watch **Properties** slide in from the top-right; tap away and it slides back out.
+4. Go to **Body → Clothing**, try on a **Hoodie** or the **Hero Cape**, change its colour, then strike a pose to confirm the outfit follows along.
+5. Try **Female / Neutral / Male**, the **Bust** and **Glutes** sliders and the new **Chibi** head, then crouch the knees and check the feet stay pinned.
+6. Switch to the **Cat** and try the new **Sitting**, **Sleeping Upside Down** and **Running** poses.
+7. Turn on **Orthographic** and move/zoom — no blanking. Then turn on **Depth of Field**, tap to focus and tweak the new **Focus Roll-Off** slider.
+8. Export a **Layered PSD**, open it in Procreate or Photoshop, and hide a single object — its line art, shadows and AO should hide with it.
+9. Import a **`.zip`** model with textures and a **`.dae`** file, then try the **Chain / Snake** auto-rig preset and the improved **Weight Brush** joint nodes.
+10. Save a custom pose, reload the app and confirm it's still there. In the **Outliner**, multi-select a few items and use **Delete / Hide / Lock** to check only those change.
+
 ## Phase 8 — Polish
 
 ### What's new

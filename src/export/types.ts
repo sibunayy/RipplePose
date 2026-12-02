@@ -142,6 +142,9 @@ export type ExportLayerNode =
       name: string;
       blendMode: 'normal' | 'multiply';
       hidden: boolean;
+      targetObjectId?: string;
+      targetBackdrop?: boolean;
+      clipping?: boolean;
     };
 
 export interface ColourIdLegendEntry {

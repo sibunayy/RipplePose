@@ -22,7 +22,9 @@ describe('detectModelFormat', () => {
     expect(detectModelFormat('scene.gltf')).toBe('gltf');
     expect(detectModelFormat('character.FBX')).toBe('fbx');
     expect(detectModelFormat('prop.obj')).toBe('obj');
-    expect(detectModelFormat('archive.zip')).toBeNull();
+    expect(detectModelFormat('scene.dae')).toBe('dae');
+    expect(detectModelFormat('archive.zip')).toBe('zip');
+    expect(detectModelFormat('archive.tar')).toBeNull();
     expect(detectModelFormat('noextension')).toBeNull();
   });
 });

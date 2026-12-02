@@ -76,7 +76,7 @@ export const SITTING_POSES: PosePreset[] = [
         rightUpperArm: right(24, 34, -30),
         rightLowerArm: right(42, 10, 0),
       },
-      rootOffset: [0, -0.40, 0],
+      rootOffset: [0, -0.42, 0],
     }),
   },
   {

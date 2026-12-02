@@ -276,6 +276,7 @@ export interface LookOverrideOptions {
   overrideBackground?: THREE.Color | null | undefined;
   isolateObjectId?: string | null;
   isolation?: 'occluded' | 'full';
+  holdoutSubjects?: boolean;
   exportPass?: 'shadows' | 'lighting' | 'colour-id' | null;
   colourIdMap?: Map<string, string>;
 }
@@ -342,6 +343,7 @@ export function withLookOverrides<T>(
   const forceNormalPass = Boolean(opts.forceNormalPass);
   const isolateObjectId = opts.isolateObjectId ?? null;
   const isolation = opts.isolation ?? 'full';
+  const holdoutSubjects = Boolean(opts.holdoutSubjects);
   const exportPass = opts.exportPass ?? null;
   const colourIdMap = opts.colourIdMap;
 
@@ -356,6 +358,7 @@ export function withLookOverrides<T>(
   const hideBackdrops = Boolean(opts.hideBackdrops || look.style === 'silhouette');
   const shouldSwapMaterial =
     forceNormalPass ||
+    holdoutSubjects ||
     exportPass !== null ||
     (isolateObjectId !== null && isolation === 'occluded') ||
     look.style === 'normals' ||
@@ -373,7 +376,7 @@ export function withLookOverrides<T>(
     const role = getObjectLookRole(obj);
     const exportRole = getObjectExportRole(obj);
 
-    if (exportPass === 'shadows' && exportRole === 'shadowCatcher') {
+    if (exportPass === 'shadows' && exportRole === 'shadowCatcher' && !isolateObjectId) {
       if (!obj.visible) {
         savedVisibility.push({ obj, visible: obj.visible });
         obj.visible = true;
@@ -402,7 +405,9 @@ export function withLookOverrides<T>(
       return;
     }
 
-    const isOccluder = isOtherSubject && isolation === 'occluded';
+    const isOccluder =
+      (isOtherSubject && isolation === 'occluded') ||
+      (holdoutSubjects && role === 'subject');
 
     if (shouldSwapMaterial && obj.visible && (obj as THREE.Mesh).isMesh) {
       const mesh = obj as THREE.Mesh;

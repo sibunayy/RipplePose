@@ -1,4 +1,5 @@
 import { useCallback, useRef } from 'react';
+import { useCameraPrefs } from '../platform/cameraPrefs';
 import { resetOnboardingSeen } from '../platform/onboarding';
 import { useQuality, type Level } from '../platform/quality';
 import { useTheme, type ThemePreference } from '../platform/theme';
@@ -76,6 +77,9 @@ export function SettingsModal() {
 
   const preference = useTheme((s) => s.preference);
   const setPreference = useTheme((s) => s.setPreference);
+
+  const cameraEasing = useCameraPrefs((s) => s.cameraEasing);
+  const setCameraEasing = useCameraPrefs((s) => s.setCameraEasing);
 
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -200,6 +204,28 @@ export function SettingsModal() {
             <p className="rp-modal-caption">
               Follows your iPad or computer appearance. Your 3D studio stage stays neutral dark for accurate lighting.
             </p>
+          </section>
+
+          <section className="rp-modal-section" aria-labelledby="settings-camera-heading">
+            <h3 id="settings-camera-heading" className="rp-modal-section-title">
+              Camera Controls
+            </h3>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={cameraEasing}
+              className="rp-radio-card"
+              data-testid="setting-camera-easing"
+              onClick={() => setCameraEasing(!cameraEasing)}
+            >
+              <span className="rp-radio-copy">
+                <span className="rp-radio-label">Camera Smoothing / Easing</span>
+                <span className="rp-radio-hint">
+                  Smooth camera inertia when orbiting or zooming. Turn off for instant 1:1 response.
+                </span>
+              </span>
+              <span className="toggle-switch" aria-hidden="true" aria-checked={cameraEasing} />
+            </button>
           </section>
 
           <section className="rp-modal-section" aria-labelledby="settings-help-heading">

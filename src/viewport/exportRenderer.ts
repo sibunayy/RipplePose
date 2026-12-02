@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
-import { BokehPass } from 'three/examples/jsm/postprocessing/BokehPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
@@ -35,6 +34,7 @@ import { computeLookPipelineState } from './LookComposer';
 import { computeViewfinderRect, focalLengthToFovDeg } from './cameraMath';
 import { LookMaterialCache, TONE_MAPPING_THREE, getObjectLookRole, withLookOverrides } from './lookMaterials';
 import {
+  DofShader,
   FinishShader,
   NormalDepthPass,
   SsaoPass,
@@ -141,7 +141,7 @@ type LayerRenderTask =
   | { kind: 'beauty' }
   | { kind: 'object'; objectId: string }
   | { kind: 'backdrop' }
-  | { kind: 'pass'; passId: ExportPassId };
+  | { kind: 'pass'; passId: ExportPassId; targetObjectId?: string; targetBackdrop?: boolean };
 
 type LeafExportNode = Exclude<ExportLayerNode, { kind: 'folder' }>;
 
@@ -164,8 +164,25 @@ function taskForLeaf(node: LeafExportNode): LayerRenderTask {
     case 'backdrop':
       return { kind: 'backdrop' };
     case 'pass':
-      return { kind: 'pass', passId: node.passId };
+      return {
+        kind: 'pass',
+        passId: node.passId,
+        targetObjectId: node.targetObjectId,
+        targetBackdrop: node.targetBackdrop,
+      };
   }
+}
+
+function formatLeafProgressLabel(doc: SceneDoc, leaf: LeafExportNode): string {
+  if (leaf.kind !== 'pass') return leaf.name;
+  if (leaf.targetObjectId) {
+    const objName = doc.objects[leaf.targetObjectId]?.name;
+    return objName ? `${objName} — ${leaf.name}` : leaf.name;
+  }
+  if (leaf.targetBackdrop) {
+    return `Backdrop — ${leaf.name}`;
+  }
+  return leaf.name;
 }
 
 function yieldFrame(): Promise<void> {
@@ -231,7 +248,10 @@ function updateStyleEdgeUniformsForExport(
   uniforms.uCameraFar!.value = far;
   uniforms.uIsOrtho!.value = isOrtho;
   uniforms.uMode!.value = mode;
-  uniforms.uThickness!.value = look.lineArt.thickness * lineScale;
+  uniforms.uThickness!.value = Math.max(
+    look.lineArt.thickness * lineScale,
+    Math.min(look.lineArt.thickness, 0.75),
+  );
   uniforms.uSensitivity!.value = look.lineArt.sensitivity;
   (uniforms.uInkColor!.value as THREE.Color).set(look.lineArt.inkColor);
   (uniforms.uPaperColor!.value as THREE.Color).set(look.lineArt.paperColor);
@@ -335,7 +355,7 @@ export async function renderSceneExport(params: {
   const dof = doc.camera.dof;
   const pipeline = computeLookPipelineState(look, dof, doc.camera.projection, level);
   const needsTiling = width > MAX_TILE_PX || height > MAX_TILE_PX;
-  const rawPad = pipeline.bloomActive || pipeline.dofActive ? 48 : 32;
+  const rawPad = pipeline.bloomActive ? 48 : pipeline.dofActive ? 24 : 32;
   const padPx = needsTiling ? Math.min(rawPad, Math.floor(MAX_TILE_PX / 4)) : 0;
   const tiles = computeTileGrid(width, height, MAX_TILE_PX, padPx);
 
@@ -389,7 +409,7 @@ export async function renderSceneExport(params: {
       renderTarget: THREE.WebGLRenderTarget;
       renderPass: RenderPass;
       outputPass: OutputPass;
-      bokehPass: BokehPass | null;
+      dofPass: ShaderPass | null;
       styleEdgePass: ShaderPass | null;
       bloomPass: UnrealBloomPass | null;
       finishPass: ShaderPass | null;
@@ -507,13 +527,7 @@ export async function renderSceneExport(params: {
       const renderPass = new RenderPass(scene, exportCamera);
       const outPass = new OutputPass();
 
-      const bokehPass = pipeline.dofActive
-        ? new BokehPass(scene, exportCamera, {
-            focus: dof.focusDistance,
-            aperture: 0.008 / THREE.MathUtils.clamp(dof.aperture, 1.4, 16),
-            maxblur: 0.012,
-          })
-        : null;
+      const dofPass = pipeline.dofActive ? new ShaderPass(DofShader) : null;
 
       const styleEdgeActive =
         look.style === 'line-art' ||
@@ -534,9 +548,9 @@ export async function renderSceneExport(params: {
       const finishPass = pipeline.finishActive || useAlphaMask ? new ShaderPass(FinishShader) : null;
 
       const passes: Pass[] = [renderPass];
-      if (bokehPass) passes.push(bokehPass);
       if (styleEdgePass) passes.push(styleEdgePass);
       if (bloomPass) passes.push(bloomPass);
+      if (dofPass) passes.push(dofPass);
       passes.push(outPass);
       if (finishPass) passes.push(finishPass);
 
@@ -558,7 +572,7 @@ export async function renderSceneExport(params: {
         renderTarget,
         renderPass,
         outputPass: outPass,
-        bokehPass,
+        dofPass,
         styleEdgePass,
         bloomPass,
         finishPass,
@@ -653,16 +667,24 @@ export async function renderSceneExport(params: {
     bundle.renderPass.camera = exportCamera;
     bundle.renderPass.enabled = !(look.style === 'line-art' || look.style === 'depth');
 
-    if (bundle.bokehPass && pipeline.dofActive) {
-      bundle.bokehPass.camera = exportCamera;
-      const u = bundle.bokehPass.uniforms as Record<string, THREE.IUniform>;
-      if (u.focus) u.focus.value = dof.focusDistance;
-      if (u.aperture) u.aperture.value = 0.008 / THREE.MathUtils.clamp(dof.aperture, 1.4, 16);
-      if (u.maxblur) u.maxblur.value = 0.012;
-      if (u.aspect) u.aspect.value = width / Math.max(1, height);
-      const persp = exportCamera as THREE.PerspectiveCamera;
-      if (u.nearClip && typeof persp.near === 'number') u.nearClip.value = persp.near;
-      if (u.farClip && typeof persp.far === 'number') u.farClip.value = persp.far;
+    if (bundle.dofPass) {
+      if (pipeline.dofActive && ndPass) {
+        bundle.dofPass.enabled = true;
+        const u = bundle.dofPass.uniforms as Record<string, THREE.IUniform>;
+        const fStop = THREE.MathUtils.clamp(dof.aperture, 1.4, 16);
+        const persp = exportCamera as THREE.PerspectiveCamera;
+        u.tDepth!.value = ndPass.depthTex;
+        (u.uResolution!.value as THREE.Vector2).set(tileW, tileH);
+        u.uCameraNear!.value = persp.near ?? 0.1;
+        u.uCameraFar!.value = persp.far ?? 100.0;
+        u.uIsOrtho!.value = isOrtho ? 1.0 : 0.0;
+        u.uFocusDistance!.value = dof.focusDistance;
+        u.uAperture!.value = Math.min(0.05, 0.045 / fStop);
+        u.uRolloff!.value = THREE.MathUtils.clamp(dof.rolloff ?? 0.5, 0.0, 1.0);
+        u.uMaxBlur!.value = 12.0 * (height / 720.0);
+      } else {
+        bundle.dofPass.enabled = false;
+      }
     }
 
     if (bundle.styleEdgePass && ndPass) {
@@ -775,13 +797,22 @@ export async function renderSceneExport(params: {
     // Extra passes
     const transparent = options.transparent;
     const tileInfo = makeTileInfo(tile, height);
+    const isolateObjectId = task.targetObjectId ?? null;
+    const isIsolatedObject = isolateObjectId !== null;
+    const isBackdropPass = Boolean(task.targetBackdrop);
+    const isolation = isIsolatedObject ? options.isolation : undefined;
+    const hideBackdrops = isIsolatedObject ? true : isBackdropPass ? false : transparent;
 
     switch (task.passId) {
       case 'line-art': {
         gl.toneMapping = THREE.NoToneMapping;
         gl.toneMappingExposure = 1;
         const ndPass = ensureNormalDepth(tileW, tileH);
-        ndPass.render(gl, scene, exportCamera, getCache(), look, { hideBackdrops: transparent });
+        ndPass.render(gl, scene, exportCamera, getCache(), look, {
+          hideBackdrops,
+          isolateObjectId,
+          isolation,
+        });
         const { material, quad } = ensureStyleEdgeQuad();
         updateStyleEdgeUniformsForExport(
           material.uniforms,
@@ -806,31 +837,47 @@ export async function renderSceneExport(params: {
       case 'shadows': {
         gl.toneMapping = THREE.NoToneMapping;
         gl.toneMappingExposure = 1;
+        const passTransparent = isIsolatedObject ? true : isBackdropPass ? false : transparent;
         gl.setRenderTarget(rt);
         gl.autoClear = true;
-        gl.setClearColor(0xffffff, 1);
+        gl.setClearColor(0xffffff, passTransparent ? 0 : 1);
         gl.clear(true, true, true);
-        withLookOverrides(
-          scene,
-          look,
-          getCache(),
-          {
-            hideHelpers: true,
-            hideBackdrops: transparent,
-            exportPass: 'shadows',
-            overrideBackground: new THREE.Color(0xffffff),
-          },
-          () => {
-            gl.render(scene, exportCamera);
-          },
-        );
+        const runShadows = () => {
+          withLookOverrides(
+            scene,
+            look,
+            getCache(),
+            {
+              hideHelpers: true,
+              hideBackdrops,
+              exportPass: 'shadows',
+              isolateObjectId,
+              isolation,
+              overrideBackground: passTransparent ? null : new THREE.Color(0xffffff),
+            },
+            () => {
+              gl.render(scene, exportCamera);
+            },
+          );
+        };
+        if (isBackdropPass) {
+          withSubjectsHidden(scene, runShadows);
+        } else {
+          runShadows();
+        }
         break;
       }
       case 'ao': {
         gl.toneMapping = THREE.NoToneMapping;
         gl.toneMappingExposure = 1;
+        const passTransparent = isIsolatedObject ? true : isBackdropPass ? false : false;
         const ndPass = ensureNormalDepth(tileW, tileH);
-        ndPass.render(gl, scene, exportCamera, getCache(), look, { hideBackdrops: transparent });
+        ndPass.render(gl, scene, exportCamera, getCache(), look, {
+          hideBackdrops,
+          isolateObjectId,
+          isolation,
+          holdoutSubjects: isBackdropPass,
+        });
         const ssao = ensureSsao(tileW, tileH, true);
         const aoSettings = {
           enabled: true,
@@ -849,38 +896,48 @@ export async function renderSceneExport(params: {
           tileW,
           tileH,
           0,
-          false,
+          passTransparent,
           lineScale,
           white,
         );
         gl.setRenderTarget(rt);
         gl.autoClear = true;
-        gl.setClearColor(0xffffff, 1);
+        gl.setClearColor(0xffffff, passTransparent ? 0 : 1);
         gl.clear(true, true, true);
         quad.render(gl);
         break;
       }
       case 'lighting': {
         applyLookToneMapping();
+        const passTransparent = isIsolatedObject ? true : isBackdropPass ? false : transparent;
         const hdr = ensureHdrRT(tileW, tileH);
         gl.setRenderTarget(hdr);
         gl.autoClear = true;
-        gl.setClearColor(0x000000, transparent ? 0 : 1);
+        gl.setClearColor(0x000000, passTransparent ? 0 : 1);
         gl.clear(true, true, true);
-        withLookOverrides(
-          scene,
-          look,
-          getCache(),
-          {
-            hideHelpers: true,
-            hideBackdrops: transparent,
-            exportPass: 'lighting',
-            overrideBackground: transparent ? null : undefined,
-          },
-          () => {
-            gl.render(scene, exportCamera);
-          },
-        );
+        const runLighting = () => {
+          withLookOverrides(
+            scene,
+            look,
+            getCache(),
+            {
+              hideHelpers: true,
+              hideBackdrops,
+              exportPass: 'lighting',
+              isolateObjectId,
+              isolation,
+              overrideBackground: passTransparent ? null : undefined,
+            },
+            () => {
+              gl.render(scene, exportCamera);
+            },
+          );
+        };
+        if (isBackdropPass) {
+          withSubjectsHidden(scene, runLighting);
+        } else {
+          runLighting();
+        }
         res.outputPass!.renderToScreen = false;
         res.outputPass!.render(gl, rt, hdr, 0, false);
         break;
@@ -888,8 +945,19 @@ export async function renderSceneExport(params: {
       case 'depth': {
         gl.toneMapping = THREE.NoToneMapping;
         gl.toneMappingExposure = 1;
+        const passTransparent = isIsolatedObject ? true : isBackdropPass ? false : transparent;
         const ndPass = ensureNormalDepth(tileW, tileH);
-        ndPass.render(gl, scene, exportCamera, getCache(), look, { hideBackdrops: transparent });
+        if (isBackdropPass) {
+          withSubjectsHidden(scene, () => {
+            ndPass.render(gl, scene, exportCamera, getCache(), look, { hideBackdrops: false });
+          });
+        } else {
+          ndPass.render(gl, scene, exportCamera, getCache(), look, {
+            hideBackdrops,
+            isolateObjectId,
+            isolation,
+          });
+        }
         const { material, quad } = ensureStyleEdgeQuad();
         updateStyleEdgeUniformsForExport(
           material.uniforms,
@@ -901,12 +969,12 @@ export async function renderSceneExport(params: {
           tileW,
           tileH,
           3,
-          transparent,
+          passTransparent,
           lineScale,
         );
         gl.setRenderTarget(rt);
         gl.autoClear = true;
-        gl.setClearColor(0x000000, transparent ? 0 : 1);
+        gl.setClearColor(0x000000, passTransparent ? 0 : 1);
         gl.clear(true, true, true);
         quad.render(gl);
         break;
@@ -914,32 +982,43 @@ export async function renderSceneExport(params: {
       case 'normals': {
         gl.toneMapping = THREE.NoToneMapping;
         gl.toneMappingExposure = 1;
+        const passTransparent = isIsolatedObject ? true : isBackdropPass ? false : transparent;
         gl.setRenderTarget(rt);
         gl.autoClear = true;
-        gl.setClearColor(new THREE.Color(0.5, 0.5, 1.0), transparent ? 0 : 1);
+        gl.setClearColor(new THREE.Color(0.5, 0.5, 1.0), passTransparent ? 0 : 1);
         gl.clear(true, true, true);
-        withLookOverrides(
-          scene,
-          look,
-          getCache(),
-          {
-            hideHelpers: true,
-            hideBackdrops: transparent,
-            forceNormalPass: true,
-            overrideBackground: null,
-          },
-          () => {
-            gl.render(scene, exportCamera);
-          },
-        );
+        const runNormals = () => {
+          withLookOverrides(
+            scene,
+            look,
+            getCache(),
+            {
+              hideHelpers: true,
+              hideBackdrops,
+              forceNormalPass: true,
+              isolateObjectId,
+              isolation,
+              overrideBackground: null,
+            },
+            () => {
+              gl.render(scene, exportCamera);
+            },
+          );
+        };
+        if (isBackdropPass) {
+          withSubjectsHidden(scene, runNormals);
+        } else {
+          runNormals();
+        }
         break;
       }
       case 'colour-id': {
         gl.toneMapping = THREE.NoToneMapping;
         gl.toneMappingExposure = 1;
+        const passTransparent = isIsolatedObject ? true : transparent;
         gl.setRenderTarget(rt);
         gl.autoClear = true;
-        gl.setClearColor(transparent ? 0x000000 : 0x1a1a1a, transparent ? 0 : 1);
+        gl.setClearColor(passTransparent ? 0x000000 : 0x1a1a1a, passTransparent ? 0 : 1);
         gl.clear(true, true, true);
         withLookOverrides(
           scene,
@@ -947,10 +1026,12 @@ export async function renderSceneExport(params: {
           getCache(),
           {
             hideHelpers: true,
-            hideBackdrops: transparent,
+            hideBackdrops,
             exportPass: 'colour-id',
             colourIdMap,
-            overrideBackground: transparent ? null : new THREE.Color('#1a1a1a'),
+            isolateObjectId,
+            isolation,
+            overrideBackground: passTransparent ? null : new THREE.Color('#1a1a1a'),
           },
           () => {
             gl.render(scene, exportCamera);
@@ -1028,7 +1109,7 @@ export async function renderSceneExport(params: {
       for (let i = 0; i < leaves.length; i += 1) {
         checkReady();
         const leaf = leaves[i]!;
-        reportProgress('rendering', i + 1, leaves.length, leaf.name);
+        reportProgress('rendering', i + 1, leaves.length, formatLeafProgressLabel(doc, leaf));
         let rgba: Uint8Array | null = await renderTiledRgba(taskForLeaf(leaf));
         const trimmed = trimRgbaToTightBounds(rgba, width, height);
         rgba = null;
@@ -1058,7 +1139,7 @@ export async function renderSceneExport(params: {
     for (let i = 0; i < flat.length; i += 1) {
       checkReady();
       const item = flat[i]!;
-      reportProgress('rendering', i + 1, flat.length, item.node.name);
+      reportProgress('rendering', i + 1, flat.length, formatLeafProgressLabel(doc, item.node));
       let rgba: Uint8Array | null = await renderTiledRgba(taskForLeaf(item.node));
       const bytes = await encodeRgbaToPngBytes(rgba, width, height);
       rgba = null;
@@ -1097,7 +1178,7 @@ export async function renderSceneExport(params: {
   } finally {
     if (res.composerBundle) {
       const b = res.composerBundle;
-      b.bokehPass?.dispose();
+      b.dofPass?.dispose();
       b.styleEdgePass?.dispose();
       b.bloomPass?.dispose();
       b.finishPass?.dispose();

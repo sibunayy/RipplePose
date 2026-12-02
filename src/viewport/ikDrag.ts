@@ -490,6 +490,60 @@ function collectActivePins(
   return out;
 }
 
+function clampCustomLimbTarget(
+  rig: CharacterRig,
+  charMatrixWorldInv: THREE.Matrix4,
+  ikRig: IkRigData,
+  pose: Partial<Record<HumanBone, Quat>>,
+  rootOffset: Vec3,
+  limb: IkLimb,
+  targetPos: Vec3,
+): Vec3 {
+  if (!rig.retarget) return targetPos;
+  const chain = IK_LIMB_CHAINS[limb];
+  const upperBone = rig.boneByHuman[chain.upper];
+  const lowerBone = rig.boneByHuman[chain.lower];
+  const endBone = rig.boneByHuman[chain.end];
+  if (!upperBone || !lowerBone || !endBone) return targetPos;
+
+  const pUpper = new THREE.Vector3();
+  const pLower = new THREE.Vector3();
+  const pEnd = new THREE.Vector3();
+  upperBone.getWorldPosition(pUpper).applyMatrix4(charMatrixWorldInv);
+  lowerBone.getWorldPosition(pLower).applyMatrix4(charMatrixWorldInv);
+  endBone.getWorldPosition(pEnd).applyMatrix4(charMatrixWorldInv);
+
+  const l1 = pUpper.distanceTo(pLower);
+  const l2 = pLower.distanceTo(pEnd);
+  const total = l1 + l2;
+  if (total < 1e-6) return targetPos;
+
+  const fk = evaluateRigFk(ikRig, pose, rootOffset);
+  const fkUpper = fk.worldPos[chain.upper];
+  const anchor = fkUpper ? new THREE.Vector3(fkUpper[0], fkUpper[1], fkUpper[2]) : pUpper;
+
+  const minReach = Math.min(0.992 * total, Math.max(Math.abs(l1 - l2) + 0.002, 0.15 * total));
+  const maxReach = Math.max(minReach, 0.992 * total);
+
+  const toTarget = new THREE.Vector3(targetPos[0], targetPos[1], targetPos[2]).sub(anchor);
+  const dist = toTarget.length();
+  if (dist < 1e-6) {
+    const dir = pEnd.clone().sub(pUpper);
+    if (dir.lengthSq() < 1e-10) dir.set(0, -1, 0);
+    else dir.normalize();
+    const clamped = anchor.clone().addScaledVector(dir, minReach);
+    return [clamped.x, clamped.y, clamped.z];
+  }
+
+  if (dist < minReach || dist > maxReach) {
+    const clampedDist = Math.min(maxReach, Math.max(minReach, dist));
+    const clamped = anchor.clone().addScaledVector(toTarget.divideScalar(dist), clampedDist);
+    return [clamped.x, clamped.y, clamped.z];
+  }
+
+  return targetPos;
+}
+
 export interface IkDragSession {
   move(px: [number, number]): void;
   label: string;
@@ -585,7 +639,7 @@ export function beginIkHandleDrag(
       const targetPos: Vec3 = [targetChar.x, targetChar.y, targetChar.z];
 
       const { jointLimits, groundContact } = useScene.getState().doc.posing;
-      const clampBone = jointLimits ? clampBoneRotation : undefined;
+      const clampBone = jointLimits || rig.retarget ? clampBoneRotation : undefined;
 
       if (target.kind === 'poleHandle') {
         const limb = target.limb;
@@ -616,13 +670,22 @@ export function beginIkHandleDrag(
         if (groundContact && (effector === 'leftFoot' || effector === 'rightFoot')) {
           targetPos[1] = Math.max(ikRig.footSoleOffset, targetPos[1]);
         }
+        const safeTarget = clampCustomLimbTarget(
+          rig,
+          charMatrixWorldInv,
+          ikRig,
+          startPose,
+          startRootOffset,
+          limb,
+          targetPos,
+        );
         const pin = startPins[effector];
         const nextPose = solveTwoBoneIk({
           rig: ikRig,
           pose: startPose,
           rootOffset: startRootOffset,
           limb,
-          targetPos,
+          targetPos: safeTarget,
           polePos: startIkPoles[limb],
           preserveEndWorldQuat: pin?.pinned ? pin.rotation : undefined,
           clampBone,
@@ -632,7 +695,7 @@ export function beginIkHandleDrag(
           if (!o) return;
           o.pose = nextPose;
           if (pin?.pinned && o.pins[effector]) {
-            o.pins[effector]!.position = targetPos;
+            o.pins[effector]!.position = safeTarget;
           }
         });
         return;
@@ -676,12 +739,21 @@ export function beginIkHandleDrag(
         const pin = startPins[hand];
         if (!pin?.pinned) continue;
         const limb = EFFECTOR_TO_LIMB[hand];
+        const safePinTarget = clampCustomLimbTarget(
+          rig,
+          charMatrixWorldInv,
+          ikRig,
+          nextPose,
+          startRootOffset,
+          limb,
+          pin.position,
+        );
         nextPose = solveTwoBoneIk({
           rig: ikRig,
           pose: nextPose,
           rootOffset: startRootOffset,
           limb,
-          targetPos: pin.position,
+          targetPos: safePinTarget,
           polePos: startIkPoles[limb],
           preserveEndWorldQuat: pin.rotation,
           clampBone,

@@ -1,6 +1,7 @@
 import { Quaternion, Vector3 } from 'three';
 import type { Quat, Vec3 } from '../doc/types';
 import type { HumanBone } from './humanBones';
+import { decomposeSwingTwist } from './jointLimits';
 
 export type IkLimb = 'leftArm' | 'rightArm' | 'leftLeg' | 'rightLeg';
 export type IkEffector = 'leftHand' | 'rightHand' | 'leftFoot' | 'rightFoot';
@@ -192,7 +193,12 @@ export function evaluateRigFk(
   return { worldPos, worldQuat };
 }
 
-function computeDefaultPoleFromFk(rig: IkRigData, fk: FkResult, limb: IkLimb): Vec3 {
+function computeDefaultPoleFromFk(
+  rig: IkRigData,
+  fk: FkResult,
+  limb: IkLimb,
+  targetPos?: Vec3,
+): Vec3 {
   const chain = IK_LIMB_CHAINS[limb];
   const pUpper = fk.worldPos[chain.upper];
   const pLower = fk.worldPos[chain.lower];
@@ -202,6 +208,7 @@ function computeDefaultPoleFromFk(rig: IkRigData, fk: FkResult, limb: IkLimb): V
   const a = new Vector3(pUpper[0], pUpper[1], pUpper[2]);
   const b = new Vector3(pLower[0], pLower[1], pLower[2]);
   const c = new Vector3(pEnd[0], pEnd[1], pEnd[2]);
+  const tgt = targetPos ? new Vector3(targetPos[0], targetPos[1], targetPos[2]) : c;
 
   const l1 = a.distanceTo(b);
   const l2 = b.distanceTo(c);
@@ -225,13 +232,31 @@ function computeDefaultPoleFromFk(rig: IkRigData, fk: FkResult, limb: IkLimb): V
     deltaWorld.set(refCur[0], refCur[1], refCur[2], refCur[3]).multiply(bindQ.invert()).normalize();
   }
 
-  const localDir = isArm
-    ? new Vector3(limb === 'leftArm' ? 0.35 : -0.35, -0.1, -1).normalize()
-    : new Vector3(0, 0, 1);
+  const chord = tgt.clone().sub(a);
+  const chordLen = chord.length();
+
+  let localDir: Vector3;
+  if (isArm) {
+    const side = limb === 'leftArm' ? 1 : -1;
+    const uLocal =
+      chordLen > 1e-6
+        ? chord.clone().divideScalar(chordLen).applyQuaternion(deltaWorld.clone().invert())
+        : new Vector3(side * 0.6, -0.7, 0.3).normalize();
+    const fwd = Math.max(
+      0,
+      Math.min(1, uLocal.z * 0.8 + side * -uLocal.x * 0.5 + Math.max(0, uLocal.y + 0.3) * 0.5),
+    );
+    localDir = new Vector3(
+      side * (0.35 + 0.20 * fwd),
+      -0.45 - 0.37 * fwd,
+      -0.82 + 1.07 * fwd,
+    ).normalize();
+  } else {
+    const side = limb === 'leftLeg' ? 1 : -1;
+    localDir = new Vector3(side * 0.22, 0, 1).normalize();
+  }
 
   const poleDir = localDir.applyQuaternion(deltaWorld).normalize();
-  const chord = c.clone().sub(a);
-  const chordLen = chord.length();
   if (chordLen > 1e-6) {
     const chordUnit = chord.divideScalar(chordLen);
     const perp = poleDir.clone().addScaledVector(chordUnit, -poleDir.dot(chordUnit));
@@ -339,7 +364,7 @@ export function solveTwoBoneIk(params: {
 
   const poleVec = polePos
     ? new Vector3(polePos[0], polePos[1], polePos[2])
-    : new Vector3(...computeDefaultPoleFromFk(rig, fk, limb));
+    : new Vector3(...computeDefaultPoleFromFk(rig, fk, limb, targetPos));
   const toPole = poleVec.clone().sub(a);
   const poleProj = toPole.addScaledVector(u, -toPole.dot(u));
 
@@ -366,26 +391,42 @@ export function solveTwoBoneIk(params: {
     .addScaledVector(v, l1 * sinAlpha);
   const cSolved = a.clone().addScaledVector(u, d);
 
-  const dirUpperCur = b.clone().sub(a).normalize();
-  const dirLowerCur = c.clone().sub(b).normalize();
-  const dirUpperTgt = bSolved.clone().sub(a).normalize();
-  const dirLowerTgt = cSolved.clone().sub(bSolved).normalize();
-
-  const q1 = new Quaternion().setFromUnitVectors(dirUpperCur, dirUpperTgt);
-  const qUpperCur = new Quaternion(qA[0], qA[1], qA[2], qA[3]).normalize();
-  const qUpperSolved = q1.clone().multiply(qUpperCur).normalize();
-
-  const dirLowerAfterQ1 = dirLowerCur.clone().applyQuaternion(q1).normalize();
-  const q2 = new Quaternion().setFromUnitVectors(dirLowerAfterQ1, dirLowerTgt);
-  const qLowerCur = new Quaternion(qB[0], qB[1], qB[2], qB[3]).normalize();
-  const qLowerSolved = q2.clone().multiply(q1).multiply(qLowerCur).normalize();
-
   const parentUpperQ =
     upperRest.parent && fk.worldQuat[upperRest.parent]
       ? new Quaternion(...fk.worldQuat[upperRest.parent]!).normalize()
       : new Quaternion();
   const restUpperQ = new Quaternion(...upperRest.restQuat).normalize();
   const restLowerQ = new Quaternion(...lowerRest.restQuat).normalize();
+
+  const dirUpperCur = b.clone().sub(a).normalize();
+  const dirUpperTgt = bSolved.clone().sub(a).normalize();
+  const dirLowerTgt = cSolved.clone().sub(bSolved).normalize();
+
+  const q1 = new Quaternion().setFromUnitVectors(dirUpperCur, dirUpperTgt);
+  const qUpperCur = new Quaternion(qA[0], qA[1], qA[2], qA[3]).normalize();
+  const qUpperSwing = q1.clone().multiply(qUpperCur).normalize();
+
+  // Twist-align the upper bone around dirUpperTgt so the lower bone's rest +X hinge axis
+  // lies on targetHinge = v x u (keeps knee/elbow flexion in-plane and prevents hinge clamping collapse).
+  let qUpperSolved = qUpperSwing.clone();
+  const targetHinge = new Vector3().crossVectors(v, u);
+  if (targetHinge.lengthSq() > 1e-10) {
+    const curHinge = new Vector3(1, 0, 0)
+      .applyQuaternion(restLowerQ)
+      .applyQuaternion(qUpperSwing);
+    curHinge.addScaledVector(dirUpperTgt, -curHinge.dot(dirUpperTgt));
+    const tgtHingeProj = targetHinge
+      .clone()
+      .addScaledVector(dirUpperTgt, -targetHinge.dot(dirUpperTgt));
+    if (curHinge.lengthSq() > 1e-10 && tgtHingeProj.lengthSq() > 1e-10) {
+      curHinge.normalize();
+      tgtHingeProj.normalize();
+      const cosA = Math.min(1, Math.max(-1, curHinge.dot(tgtHingeProj)));
+      const sinA = new Vector3().crossVectors(curHinge, tgtHingeProj).dot(dirUpperTgt);
+      const qTwist = new Quaternion().setFromAxisAngle(dirUpperTgt, Math.atan2(sinA, cosA));
+      qUpperSolved = qTwist.multiply(qUpperSwing).normalize();
+    }
+  }
 
   let poseUpper = toLocalPose(qUpperSolved, parentUpperQ, restUpperQ);
   if (clampBone) {
@@ -398,7 +439,24 @@ export function solveTwoBoneIk(params: {
     .multiply(new Quaternion(...poseUpper))
     .normalize();
 
-  let poseLower = toLocalPose(qLowerSolved, qUpperFinalWorld, restLowerQ);
+  const qLowerRestWorld = qUpperFinalWorld.clone().multiply(restLowerQ).normalize();
+  const dirLowerRestWorld = new Vector3(...endRest.restPosition)
+    .applyQuaternion(qLowerRestWorld)
+    .normalize();
+  const qLowerSwingWorld = new Quaternion()
+    .setFromUnitVectors(dirLowerRestWorld, dirLowerTgt)
+    .multiply(qLowerRestWorld)
+    .normalize();
+
+  let poseLower = toLocalPose(qLowerSwingWorld, qUpperFinalWorld, restLowerQ);
+  const prevLower = out[chain.lower];
+  if ((limb === 'leftArm' || limb === 'rightArm') && prevLower) {
+    const { twist: prevTwist } = decomposeSwingTwist(prevLower);
+    const combined = new Quaternion(...poseLower)
+      .multiply(new Quaternion(...prevTwist))
+      .normalize();
+    poseLower = [combined.x, combined.y, combined.z, combined.w];
+  }
   if (clampBone) {
     poseLower = normalizeQuat(clampBone(chain.lower, poseLower));
   }
@@ -421,21 +479,25 @@ export function solveTwoBoneIk(params: {
     const curVec = endPos.sub(a);
     const tgtVec = target.clone().sub(a);
     if (curVec.lengthSq() > 1e-10 && tgtVec.lengthSq() > 1e-10) {
-      const qRefine = new Quaternion().setFromUnitVectors(curVec.normalize(), tgtVec.normalize());
-      const qUpperRefinedWorld = qRefine.multiply(qUpperFinalWorld).normalize();
-      poseUpper = normalizeQuat(
-        clampBone(chain.upper, toLocalPose(qUpperRefinedWorld, parentUpperQ, restUpperQ)),
-      );
-      qUpperFinalWorld = parentUpperQ
-        .clone()
-        .multiply(restUpperQ)
-        .multiply(new Quaternion(...poseUpper))
-        .normalize();
-      qLowerFinalWorld = qUpperFinalWorld
-        .clone()
-        .multiply(restLowerQ)
-        .multiply(new Quaternion(...poseLower))
-        .normalize();
+      curVec.normalize();
+      tgtVec.normalize();
+      if (curVec.dot(tgtVec) < 1 - 1e-5) {
+        const qRefine = new Quaternion().setFromUnitVectors(curVec, tgtVec);
+        const qUpperRefinedWorld = qRefine.multiply(qUpperFinalWorld).normalize();
+        poseUpper = normalizeQuat(
+          clampBone(chain.upper, toLocalPose(qUpperRefinedWorld, parentUpperQ, restUpperQ)),
+        );
+        qUpperFinalWorld = parentUpperQ
+          .clone()
+          .multiply(restUpperQ)
+          .multiply(new Quaternion(...poseUpper))
+          .normalize();
+        qLowerFinalWorld = qUpperFinalWorld
+          .clone()
+          .multiply(restLowerQ)
+          .multiply(new Quaternion(...poseLower))
+          .normalize();
+      }
     }
   }
 
@@ -569,33 +631,41 @@ export function enforceGroundContact(params: {
   let nextPose: Partial<Record<HumanBone, Quat>> = { ...pose };
   let nextRootOffset: Vec3 = [rootOffset[0], rootOffset[1], rootOffset[2]];
 
-  const fk = evaluateRigFk(rig, nextPose, nextRootOffset);
-  let minY = Infinity;
+  for (let iter = 0; iter < 3; iter++) {
+    const fk = evaluateRigFk(rig, nextPose, nextRootOffset);
+    let minY = Infinity;
 
-  for (const foot of ['leftFoot', 'rightFoot'] as const) {
-    const pos = fk.worldPos[foot];
-    if (pos) {
-      minY = Math.min(minY, pos[1] - rig.footSoleOffset);
+    for (const foot of ['leftFoot', 'rightFoot'] as const) {
+      const pos = fk.worldPos[foot];
+      if (pos) {
+        minY = Math.min(minY, pos[1] - rig.footSoleOffset);
+      }
     }
-  }
-  for (const toe of ['leftToes', 'rightToes'] as const) {
-    const pos = fk.worldPos[toe];
-    if (pos) {
-      minY = Math.min(minY, pos[1] - TOE_SOLE_OFFSET);
+    for (const toe of ['leftToes', 'rightToes'] as const) {
+      const pos = fk.worldPos[toe];
+      if (pos) {
+        minY = Math.min(minY, pos[1] - TOE_SOLE_OFFSET);
+      }
     }
-  }
 
-  if (minY < 0 && Number.isFinite(minY)) {
+    if (!Number.isFinite(minY) || minY >= -1e-4) {
+      break;
+    }
+
     nextRootOffset = [nextRootOffset[0], nextRootOffset[1] - minY, nextRootOffset[2]];
     if (pins && pins.length > 0) {
       for (const pin of pins) {
-        if (pin.position[1] >= rig.footSoleOffset) {
+        if (pin.position[1] >= rig.footSoleOffset - 0.01) {
+          const isFoot = pin.effector === 'leftFoot' || pin.effector === 'rightFoot';
+          const targetPos: Vec3 = isFoot
+            ? [pin.position[0], Math.max(rig.footSoleOffset, pin.position[1]), pin.position[2]]
+            : pin.position;
           nextPose = solveTwoBoneIk({
             rig,
             pose: nextPose,
             rootOffset: nextRootOffset,
             limb: EFFECTOR_TO_LIMB[pin.effector],
-            targetPos: pin.position,
+            targetPos,
             polePos: pin.polePos,
             preserveEndWorldQuat: pin.rotation,
             clampBone,
@@ -603,6 +673,22 @@ export function enforceGroundContact(params: {
         }
       }
     }
+  }
+
+  // Final safety pass: if re-solving pins still left a foot or toe below y = 0, lift rootOffset
+  // so nothing ever clips through the floor.
+  const finalFk = evaluateRigFk(rig, nextPose, nextRootOffset);
+  let finalMinY = Infinity;
+  for (const foot of ['leftFoot', 'rightFoot'] as const) {
+    const pos = finalFk.worldPos[foot];
+    if (pos) finalMinY = Math.min(finalMinY, pos[1] - rig.footSoleOffset);
+  }
+  for (const toe of ['leftToes', 'rightToes'] as const) {
+    const pos = finalFk.worldPos[toe];
+    if (pos) finalMinY = Math.min(finalMinY, pos[1] - TOE_SOLE_OFFSET);
+  }
+  if (Number.isFinite(finalMinY) && finalMinY < -1e-4) {
+    nextRootOffset = [nextRootOffset[0], nextRootOffset[1] - finalMinY, nextRootOffset[2]];
   }
 
   return { pose: nextPose, rootOffset: nextRootOffset };
@@ -624,6 +710,22 @@ export function solveHipsWithPins(params: {
   const { rig, pose, newRootOffset, pins, groundContact = false, clampBone } = params;
   let nextPose: Partial<Record<HumanBone, Quat>> = { ...pose };
   let nextRootOffset: Vec3 = [newRootOffset[0], newRootOffset[1], newRootOffset[2]];
+
+  if (groundContact) {
+    let minFootPinY = Infinity;
+    for (const pin of pins) {
+      if (pin.effector === 'leftFoot' || pin.effector === 'rightFoot') {
+        if (pin.position[1] < minFootPinY) minFootPinY = pin.position[1];
+      }
+    }
+    if (Number.isFinite(minFootPinY)) {
+      const hipsRestY = rig.bones.hips?.restPosition[1] ?? 0;
+      const minRootOffsetY = minFootPinY + 0.08 - hipsRestY;
+      if (nextRootOffset[1] < minRootOffsetY) {
+        nextRootOffset[1] = minRootOffsetY;
+      }
+    }
+  }
 
   for (const pin of pins) {
     nextPose = solveTwoBoneIk({

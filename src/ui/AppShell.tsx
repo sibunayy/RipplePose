@@ -1,30 +1,72 @@
-import { useEffect, useRef, useState, type DragEvent } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore, type DragEvent } from 'react';
 import { shouldAutoShowWelcome } from '../platform/onboarding';
+import { useQuality } from '../platform/quality';
 import { useProjects } from '../persist/projects';
 import { useScene } from '../store/sceneStore';
 import { Viewport } from '../viewport/Viewport';
 import { getViewportBridge, onViewportContextMenu } from '../viewport/viewportBridge';
 import { AutoRigPanel } from './AutoRigPanel';
-import { BottomSheet } from './BottomSheet';
 import { ContextMenu } from './ContextMenu';
 import { ExportModal } from './ExportModal';
 import { HelpModal } from './HelpModal';
-import { IconExitFocus, ProjectsIcon, SettingsIcon } from './icons';
+import {
+  ExportLayersIcon,
+  IconExitFocus,
+  IconInspectDrawer,
+  IconWorkFast,
+  ProjectsIcon,
+  SettingsIcon,
+} from './icons';
 import { ImportDialog } from './ImportDialog';
-import { InspectorPanel, InspectorTabContent, InspectorTabs, TAB_LABELS } from './InspectorPanel';
+import { InspectorPanel } from './InspectorPanel';
 import { ProjectsModal } from './ProjectsModal';
 import { SettingsModal } from './SettingsModal';
-import { BottomToolbar, IconButton, ToolRail } from './ToolRail';
+import { IconButton, ToolRail } from './ToolRail';
 import { WeightPaintBar } from './WeightPaintBar';
 import { WelcomeModal } from './WelcomeModal';
 import { matchShotToFreeAction, setCameraModeAction } from './actions';
 import { importModelFileAction } from './importActions';
 import { importProjectFileAction, openProjectsModalAction } from './projectActions';
-import { useLayout } from './useLayout';
 import { useShortcuts } from './useShortcuts';
-import { useUi } from './uiStore';
+import { PORTRAIT_MAX_WIDTH, useUi } from './uiStore';
 import './tokens.css';
 import './shell.css';
+import './controls.css';
+
+const PORTRAIT_QUERY = `(max-width: ${PORTRAIT_MAX_WIDTH}px)`;
+
+function subscribePortrait(cb: () => void) {
+  const mq = window.matchMedia(PORTRAIT_QUERY);
+  mq.addEventListener('change', cb);
+  return () => mq.removeEventListener('change', cb);
+}
+
+/** True at iPad-portrait and phone widths, where the inspector is a slide-in drawer. */
+function usePortrait(): boolean {
+  return useSyncExternalStore(
+    subscribePortrait,
+    () => window.matchMedia(PORTRAIT_QUERY).matches,
+    () => false,
+  );
+}
+
+/**
+ * In portrait the drawer starts collapsed, but tapping a model or joint on the canvas slides it
+ * out. The first value seen is only recorded, so a fresh page load never opens it.
+ */
+function useAutoOpenInspectorOnSelect() {
+  const selectionKey = useScene((s) =>
+    s.selection ? `${s.selection.objectId}:${s.selection.bone}` : (s.activeObjectId ?? ''),
+  );
+  const previous = useRef<string | null>(null);
+  useEffect(() => {
+    const before = previous.current;
+    previous.current = selectionKey;
+    if (before === null || selectionKey === '' || selectionKey === before) return;
+    const ui = useUi.getState();
+    if (!ui.focusMode && window.matchMedia(PORTRAIT_QUERY).matches) ui.setInspectorOpen(true);
+  }, [selectionKey]);
+}
 
 /** Long-press / right-click on the canvas: a joint there gets selected and its menu opens. */
 function useJointMenu() {
@@ -45,22 +87,26 @@ function useJointMenu() {
 
 /**
  * The app frame. One stable tree for every layout, so the canvas (and its WebGL context) is never
- * remounted on rotation: wide = rail | canvas | panel; compact = full canvas, bottom toolbar and
- * sheet; focus mode = canvas and one exit button.
+ * remounted on rotation: a slim top bar and pose rail float over the canvas, and the Properties
+ * inspector is docked on the right in landscape or slides in from the top-right in portrait.
+ * Focus mode is the canvas and one exit button.
  */
 export function AppShell() {
   useShortcuts();
   useJointMenu();
+  useAutoOpenInspectorOnSelect();
   useEffect(() => {
     if (shouldAutoShowWelcome()) {
       useUi.getState().setWelcomeModalOpen(true);
     }
   }, []);
-  const layout = useLayout();
+  const portrait = usePortrait();
+  const layout = portrait ? 'compact' : 'wide';
   const focus = useUi((s) => s.focusMode);
   const setFocus = useUi((s) => s.setFocusMode);
-  const panelOpen = useUi((s) => s.panelOpen);
-  const activeTab = useUi((s) => s.activeTab);
+  const inspectorOpen = useUi((s) => s.inspectorOpen);
+  const setInspectorOpen = useUi((s) => s.setInspectorOpen);
+  const workMode = useQuality((s) => s.workMode);
   const attachingPropId = useUi((s) => s.attachingPropId);
   const setAttachingPropId = useUi((s) => s.setAttachingPropId);
   const canvasTool = useUi((s) => s.canvasTool);
@@ -74,7 +120,6 @@ export function AppShell() {
   const activeProjectName = projects.find((p) => p.id === activeProjectId)?.name ?? 'Untitled Scene';
   const attachingProp = attachingPropId ? objects[attachingPropId] : undefined;
   const activeLight = lights.find((l) => l.id === selectedLightId) ?? lights[0];
-  const wide = layout === 'wide';
 
   const [dragActive, setDragActive] = useState(false);
   const dragDepth = useRef(0);
@@ -119,9 +164,8 @@ export function AppShell() {
       className="app-shell"
       data-layout={layout}
       data-focus={focus || undefined}
-      data-panel={wide && panelOpen && !focus ? 'open' : 'closed'}
+      data-inspector={inspectorOpen && !focus ? 'open' : 'closed'}
     >
-      {wide && !focus && <ToolRail />}
       <div
         className="stage"
         onDragEnter={onDragEnter}
@@ -138,29 +182,75 @@ export function AppShell() {
         {!focus && (
           <div className="stage-topbar">
             <h1 className="sr-only">RipplePose</h1>
-            <button
-              type="button"
-              className="projects-pill"
-              data-testid="btn-projects"
-              title="Projects"
-              aria-label={`Projects: ${activeProjectName}`}
-              onClick={() => openProjectsModalAction()}
-            >
-              <ProjectsIcon />
-              <span className="projects-pill-name">{activeProjectName}</span>
-            </button>
-            <button
-              type="button"
-              className="topbar-icon-pill"
-              data-testid="btn-settings"
-              aria-label="Settings"
-              title="Settings"
-              onClick={() => useUi.getState().setSettingsModalOpen(true)}
-            >
-              <SettingsIcon />
-            </button>
+            <div className="topbar-cluster topbar-cluster--left">
+              <button
+                type="button"
+                className="projects-pill"
+                data-testid="btn-projects"
+                title="Projects"
+                aria-label={`Projects: ${activeProjectName}`}
+                onClick={() => openProjectsModalAction()}
+              >
+                <ProjectsIcon />
+                <span className="projects-pill-name">{activeProjectName}</span>
+              </button>
+              <button
+                type="button"
+                className="topbar-icon-pill"
+                data-testid="btn-settings"
+                aria-label="Settings"
+                title="Settings"
+                onClick={() => useUi.getState().setSettingsModalOpen(true)}
+              >
+                <SettingsIcon />
+              </button>
+            </div>
+            <div className="topbar-cluster topbar-cluster--right">
+              <button
+                type="button"
+                className="topbar-btn"
+                data-testid="btn-work-mode"
+                data-work={workMode}
+                aria-pressed={workMode}
+                aria-label={workMode ? 'Work mode (fast, low quality)' : 'Preview quality'}
+                title={
+                  workMode
+                    ? 'Fast Work mode (Low quality) — tap for Full Preview'
+                    : 'Full Preview quality — tap for Fast Work mode'
+                }
+                onClick={() => useQuality.getState().toggleWorkMode()}
+              >
+                <IconWorkFast />
+                <span className="topbar-btn-label topbar-btn-label--work">{workMode ? 'Work' : 'Preview'}</span>
+              </button>
+              <button
+                type="button"
+                className="topbar-btn"
+                data-testid="btn-export"
+                aria-label="Export PSD, ZIP & Layers"
+                title="Export PSD, ZIP & Layers"
+                onClick={() => useUi.getState().setExportModalOpen(true)}
+              >
+                <ExportLayersIcon />
+                <span className="topbar-btn-label">Export</span>
+              </button>
+              <button
+                type="button"
+                className="topbar-btn inspector-toggle"
+                data-testid="inspector-toggle"
+                aria-pressed={inspectorOpen}
+                aria-expanded={inspectorOpen}
+                aria-label={inspectorOpen ? 'Hide properties' : 'Show properties'}
+                title={inspectorOpen ? 'Hide properties panel' : 'Show properties panel'}
+                onClick={() => setInspectorOpen(!inspectorOpen)}
+              >
+                <IconInspectDrawer />
+                <span className="topbar-btn-label">Inspect</span>
+              </button>
+            </div>
           </div>
         )}
+        {!focus && <ToolRail />}
         {attachingProp && (
           <div className="attach-banner" role="status" aria-live="polite" data-testid="attach-banner">
             <span className="attach-banner-text">
@@ -223,14 +313,7 @@ export function AppShell() {
           </div>
         )}
       </div>
-      {wide && !focus && <InspectorPanel />}
-      {!wide && !focus && (
-        <BottomSheet title={TAB_LABELS[activeTab]}>
-          <InspectorTabs />
-          <InspectorTabContent />
-        </BottomSheet>
-      )}
-      {!wide && !focus && <BottomToolbar />}
+      {!focus && <InspectorPanel />}
       {focus && (
         <IconButton label="Exit focus mode" tip="Exit focus mode (Esc)" className="focus-exit" onClick={() => setFocus(false)}>
           <IconExitFocus />

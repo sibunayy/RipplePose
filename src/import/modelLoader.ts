@@ -6,6 +6,12 @@ import {
   MAX_IMPORT_FILE_BYTES,
   type VrmExtensionData,
 } from './types';
+import {
+  createZipLoadingManager,
+  extractModelZipBundle,
+  type PrimaryModelFormat,
+  type ZipCompanionFile,
+} from './zipBundle';
 
 const VRM0_BONE_REMAP: Record<string, HumanBone> = {
   hips: 'hips',
@@ -70,22 +76,32 @@ function toExactArrayBuffer(bytes: Uint8Array): ArrayBuffer {
 function validateGltfJson(
   json: { buffers?: Array<{ uri?: string }>; images?: Array<{ uri?: string }> },
   extLabel: string,
+  resolveBundledUri?: (uri: string) => ZipCompanionFile | undefined,
 ): void {
-  const hasExternalBuffer = (json.buffers ?? []).some(
-    (b) => typeof b.uri === 'string' && !b.uri.startsWith('data:'),
-  );
-  const hasExternalImage = (json.images ?? []).some(
-    (img) => typeof img.uri === 'string' && !img.uri.startsWith('data:'),
-  );
+  const isUnresolvedExternal = (uri: unknown): boolean => {
+    if (typeof uri !== 'string' || uri.startsWith('data:')) return false;
+    if (resolveBundledUri) {
+      return !resolveBundledUri(uri);
+    }
+    return true;
+  };
+
+  const hasExternalBuffer = (json.buffers ?? []).some((b) => isUnresolvedExternal(b.uri));
+  const hasExternalImage = (json.images ?? []).some((img) => isUnresolvedExternal(img.uri));
 
   if (hasExternalBuffer || hasExternalImage) {
     throw new Error(
-      `This ${extLabel} file relies on external texture/bin files — please export as a single embedded .glb file instead.`,
+      resolveBundledUri
+        ? `This ${extLabel} file inside the ZIP references external texture/bin files that weren't found in the archive.`
+        : `This ${extLabel} file relies on external texture/bin files — please export as a single embedded .glb file instead.`,
     );
   }
 }
 
-function validateEmbeddedGltf(bytes: Uint8Array): void {
+function validateEmbeddedGltf(
+  bytes: Uint8Array,
+  resolveBundledUri?: (uri: string) => ZipCompanionFile | undefined,
+): void {
   const text = new TextDecoder('utf-8').decode(bytes);
   let json: { buffers?: Array<{ uri?: string }>; images?: Array<{ uri?: string }> };
   try {
@@ -93,13 +109,17 @@ function validateEmbeddedGltf(bytes: Uint8Array): void {
   } catch {
     throw new Error("This .gltf file couldn't be read — it doesn't contain valid JSON.");
   }
-  validateGltfJson(json, '.gltf');
+  validateGltfJson(json, '.gltf', resolveBundledUri);
 }
 
 const GLB_MAGIC = 0x46546c67; // 'glTF'
 const GLB_CHUNK_JSON = 0x4e4f534a; // 'JSON'
 
-function validateGlbJsonChunk(bytes: Uint8Array, extLabel: string): void {
+function validateGlbJsonChunk(
+  bytes: Uint8Array,
+  extLabel: string,
+  resolveBundledUri?: (uri: string) => ZipCompanionFile | undefined,
+): void {
   if (bytes.byteLength < 20) return;
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   if (view.getUint32(0, true) !== GLB_MAGIC) return;
@@ -116,7 +136,7 @@ function validateGlbJsonChunk(bytes: Uint8Array, extLabel: string): void {
   } catch {
     throw new Error(`This ${extLabel} file couldn't be read — its JSON chunk is invalid.`);
   }
-  validateGltfJson(json, extLabel);
+  validateGltfJson(json, extLabel, resolveBundledUri);
 }
 
 async function extractVrmExtension(
@@ -205,6 +225,85 @@ function wrapInGroup(obj: THREE.Object3D): THREE.Group {
   return group;
 }
 
+async function loadPrimaryModelBytes(params: {
+  bytes: Uint8Array;
+  format: PrimaryModelFormat;
+  manager?: THREE.LoadingManager;
+  mtlFile?: ZipCompanionFile | null;
+  resolveBundledUri?: (uri: string) => ZipCompanionFile | undefined;
+}): Promise<{ root: THREE.Group; vrm?: VrmExtensionData; warnings: string[] }> {
+  const { bytes, format, manager, mtlFile, resolveBundledUri } = params;
+  const warnings: string[] = [];
+
+  if (format === 'glb' || format === 'gltf' || format === 'vrm') {
+    if (format === 'gltf') {
+      validateEmbeddedGltf(bytes, resolveBundledUri);
+    } else {
+      validateGlbJsonChunk(bytes, `.${format}`, resolveBundledUri);
+    }
+
+    const [{ GLTFLoader }, { MeshoptDecoder }] = await Promise.all([
+      import('three/examples/jsm/loaders/GLTFLoader.js'),
+      import('three/examples/jsm/libs/meshopt_decoder.module.js'),
+    ]);
+
+    const loader = new GLTFLoader(manager).setMeshoptDecoder(MeshoptDecoder);
+    const arrayBuffer = toExactArrayBuffer(bytes);
+
+    const gltf = await new Promise<Awaited<ReturnType<typeof loader.parseAsync>>>((resolve, reject) => {
+      loader.parse(
+        arrayBuffer,
+        '',
+        (res) => resolve(res),
+        (err) => reject(err instanceof Error ? err : new Error(String(err))),
+      );
+    });
+
+    const vrm = await extractVrmExtension(gltf);
+    const root = wrapInGroup(gltf.scene);
+    return { root, vrm, warnings };
+  }
+
+  if (format === 'fbx') {
+    const { FBXLoader } = await import('three/examples/jsm/loaders/FBXLoader.js');
+    const loader = new FBXLoader(manager);
+    const arrayBuffer = toExactArrayBuffer(bytes);
+    const parsed = loader.parse(arrayBuffer, '');
+    return { root: wrapInGroup(parsed), warnings };
+  }
+
+  if (format === 'obj') {
+    const { OBJLoader } = await import('three/examples/jsm/loaders/OBJLoader.js');
+    const loader = new OBJLoader(manager);
+
+    if (mtlFile) {
+      const { MTLLoader } = await import('three/examples/jsm/loaders/MTLLoader.js');
+      const mtlLoader = new MTLLoader(manager);
+      const mtlText = new TextDecoder('utf-8').decode(mtlFile.bytes);
+      const materials = mtlLoader.parse(mtlText, '');
+      materials.preload();
+      loader.setMaterials(materials);
+    }
+
+    const text = new TextDecoder('utf-8').decode(bytes);
+    const parsed = loader.parse(text);
+    return { root: wrapInGroup(parsed), warnings };
+  }
+
+  if (format === 'dae') {
+    const { ColladaLoader } = await import('three/examples/jsm/loaders/ColladaLoader.js');
+    const loader = new ColladaLoader(manager);
+    const text = new TextDecoder('utf-8').decode(bytes);
+    const collada = loader.parse(text, '');
+    if (!collada || !collada.scene) {
+      throw new Error("This .dae file couldn't be read — it doesn't contain a valid Collada 3D scene.");
+    }
+    return { root: wrapInGroup(collada.scene), warnings };
+  }
+
+  throw new Error(`Unsupported model format: ${String(format)}`);
+}
+
 export async function loadModelFromBytes(
   bytes: Uint8Array,
   format: ImportedModelFormat,
@@ -221,52 +320,24 @@ export async function loadModelFromBytes(
     throw new Error(`"${label}" is too large (${mb} MB). Maximum supported file size is ${maxMb} MB.`);
   }
 
-  const warnings: string[] = [];
-
-  if (format === 'glb' || format === 'gltf' || format === 'vrm') {
-    if (format === 'gltf') {
-      validateEmbeddedGltf(bytes);
-    } else {
-      validateGlbJsonChunk(bytes, `.${format}`);
+  if (format === 'zip') {
+    const bundle = await extractModelZipBundle(bytes);
+    const zipManager = createZipLoadingManager(bundle);
+    try {
+      const loaded = await loadPrimaryModelBytes({
+        bytes: bundle.primary.bytes,
+        format: bundle.primary.format,
+        manager: zipManager.manager,
+        mtlFile: bundle.mtlFile,
+        resolveBundledUri: bundle.resolveCompanion,
+      });
+      await zipManager.waitForIdle();
+      return { root: loaded.root, format: 'zip', vrm: loaded.vrm, warnings: loaded.warnings };
+    } finally {
+      zipManager.dispose();
     }
-
-    const [{ GLTFLoader }, { MeshoptDecoder }] = await Promise.all([
-      import('three/examples/jsm/loaders/GLTFLoader.js'),
-      import('three/examples/jsm/libs/meshopt_decoder.module.js'),
-    ]);
-
-    const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-    const arrayBuffer = toExactArrayBuffer(bytes);
-
-    const gltf = await new Promise<Awaited<ReturnType<typeof loader.parseAsync>>>((resolve, reject) => {
-      loader.parse(
-        arrayBuffer,
-        '',
-        (res) => resolve(res),
-        (err) => reject(err instanceof Error ? err : new Error(String(err))),
-      );
-    });
-
-    const vrm = await extractVrmExtension(gltf);
-    const root = wrapInGroup(gltf.scene);
-    return { root, format, vrm, warnings };
   }
 
-  if (format === 'fbx') {
-    const { FBXLoader } = await import('three/examples/jsm/loaders/FBXLoader.js');
-    const loader = new FBXLoader();
-    const arrayBuffer = toExactArrayBuffer(bytes);
-    const parsed = loader.parse(arrayBuffer, '');
-    return { root: wrapInGroup(parsed), format, warnings };
-  }
-
-  if (format === 'obj') {
-    const { OBJLoader } = await import('three/examples/jsm/loaders/OBJLoader.js');
-    const loader = new OBJLoader();
-    const text = new TextDecoder('utf-8').decode(bytes);
-    const parsed = loader.parse(text);
-    return { root: wrapInGroup(parsed), format, warnings };
-  }
-
-  throw new Error(`Unsupported model format: ${String(format)}`);
+  const loaded = await loadPrimaryModelBytes({ bytes, format });
+  return { root: loaded.root, format, vrm: loaded.vrm, warnings: loaded.warnings };
 }

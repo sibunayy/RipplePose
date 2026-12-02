@@ -3,6 +3,7 @@ import {
   createDefaultLighting,
   createDefaultLook,
   DEFAULT_BODY,
+  DEFAULT_CLOTHING,
   DEFAULT_POSING,
   IDENTITY_ROTATION,
   UNIT_SCALE,
@@ -17,6 +18,10 @@ import type {
   CameraProjection,
   CameraState,
   CharacterObject,
+  ClothingBottom,
+  ClothingConfig,
+  ClothingOuter,
+  ClothingTop,
   CustomCharacterAssetRef,
   CustomPropAssetRef,
   DofState,
@@ -53,6 +58,9 @@ import type {
 import {
   ANIMAL_SPECIES,
   AUTO_RIG_MARKER_IDS,
+  CLOTHING_BOTTOMS,
+  CLOTHING_OUTERS,
+  CLOTHING_TOPS,
   ENVIRONMENT_IDS,
   FRAME_PRESET_IDS,
   HDRI_IDS,
@@ -206,6 +214,9 @@ const TONE_MAPPING_SET = new Set<string>(TONE_MAPPING_MODES);
 const LOOK_PRESET_SET = new Set<string>(LOOK_PRESET_IDS);
 const IMPORTED_FORMAT_SET = new Set<string>(IMPORTED_MODEL_FORMATS);
 const RIG_SOURCE_SET = new Set<string>(RIG_SOURCE_KINDS);
+const CLOTHING_TOP_SET = new Set<string>(CLOTHING_TOPS);
+const CLOTHING_BOTTOM_SET = new Set<string>(CLOTHING_BOTTOMS);
+const CLOTHING_OUTER_SET = new Set<string>(CLOTHING_OUTERS);
 const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 
 function isSafeAssetId(v: unknown): v is string {
@@ -341,7 +352,7 @@ function parsePosing(raw: unknown): PosingSettings {
 function parseBody(raw: unknown): BodyParams {
   const b = isObj(raw) ? raw : {};
   const d = DEFAULT_BODY;
-  return {
+  const out: BodyParams = {
     sex: clamp(b.sex, 0, 1, d.sex),
     age: clamp(b.age, 0, 1, d.age),
     weight: clamp(b.weight, -1, 1, d.weight),
@@ -351,6 +362,9 @@ function parseBody(raw: unknown): BodyParams {
     style: STYLES.includes(b.style as BodyStyle) ? (b.style as BodyStyle) : d.style,
     styleAmount: clamp(b.styleAmount, 0, 1, d.styleAmount),
   };
+  if (b.bust !== undefined) out.bust = clamp(b.bust, 0, 1, 0.5);
+  if (b.glutes !== undefined) out.glutes = clamp(b.glutes, 0, 1, 0.5);
+  return out;
 }
 
 function parsePose(raw: unknown): CharacterObject['pose'] {
@@ -409,6 +423,7 @@ function parseDof(raw: unknown, fallback: DofState): DofState {
     enabled: typeof d.enabled === 'boolean' ? d.enabled : fallback.enabled,
     focusDistance: clamp(d.focusDistance, 0.2, 30, fallback.focusDistance),
     aperture: clamp(d.aperture, 1.4, 16, fallback.aperture),
+    rolloff: clamp(d.rolloff, 0, 1, fallback.rolloff ?? 0.5),
   };
 }
 
@@ -555,6 +570,22 @@ function parseHexColor(raw: unknown, fallback: string): string {
   return typeof raw === 'string' && HEX_COLOR_RE.test(raw) ? raw : fallback;
 }
 
+function parseClothing(raw: unknown): ClothingConfig {
+  const c = isObj(raw) ? raw : {};
+  return {
+    top: typeof c.top === 'string' && CLOTHING_TOP_SET.has(c.top) ? (c.top as ClothingTop) : DEFAULT_CLOTHING.top,
+    bottom:
+      typeof c.bottom === 'string' && CLOTHING_BOTTOM_SET.has(c.bottom)
+        ? (c.bottom as ClothingBottom)
+        : DEFAULT_CLOTHING.bottom,
+    outer:
+      typeof c.outer === 'string' && CLOTHING_OUTER_SET.has(c.outer)
+        ? (c.outer as ClothingOuter)
+        : DEFAULT_CLOTHING.outer,
+    color: parseHexColor(c.color, DEFAULT_CLOTHING.color),
+  };
+}
+
 export function parseLook(raw: unknown): LookState {
   const d = createDefaultLook();
   if (!isObj(raw)) return d;
@@ -666,6 +697,9 @@ function parseObject(key: string, o: Record<string, unknown>): SceneObject | nul
       if (o.customAsset !== undefined) {
         const customAsset = parseCustomCharacterAsset(o.customAsset);
         if (customAsset) character.customAsset = customAsset;
+      }
+      if (o.clothing !== undefined) {
+        character.clothing = parseClothing(o.clothing);
       }
       return character;
     }

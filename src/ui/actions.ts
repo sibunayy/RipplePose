@@ -1,6 +1,7 @@
 import type {
   AnimalSpecies,
   CameraProjection,
+  ClothingConfig,
   ColorGradeState,
   DofState,
   EnvironmentId,
@@ -23,6 +24,7 @@ import type {
   ViewportStyle,
 } from '../doc/types';
 import { characterIn } from '../doc/types';
+import { DEFAULT_CLOTHING } from '../doc/defaults';
 import { shareOrDownloadPng } from '../export/quickPng';
 import {
   MAX_LIGHTS,
@@ -67,7 +69,7 @@ import {
   MIN_FOCAL_MM,
   orthoHeightFromPerspective,
 } from '../viewport/cameraMath';
-import { getViewportBridge } from '../viewport/viewportBridge';
+import { emitLightInteraction, emitViewportMotion, getViewportBridge } from '../viewport/viewportBridge';
 import { notify } from './notify';
 import { useUi } from './uiStore';
 import {
@@ -81,6 +83,7 @@ import {
   detachProp,
   duplicateObject,
   groupObjects,
+  isEffectivelyLocked,
   renameObject,
   setEnvironment,
   setGridVisible,
@@ -309,6 +312,33 @@ export function toggleGroundContact(): void {
   });
 }
 
+/** Patches the figure's clothing (top / bottom / outer / colour) in a single undo step. */
+export function setClothingAction(patch: Partial<ClothingConfig>, objectId?: string): void {
+  const id = resolveCharacterId(objectId);
+  if (!id) return;
+  useScene.getState().edit((d) => {
+    const o = characterIn(d, id);
+    if (!o) return;
+    o.clothing = { ...DEFAULT_CLOTHING, ...(o.clothing ?? {}), ...patch };
+  });
+}
+
+/** Replaces the figure's whole outfit with a preset (keeps the current colour if the preset has none). */
+export function applyClothingPresetAction(clothing: ClothingConfig, objectId?: string): void {
+  const id = resolveCharacterId(objectId);
+  if (!id) return;
+  useScene.getState().edit((d) => {
+    const o = characterIn(d, id);
+    if (!o) return;
+    o.clothing = {
+      top: clothing.top,
+      bottom: clothing.bottom,
+      outer: clothing.outer,
+      color: clothing.color ?? o.clothing?.color ?? DEFAULT_CLOTHING.color,
+    };
+  });
+}
+
 /** Applies a canonical `left*` finger pose map to the left, right, or both hands in a single undo step. */
 export function applyHandPresetToCharacter(
   leftFingers: Partial<Record<HumanBone, Quat>>,
@@ -440,6 +470,179 @@ export function deleteObjectById(id: string): boolean {
     next.setActiveObject(fallback);
   }
   return true;
+}
+
+/**
+ * Deletes all specified unlocked objects (and their subtrees) in a single undo transaction,
+ * keeping at least one figure in the scene. Locked items are skipped cleanly.
+ */
+export function deleteObjectsByIds(ids: string[]): { deleted: number; skippedLocked: number } {
+  const s = useScene.getState();
+  const uniqueIds = [...new Set(ids)].filter((id) => Boolean(s.doc.objects[id]));
+  if (uniqueIds.length === 0) return { deleted: 0, skippedLocked: 0 };
+
+  let skippedLocked = 0;
+  const unlockedIds: string[] = [];
+  for (const id of uniqueIds) {
+    if (isEffectivelyLocked(s.doc, id)) {
+      skippedLocked += 1;
+    } else {
+      unlockedIds.push(id);
+    }
+  }
+
+  // Drop descendants whose ancestor is already in unlockedIds so we delete each subtree once.
+  const unlockedSubtrees = new Map<string, Set<string>>();
+  for (const id of unlockedIds) {
+    unlockedSubtrees.set(id, new Set(subtreeIds(s.doc, id)));
+  }
+  const topIds = unlockedIds.filter((id) => {
+    for (const [otherId, sub] of unlockedSubtrees) {
+      if (otherId !== id && sub.has(id)) return false;
+    }
+    return true;
+  });
+
+  if (topIds.length === 0) {
+    if (skippedLocked > 0) {
+      notify(`Skipped ${skippedLocked} locked ${skippedLocked === 1 ? 'item' : 'items'}`);
+    }
+    return { deleted: 0, skippedLocked };
+  }
+
+  const removedSet = new Set<string>();
+  for (const id of topIds) {
+    for (const subId of subtreeIds(s.doc, id)) {
+      removedSet.add(subId);
+    }
+  }
+
+  const removedChars = [...removedSet].filter((oid) => s.doc.objects[oid]?.kind === 'character').length;
+  if (removedChars > 0 && countCharacters(s.doc) - removedChars < 1) {
+    notify('Keep at least one figure in the scene');
+    return { deleted: 0, skippedLocked };
+  }
+
+  const firstIdx = Math.min(...topIds.map((id) => s.doc.order.indexOf(id)).filter((i) => i >= 0));
+  const bridge = getViewportBridge();
+  const preservedPoses = new Map<string, { position: Vec3; rotation: Vec3 }>();
+  if (bridge) {
+    for (const o of Object.values(s.doc.objects)) {
+      if (o.kind === 'prop' && !removedSet.has(o.id) && o.attachment && removedSet.has(o.attachment.objectId)) {
+        const mat = bridge.getBoneWorldMatrix(o.attachment.objectId, o.attachment.bone);
+        if (mat) {
+          preservedPoses.set(o.id, attachmentWorldPose(mat, o.attachment));
+        }
+      }
+    }
+  }
+
+  s.edit((d) => {
+    for (const [propId, worldPose] of preservedPoses) {
+      detachProp(d, propId, worldPose);
+    }
+    for (const id of topIds) {
+      if (d.objects[id]) deleteObject(d, id);
+    }
+  });
+
+  const ui = useUi.getState();
+  if (ui.attachingPropId && removedSet.has(ui.attachingPropId)) {
+    ui.setAttachingPropId(null);
+  }
+  if (ui.selectedIds.some((sid) => removedSet.has(sid))) {
+    useUi.setState({ selectedIds: ui.selectedIds.filter((sid) => !removedSet.has(sid)) });
+  }
+  if (ui.menu && removedSet.has(ui.menu.objectId)) {
+    ui.closeMenu();
+  }
+
+  const next = useScene.getState();
+  if (next.selection && removedSet.has(next.selection.objectId)) {
+    next.select(null);
+  }
+  if (!next.activeObjectId || removedSet.has(next.activeObjectId) || !next.doc.objects[next.activeObjectId]) {
+    const remaining = next.doc.order.filter((oid) => Boolean(next.doc.objects[oid]));
+    const fallback =
+      (Number.isFinite(firstIdx) && firstIdx >= 0 ? remaining[Math.min(firstIdx, remaining.length - 1)] : undefined) ??
+      remaining[0] ??
+      null;
+    next.setActiveObject(fallback);
+  }
+
+  if (skippedLocked > 0) {
+    notify(`Deleted ${topIds.length}; skipped ${skippedLocked} locked`);
+  }
+  return { deleted: topIds.length, skippedLocked };
+}
+
+/** Duplicates all specified objects (respecting the character cap) in a single undo transaction. */
+export function duplicateObjectsByIds(ids: string[]): string[] {
+  const s = useScene.getState();
+  const uniqueIds = [...new Set(ids)].filter((id) => Boolean(s.doc.objects[id]));
+  if (uniqueIds.length === 0) return [];
+
+  const addedChars = uniqueIds.reduce(
+    (sum, id) => sum + subtreeIds(s.doc, id).filter((oid) => s.doc.objects[oid]?.kind === 'character').length,
+    0,
+  );
+  if (addedChars > 0 && countCharacters(s.doc) + addedChars > MAX_CHARACTERS) {
+    notify(`A scene holds up to ${MAX_CHARACTERS} characters`);
+    return [];
+  }
+
+  const created: string[] = [];
+  s.edit((d) => {
+    for (const id of uniqueIds) {
+      const copyId = duplicateObject(d, id);
+      if (copyId) created.push(copyId);
+    }
+  });
+  if (created.length === 0) return [];
+  const next = useScene.getState();
+  next.select(null);
+  next.setActiveObject(created[created.length - 1]!);
+  return created;
+}
+
+/** Sets visibility for all specified objects in a single undo transaction. */
+export function setObjectsVisible(ids: string[], visible: boolean): void {
+  const s = useScene.getState();
+  const valid = [...new Set(ids)].filter((id) => Boolean(s.doc.objects[id]));
+  if (valid.length === 0) return;
+  s.edit((d) => {
+    for (const id of valid) {
+      if (d.objects[id]) setVisible(d, id, visible);
+    }
+  });
+}
+
+/** Sets lock state for all specified objects in a single undo transaction. */
+export function setObjectsLocked(ids: string[], locked: boolean): void {
+  const s = useScene.getState();
+  const valid = [...new Set(ids)].filter((id) => Boolean(s.doc.objects[id]));
+  if (valid.length === 0) return;
+  const sub = new Set<string>();
+  if (locked) {
+    for (const id of valid) {
+      for (const sid of subtreeIds(s.doc, id)) sub.add(sid);
+    }
+  }
+  s.edit((d) => {
+    for (const id of valid) {
+      if (d.objects[id]) setLocked(d, id, locked);
+    }
+  });
+  if (locked) {
+    const next = useScene.getState();
+    if (next.selection && sub.has(next.selection.objectId)) {
+      next.select(null);
+    }
+    const ui = useUi.getState();
+    if (ui.menu && sub.has(ui.menu.objectId)) {
+      ui.closeMenu();
+    }
+  }
 }
 
 /** Toggles an object's visibility in a single undo step. */
@@ -641,6 +844,7 @@ export function updateLightAction(lightId: string, patch: Partial<Omit<LightSpec
 
 /** Begins a continuous light slider drag transaction. */
 export function beginLightSliderEdit(): void {
+  emitViewportMotion(true);
   useScene.getState().beginEdit();
 }
 
@@ -653,7 +857,20 @@ export function editLightSlider(lightId: string, patch: Partial<Omit<LightSpec, 
 
 /** Commits an open light slider drag transaction as one undo step. */
 export function commitLightSliderEdit(label: string): void {
+  emitViewportMotion(false);
   useScene.getState().commitEdit(label);
+}
+
+/** Drops DPR and shadow blur overhead during an active light drag or light-slider drag. */
+export function beginLightDragInteraction(): void {
+  emitViewportMotion(true);
+  emitLightInteraction(true);
+}
+
+/** Restores full DPR and full-quality shadow blur after a light drag or light-slider drag. */
+export function endLightDragInteraction(): void {
+  emitViewportMotion(false);
+  emitLightInteraction(false);
 }
 
 /** Adds a light up to MAX_LIGHTS (8), selects it, and toasts if at cap. */
@@ -794,6 +1011,9 @@ export function setDofAction(patch: Partial<DofState>): void {
     }
     if (patch.aperture !== undefined) {
       d.camera.dof.aperture = clampNum(patch.aperture, 1.4, 16, d.camera.dof.aperture);
+    }
+    if (patch.rolloff !== undefined) {
+      d.camera.dof.rolloff = clampNum(patch.rolloff, 0, 1, d.camera.dof.rolloff ?? 0.5);
     }
   });
 }

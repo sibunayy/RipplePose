@@ -358,9 +358,40 @@
 
 .autorig-toggle-btn,
 .autorig-reset-btn,
+.autorig-node-btn,
 .wp-toggle-btn {
   min-height: var(--hit);
   gap: 6px;
+}
+
+.autorig-preset-switch {
+  display: inline-grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius-m);
+  background: var(--bg);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+
+.autorig-preset-btn {
+  min-height: var(--hit);
+  padding: 0 10px;
+  border: 0;
+  border-radius: calc(var(--radius-m) - 2px);
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.autorig-preset-btn.is-active {
+  background: var(--accent-tint-strong);
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--accent);
 }
 
 .autorig-toggle-btn[aria-pressed='true'],

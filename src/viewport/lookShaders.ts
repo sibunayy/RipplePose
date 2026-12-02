@@ -70,6 +70,7 @@ export class NormalDepthPass {
       hideBackdrops?: boolean;
       isolateObjectId?: string | null;
       isolation?: 'occluded' | 'full';
+      holdoutSubjects?: boolean;
     },
   ): void {
     const prevTarget = gl.getRenderTarget();
@@ -94,6 +95,7 @@ export class NormalDepthPass {
           overrideBackground: null,
           isolateObjectId: opts?.isolateObjectId,
           isolation: opts?.isolation,
+          holdoutSubjects: opts?.holdoutSubjects,
         },
         () => {
           gl.render(scene, camera);
@@ -551,12 +553,13 @@ float computeEdge(vec2 uv, out float centerDepth, out float centerAlpha) {
 void main() {
   if (uMode == 0) {
     vec4 base = texture2D(tDiffuse, vUv);
+    float fg = texture2D(tNormal, vUv).a;
     if (uAoIntensity > 0.001) {
-      float fg = texture2D(tNormal, vUv).a;
       float ao = texture2D(tAo, vUv).r;
       base.rgb *= mix(1.0, ao, clamp(uAoIntensity, 0.0, 1.5) * fg);
     }
-    gl_FragColor = base;
+    float outA = uTransparent > 0.5 ? fg : base.a;
+    gl_FragColor = vec4(base.rgb, outA);
     return;
   }
 
@@ -707,6 +710,96 @@ void main() {
   // 6. Alpha preservation / masking
   float outAlpha = uUseAlphaMask > 0.5 ? texture2D(tMask, vUv).a : center.a;
   gl_FragColor = vec4(clamp(col, 0.0, 1.0), clamp(outAlpha, 0.0, 1.0));
+}
+`,
+};
+
+export const DofShader = {
+  name: 'DofShader',
+  uniforms: {
+    tDiffuse: { value: null as THREE.Texture | null },
+    tDepth: { value: null as THREE.Texture | null },
+    uResolution: { value: new THREE.Vector2(1, 1) },
+    uCameraNear: { value: 0.1 },
+    uCameraFar: { value: 100.0 },
+    uIsOrtho: { value: 0.0 },
+    uFocusDistance: { value: 3.0 },
+    uAperture: { value: 0.016 },
+    uRolloff: { value: 0.5 },
+    uMaxBlur: { value: 12.0 },
+  },
+  vertexShader: FULLSCREEN_VERT,
+  fragmentShader: /* glsl */ `
+uniform sampler2D tDiffuse;
+uniform sampler2D tDepth;
+uniform vec2 uResolution;
+uniform float uCameraNear;
+uniform float uCameraFar;
+uniform float uIsOrtho;
+uniform float uFocusDistance;
+uniform float uAperture;
+uniform float uRolloff;
+uniform float uMaxBlur;
+varying vec2 vUv;
+
+float linearizeDepth(float d, float nearClip, float farClip, float isOrtho) {
+  if (isOrtho > 0.5) {
+    return mix(nearClip, farClip, d);
+  }
+  return (nearClip * farClip) / max(0.0001, farClip - d * (farClip - nearClip));
+}
+
+float computeCoc(float z) {
+  float r = clamp(uRolloff, 0.0, 1.0);
+  float plateau = mix(0.03, 0.35, r) * max(0.5, uFocusDistance * 0.25);
+  float distFromFocus = max(0.0, abs(z - uFocusDistance) - plateau);
+  float transitionRange = mix(0.25, 2.2, r) * max(0.6, uFocusDistance * 0.35);
+  return clamp(distFromFocus / max(0.05, transitionRange), 0.0, 1.0) * clamp(uAperture * 30.0, 0.0, 1.0);
+}
+
+void main() {
+  vec4 centerColor = texture2D(tDiffuse, vUv);
+  if (uAperture <= 0.0001 || uMaxBlur <= 0.001) {
+    gl_FragColor = centerColor;
+    return;
+  }
+
+  float centerZ = linearizeDepth(texture2D(tDepth, vUv).r, uCameraNear, uCameraFar, uIsOrtho);
+  float centerCoc = computeCoc(centerZ);
+
+  vec3 acc = centerColor.rgb;
+  float wSum = 1.0;
+
+  if (centerCoc > 0.001) {
+    vec2 texel = 1.0 / max(uResolution, vec2(1.0));
+    float diskRadius = centerCoc * uMaxBlur;
+
+    for (int i = 0; i < 16; i++) {
+      float fi = float(i) + 0.5;
+      float r = sqrt(fi / 16.0);
+      float theta = fi * 2.39996323;
+      vec2 offset = vec2(cos(theta), sin(theta)) * (r * diskRadius) * texel;
+      vec2 tapUv = clamp(vUv + offset, vec2(0.001), vec2(0.999));
+
+      float tapZ = linearizeDepth(texture2D(tDepth, tapUv).r, uCameraNear, uCameraFar, uIsOrtho);
+      float tapCoc = computeCoc(tapZ);
+
+      float w = 1.0;
+      if (tapZ > centerZ + 0.02) {
+        float bgReject = 1.0 - smoothstep(0.01, 0.08, tapZ - centerZ);
+        w *= mix(bgReject, 1.0, smoothstep(0.05, 0.25, centerCoc));
+      } else if (tapZ < centerZ - 0.02) {
+        w *= tapCoc;
+      }
+
+      if (w > 0.0001) {
+        acc += texture2D(tDiffuse, tapUv).rgb * w;
+        wSum += w;
+      }
+    }
+  }
+
+  gl_FragColor = vec4(acc / max(wSum, 1e-4), centerColor.a);
 }
 `,
 };

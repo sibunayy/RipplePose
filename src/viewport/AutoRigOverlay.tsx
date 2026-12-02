@@ -5,7 +5,7 @@ import { loadModelFromBytes } from '../import/modelLoader';
 import { disposeObject3D, normalizeImportedModel } from '../import/normalizeModel';
 import { loadAssetBlob } from '../persist/assetStore';
 import { isMobileUA } from '../platform/quality';
-import { AUTO_RIG_MARKER_META } from '../rig/autoRig';
+import { AUTO_RIG_MARKER_META, getAutoRigConfig } from '../rig/autoRig';
 import { useUi } from '../ui/uiStore';
 import { createFrameChangeDetector, onViewportFrame } from './viewportBridge';
 
@@ -144,7 +144,7 @@ export function AutoRigPreviewMesh() {
 
   const lineGeometry = useMemo(() => {
     const geom = new THREE.BufferGeometry();
-    geom.setAttribute('position', new THREE.BufferAttribute(new Float32Array(SKELETON_EDGES.length * 6), 3));
+    geom.setAttribute('position', new THREE.BufferAttribute(new Float32Array(64 * 6), 3));
     return geom;
   }, []);
 
@@ -170,18 +170,54 @@ export function AutoRigPreviewMesh() {
     if (!markers) return;
     const posAttr = lineGeometry.getAttribute('position') as THREE.BufferAttribute;
     const arr = posAttr.array as Float32Array;
-    for (let i = 0; i < SKELETON_EDGES.length; i++) {
-      const [aId, bId] = SKELETON_EDGES[i]!;
-      const a = markers[aId];
-      const b = markers[bId];
-      const base = i * 6;
-      arr[base] = a[0];
-      arr[base + 1] = a[1];
-      arr[base + 2] = a[2];
-      arr[base + 3] = b[0];
-      arr[base + 4] = b[1];
-      arr[base + 5] = b[2];
+    const config = getAutoRigConfig(markers);
+
+    let edgeCount = 0;
+    if (config.preset === 'chain' && config.chainNodes && config.chainNodes.length >= 2) {
+      const nodes = config.chainNodes;
+      edgeCount = Math.min(64, nodes.length - 1);
+      for (let i = 0; i < edgeCount; i++) {
+        const a = nodes[i]!.pos;
+        const b = nodes[i + 1]!.pos;
+        const base = i * 6;
+        arr[base] = a[0];
+        arr[base + 1] = a[1];
+        arr[base + 2] = a[2];
+        arr[base + 3] = b[0];
+        arr[base + 4] = b[1];
+        arr[base + 5] = b[2];
+      }
+    } else {
+      edgeCount = SKELETON_EDGES.length;
+      for (let i = 0; i < SKELETON_EDGES.length; i++) {
+        const [aId, bId] = SKELETON_EDGES[i]!;
+        const a = markers[aId];
+        const b = markers[bId];
+        const base = i * 6;
+        arr[base] = a[0];
+        arr[base + 1] = a[1];
+        arr[base + 2] = a[2];
+        arr[base + 3] = b[0];
+        arr[base + 4] = b[1];
+        arr[base + 5] = b[2];
+      }
+      const extras = config.extraNodes ?? [];
+      for (let j = 0; j < extras.length && edgeCount < 64; j++) {
+        const ex = extras[j]!;
+        const a = markers.groin;
+        const b = ex.pos;
+        const base = edgeCount * 6;
+        arr[base] = a[0];
+        arr[base + 1] = a[1];
+        arr[base + 2] = a[2];
+        arr[base + 3] = b[0];
+        arr[base + 4] = b[1];
+        arr[base + 5] = b[2];
+        edgeCount++;
+      }
     }
+
+    lineGeometry.setDrawRange(0, edgeCount * 2);
     posAttr.needsUpdate = true;
     lineGeometry.computeBoundingSphere();
   }, [markers, lineGeometry]);
@@ -225,6 +261,7 @@ export function AutoRigMarkerOverlay() {
   useEffect(() => {
     const g = rootRef.current!;
     const nodesById = new Map<AutoRigMarkerId, MarkerSvgNodes>();
+    const chainNodesById = new Map<string, MarkerSvgNodes>();
     const changed = createFrameChangeDetector();
 
     return onViewportFrame((camera, size) => {
@@ -238,6 +275,9 @@ export function AutoRigMarkerOverlay() {
 
       g.style.display = '';
       camera.updateMatrixWorld();
+
+      const config = getAutoRigConfig(autoRigUi.markers);
+      const isChain = config.preset === 'chain' && Boolean(config.chainNodes?.length);
 
       for (const id of AUTO_RIG_MARKER_IDS) {
         let nodes = nodesById.get(id);
@@ -292,6 +332,11 @@ export function AutoRigMarkerOverlay() {
           nodesById.set(id, nodes);
         }
 
+        if (isChain) {
+          nodes.group.style.display = 'none';
+          continue;
+        }
+
         const pos = autoRigUi.markers[id];
         const projected = projectMarker(pos, camera, size);
         const visible = projected.depth > 0;
@@ -334,6 +379,60 @@ export function AutoRigMarkerOverlay() {
           nodes.pillBg.setAttribute('width', String(approxW.toFixed(1)));
           if (g.lastChild !== nodes.group) g.appendChild(nodes.group);
         }
+      }
+
+      // Render chain nodes when preset === 'chain'
+      const chainList = isChain ? (config.chainNodes ?? []) : [];
+      const activeChainIds = new Set(chainList.map((n) => n.id));
+      for (const [cid, cNodes] of chainNodesById) {
+        if (!activeChainIds.has(cid)) {
+          cNodes.group.style.display = 'none';
+        }
+      }
+      for (const node of chainList) {
+        let cNodes = chainNodesById.get(node.id);
+        if (!cNodes) {
+          const group = document.createElementNS(SVG_NS, 'g');
+          group.setAttribute('data-testid', `autorig-chain-node-${node.id}`);
+          const hitCircle = document.createElementNS(SVG_NS, 'circle');
+          hitCircle.setAttribute('r', String(HIT_TARGET_RADIUS_PX));
+          hitCircle.setAttribute('fill', 'transparent');
+          const activeRing = document.createElementNS(SVG_NS, 'circle');
+          activeRing.setAttribute('r', '14');
+          activeRing.setAttribute('fill', 'none');
+          activeRing.setAttribute('stroke', '#ffffff');
+          activeRing.setAttribute('stroke-width', '2');
+          activeRing.style.display = 'none';
+          const pin = document.createElementNS(SVG_NS, 'circle');
+          pin.setAttribute('r', '7.5');
+          pin.setAttribute('fill', '#38bdf8');
+          pin.setAttribute('fill-opacity', '0.92');
+          pin.setAttribute('stroke', 'rgba(16, 18, 22, 0.9)');
+          pin.setAttribute('stroke-width', '2');
+          const pillBg = document.createElementNS(SVG_NS, 'rect');
+          pillBg.style.display = 'none';
+          const pillText = document.createElementNS(SVG_NS, 'text');
+          pillText.setAttribute('y', '-14');
+          pillText.setAttribute('text-anchor', 'middle');
+          pillText.setAttribute('fill', '#ffffff');
+          pillText.setAttribute('font-size', '11');
+          pillText.setAttribute('font-weight', '600');
+          pillText.setAttribute('font-family', 'system-ui, -apple-system, sans-serif');
+          group.appendChild(hitCircle);
+          group.appendChild(activeRing);
+          group.appendChild(pin);
+          group.appendChild(pillBg);
+          group.appendChild(pillText);
+          g.appendChild(group);
+          cNodes = { group, hitCircle, activeRing, pin, pillBg, pillText };
+          chainNodesById.set(node.id, cNodes);
+        }
+        const projected = projectMarker(node.pos, camera, size);
+        const visible = projected.depth > 0;
+        cNodes.group.style.display = visible ? '' : 'none';
+        if (!visible) continue;
+        cNodes.group.setAttribute('transform', `translate(${projected.x.toFixed(1)}, ${projected.y.toFixed(1)})`);
+        cNodes.pillText.textContent = node.label;
       }
     });
   }, []);

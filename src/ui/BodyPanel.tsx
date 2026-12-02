@@ -1,10 +1,18 @@
 import { useEffect, useId, useRef, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
-import { DEFAULT_BODY } from '../doc/defaults';
-import type { BodyParams, BodyStyle } from '../doc/types';
+import { CLOTHING_PRESETS, CLOTHING_SWATCHES, DEFAULT_BODY, DEFAULT_CLOTHING } from '../doc/defaults';
+import type {
+  BodyParams,
+  BodyStyle,
+  ClothingBottom,
+  ClothingOuter,
+  ClothingTop,
+} from '../doc/types';
 import { characterIn } from '../doc/types';
 import { useScene } from '../store/sceneStore';
+import { applyClothingPresetAction, setClothingAction } from './actions';
 import { IconPanelClose, WeightBrushIcon } from './icons';
 import { enterWeightPaintAction } from './importActions';
+import { Section } from './Section';
 import { IconButton } from './ToolRail';
 import { useUi } from './uiStore';
 
@@ -15,15 +23,24 @@ interface SliderSpec {
   label: string;
   min: number;
   max: number;
+  fallback?: number;
+  testId?: string;
   /** End captions under the track, for sliders whose ends need words. */
   ends?: [string, string];
 }
 
+const FIGURE_TYPES: { id: 'female' | 'neutral' | 'male'; label: string; sex: number }[] = [
+  { id: 'female', label: 'Female', sex: 0 },
+  { id: 'neutral', label: 'Neutral', sex: 0.5 },
+  { id: 'male', label: 'Male', sex: 1 },
+];
+
 const SLIDERS: SliderSpec[] = [
-  { key: 'sex', label: 'Sex', min: 0, max: 1, ends: ['Female', 'Male'] },
   { key: 'age', label: 'Age', min: 0, max: 1, ends: ['Child', 'Elderly'] },
   { key: 'weight', label: 'Weight', min: -1, max: 1 },
   { key: 'muscle', label: 'Muscle', min: -1, max: 1 },
+  { key: 'bust', label: 'Bust size', min: 0, max: 1, fallback: 0.5, testId: 'slider-body-bust', ends: ['Smaller', 'Larger'] },
+  { key: 'glutes', label: 'Glute size', min: 0, max: 1, fallback: 0.5, testId: 'slider-body-glutes', ends: ['Smaller', 'Larger'] },
   { key: 'height', label: 'Height', min: -1, max: 1 },
   { key: 'headSize', label: 'Head size', min: -1, max: 1 },
 ];
@@ -58,7 +75,8 @@ function format(spec: SliderSpec, v: number): string {
 const DOUBLE_TAP_MS = 350;
 
 function BodySlider({ id, spec }: { id: string; spec: SliderSpec }) {
-  const value = useScene((s) => characterIn(s.doc, id)?.body[spec.key] ?? DEFAULT_BODY[spec.key]);
+  const fallback = DEFAULT_BODY[spec.key] ?? spec.fallback ?? 0;
+  const value = useScene((s) => characterIn(s.doc, id)?.body[spec.key] ?? fallback);
   const inputId = useId();
   /** True between pointerdown and its release: input events join the drag's transaction. */
   const dragging = useRef(false);
@@ -101,7 +119,7 @@ function BodySlider({ id, spec }: { id: string; spec: SliderSpec }) {
   // there is none, so each change is its own undo step.
   const onInput = (v: number) => setBody(id, spec.key, v);
 
-  const reset = () => setBody(id, spec.key, DEFAULT_BODY[spec.key]);
+  const reset = () => setBody(id, spec.key, fallback);
 
   const onLabelPointerDown = (e: ReactPointerEvent) => {
     const now = e.timeStamp;
@@ -146,6 +164,7 @@ function BodySlider({ id, spec }: { id: string; spec: SliderSpec }) {
         style={style}
         aria-label={spec.label}
         aria-valuetext={spec.ends ? `${format(spec, value)} (${spec.ends[0]} to ${spec.ends[1]})` : format(spec, value)}
+        data-testid={spec.testId}
         onPointerDown={onPointerDown}
         onChange={(e) => onInput(Number(e.currentTarget.value))}
         onKeyDown={(e) => {
@@ -165,6 +184,62 @@ function BodySlider({ id, spec }: { id: string; spec: SliderSpec }) {
   );
 }
 
+function FigureTypeControl({ id }: { id: string }) {
+  const sex = useScene((s) => characterIn(s.doc, id)?.body.sex ?? DEFAULT_BODY.sex);
+  const labelId = useId();
+  const refs = useRef<(HTMLButtonElement | null)[]>([]);
+  const activeId: 'female' | 'neutral' | 'male' = sex <= 0.25 ? 'female' : sex >= 0.75 ? 'male' : 'neutral';
+  const current = FIGURE_TYPES.findIndex((f) => f.id === activeId);
+  const choose = (i: number) => {
+    const idx = (i + FIGURE_TYPES.length) % FIGURE_TYPES.length;
+    const next = FIGURE_TYPES[idx]!;
+    setBody(id, 'sex', next.sex);
+    refs.current[idx]?.focus();
+  };
+  return (
+    <div className="slider-row">
+      <div className="slider-head">
+        <span id={labelId} className="slider-label">
+          Figure type
+        </span>
+      </div>
+      <div
+        className="segmented"
+        role="radiogroup"
+        aria-labelledby={labelId}
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+            e.preventDefault();
+            choose(current + 1);
+          } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+            e.preventDefault();
+            choose(current - 1);
+          }
+        }}
+      >
+        {FIGURE_TYPES.map((f, i) => (
+          <button
+            key={f.id}
+            ref={(el) => {
+              refs.current[i] = el;
+            }}
+            type="button"
+            role="radio"
+            aria-checked={f.id === activeId}
+            aria-label={f.label}
+            tabIndex={f.id === activeId ? 0 : -1}
+            className="segment"
+            data-testid={`body-sex-${f.id}`}
+            onClick={() => setBody(id, 'sex', f.sex)}
+          >
+            {f.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function StyleControl({ id }: { id: string }) {
   const value = useScene((s) => characterIn(s.doc, id)?.body.style ?? DEFAULT_BODY.style);
   const labelId = useId();
@@ -179,7 +254,7 @@ function StyleControl({ id }: { id: string }) {
     <div className="slider-row">
       <div className="slider-head">
         <span id={labelId} className="slider-label">
-          Style
+          Proportion style
         </span>
       </div>
       <div
@@ -220,6 +295,184 @@ function StyleControl({ id }: { id: string }) {
 
 const HEIGHT_SLIDER = SLIDERS.find((s) => s.key === 'height')!;
 
+const CLOTHING_TOP_OPTIONS: { value: ClothingTop; label: string }[] = [
+  { value: 'none', label: 'None' },
+  { value: 'tee', label: 'Tee' },
+  { value: 'hoodie', label: 'Hoodie' },
+  { value: 'jacket', label: 'Jacket' },
+];
+const CLOTHING_BOTTOM_OPTIONS: { value: ClothingBottom; label: string }[] = [
+  { value: 'none', label: 'None' },
+  { value: 'shorts', label: 'Shorts' },
+  { value: 'pants', label: 'Pants' },
+  { value: 'skirt', label: 'Skirt' },
+];
+const CLOTHING_OUTER_OPTIONS: { value: ClothingOuter; label: string }[] = [
+  { value: 'none', label: 'None' },
+  { value: 'cape', label: 'Cape' },
+];
+
+/** "Casual (Tee + Pants)" → "Casual": the chip stays short, the full name lives in its tooltip. */
+const shortPresetLabel = (label: string) => label.replace(/\s*\(.*\)\s*$/, '');
+
+function ClothingSegment<T extends string>({
+  label,
+  testPrefix,
+  options,
+  value,
+  onChange,
+}: {
+  label: string;
+  testPrefix: string;
+  options: { value: T; label: string }[];
+  value: T;
+  onChange: (next: T) => void;
+}) {
+  const labelId = useId();
+  return (
+    <div className="slider-row">
+      <div className="slider-head">
+        <span id={labelId} className="slider-label">
+          {label}
+        </span>
+      </div>
+      <div className="segmented" role="radiogroup" aria-labelledby={labelId}>
+        {options.map((opt) => (
+          <button
+            key={opt.value}
+            type="button"
+            role="radio"
+            aria-checked={opt.value === value}
+            className="segment"
+            data-testid={`clothing-${testPrefix}-${opt.value}`}
+            onClick={() => onChange(opt.value)}
+          >
+            {opt.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function ClothingControls({ id }: { id: string }) {
+  const stored = useScene((s) => characterIn(s.doc, id)?.clothing);
+  const clothing = stored ?? DEFAULT_CLOTHING;
+  const colorLabelId = useId();
+  const activeColor = clothing.color.toLowerCase();
+
+  return (
+    <div className="clothing-controls" style={{ display: 'grid', gap: 'var(--space-2)' }}>
+      <div className="pose-chips" role="group" aria-label="Outfit presets">
+        {CLOTHING_PRESETS.map((preset) => {
+          const active =
+            clothing.top === preset.config.top &&
+            clothing.bottom === preset.config.bottom &&
+            clothing.outer === preset.config.outer;
+          return (
+            <button
+              key={preset.id}
+              type="button"
+              className="pose-chip"
+              aria-pressed={active}
+              aria-label={preset.label}
+              title={preset.label}
+              data-testid={`clothing-preset-${preset.id}`}
+              onClick={() =>
+                applyClothingPresetAction({
+                  top: preset.config.top,
+                  bottom: preset.config.bottom,
+                  outer: preset.config.outer,
+                  color: preset.config.color ?? clothing.color,
+                })
+              }
+              style={{ minWidth: 'var(--hit)' }}
+            >
+              {shortPresetLabel(preset.label)}
+            </button>
+          );
+        })}
+      </div>
+
+      <ClothingSegment
+        label="Top"
+        testPrefix="top"
+        options={CLOTHING_TOP_OPTIONS}
+        value={clothing.top}
+        onChange={(top) => setClothingAction({ top }, id)}
+      />
+      <ClothingSegment
+        label="Bottom"
+        testPrefix="bottom"
+        options={CLOTHING_BOTTOM_OPTIONS}
+        value={clothing.bottom}
+        onChange={(bottom) => setClothingAction({ bottom }, id)}
+      />
+      <ClothingSegment
+        label="Outer"
+        testPrefix="outer"
+        options={CLOTHING_OUTER_OPTIONS}
+        value={clothing.outer}
+        onChange={(outer) => setClothingAction({ outer }, id)}
+      />
+
+      <div className="slider-row">
+        <div className="slider-head">
+          <span id={colorLabelId} className="slider-label">
+            Colour
+          </span>
+        </div>
+        <div
+          role="radiogroup"
+          aria-labelledby={colorLabelId}
+          style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}
+        >
+          {CLOTHING_SWATCHES.map((swatch, idx) => {
+            const active = activeColor === swatch.color.toLowerCase();
+            return (
+              <button
+                key={swatch.id}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                aria-label={swatch.label}
+                title={swatch.label}
+                data-testid={`clothing-color-${idx}`}
+                onClick={() => setClothingAction({ color: swatch.color }, id)}
+                style={{
+                  width: 44,
+                  height: 44,
+                  display: 'grid',
+                  placeItems: 'center',
+                  padding: 0,
+                  border: 0,
+                  background: 'transparent',
+                  cursor: 'pointer',
+                  touchAction: 'manipulation',
+                  WebkitTapHighlightColor: 'transparent',
+                }}
+              >
+                <span
+                  aria-hidden="true"
+                  style={{
+                    width: 28,
+                    height: 28,
+                    borderRadius: '50%',
+                    background: swatch.color,
+                    boxShadow: active
+                      ? '0 0 0 2px var(--surface, #1c1e24), 0 0 0 4px var(--accent, #4f8cff)'
+                      : 'inset 0 0 0 1px rgba(255,255,255,0.22)',
+                  }}
+                />
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /** Body shape controls, shared by the landscape panel and the bottom sheet. */
 export function BodyControls() {
   const id = useTargetId();
@@ -233,8 +486,8 @@ export function BodyControls() {
           <BodySlider id={id} spec={HEIGHT_SLIDER} />
         </section>
         <div className="body-custom-card" data-testid="body-custom-card">
-          Body shape sliders apply to the built-in studio figure. You can still adjust Height and
-          pose every joint on this custom model.
+          Body shape sliders and clothing apply to the built-in studio figure. You can still adjust
+          Height and pose every joint on this custom model.
         </div>
         <button
           type="button"
@@ -251,16 +504,23 @@ export function BodyControls() {
   }
 
   return (
-    <div className="body-controls">
-      <section className="control-section" aria-label="Proportions">
-        {SLIDERS.map((spec) => (
-          <BodySlider key={spec.key} id={id} spec={spec} />
-        ))}
-      </section>
-      <section className="control-section" aria-label="Style">
+    <div className="body-controls" style={{ display: 'grid', gap: 'var(--space-2)' }}>
+      <section className="control-section" aria-label="Figure and style">
+        <FigureTypeControl id={id} />
         <StyleControl id={id} />
         <BodySlider id={id} spec={STYLE_AMOUNT} />
       </section>
+
+      <Section title="Body Shape" defaultOpen={true} testId="section-body-shape">
+        {SLIDERS.map((spec) => (
+          <BodySlider key={spec.key} id={id} spec={spec} />
+        ))}
+      </Section>
+
+      <Section title="Clothing" defaultOpen={false} testId="section-clothing">
+        <ClothingControls id={id} />
+      </Section>
+
       <p className="panel-hint">Double-tap a label to reset it.</p>
     </div>
   );

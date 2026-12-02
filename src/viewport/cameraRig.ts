@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import CameraControls from 'camera-controls';
 import type { CameraProjection, CameraState } from '../doc/types';
+import { useCameraPrefs } from '../platform/cameraPrefs';
 import { prefersReducedMotion } from '../platform/reducedMotion';
 import {
   MAX_FOCAL_MM,
@@ -77,9 +78,13 @@ function isOrthoCamera(cam: RigCamera): cam is THREE.OrthographicCamera {
   return (cam as THREE.OrthographicCamera).isOrthographicCamera === true;
 }
 
-function configureControls(controls: CameraControls): void {
-  controls.smoothTime = 0.08;
-  controls.draggingSmoothTime = 0.08;
+function applySmoothing(controls: CameraControls, smooth: boolean): void {
+  controls.smoothTime = smooth ? 0.08 : 0;
+  controls.draggingSmoothTime = smooth ? 0.08 : 0;
+}
+
+function configureControls(controls: CameraControls, smooth: boolean): void {
+  applySmoothing(controls, smooth);
   controls.minDistance = MIN_DISTANCE;
   controls.maxDistance = MAX_DISTANCE;
   controls.minPolarAngle = MIN_POLAR;
@@ -90,10 +95,16 @@ export function createCameraRig(
   initialCamera: RigCamera,
   getCanvasSize: () => { width: number; height: number },
 ): CameraRig {
+  const shouldSmooth = () => useCameraPrefs.getState().cameraEasing && !prefersReducedMotion();
+
   let activeCamera: RigCamera = initialCamera;
   // No domElement: every input comes from our gesture arbiter.
   let activeControls = new CameraControls(activeCamera);
-  configureControls(activeControls);
+  configureControls(activeControls, shouldSmooth());
+
+  const unsubCameraPrefs = useCameraPrefs.subscribe(() => {
+    applySmoothing(activeControls, shouldSmooth());
+  });
 
   let explicitSize: { width: number; height: number } | null = null;
   let currentFocalLengthMm = isOrthoCamera(activeCamera)
@@ -112,6 +123,7 @@ export function createCameraRig(
 
   const applyOrthoFrustum = () => {
     if (!isOrthoCamera(activeCamera)) return;
+    (activeCamera as THREE.OrthographicCamera & { manual?: boolean }).manual = true;
     const halfH = orthoHeight / 2;
     const halfW = halfH * aspect();
     activeCamera.top = halfH;
@@ -121,6 +133,10 @@ export function createCameraRig(
     activeCamera.zoom = 1;
     activeCamera.updateProjectionMatrix();
   };
+
+  if (isOrthoCamera(activeCamera)) {
+    applyOrthoFrustum();
+  }
 
   const endDistance = () => activeControls.getSpherical(sph, true).radius;
 
@@ -171,7 +187,7 @@ export function createCameraRig(
       activeControls.dispose();
       activeCamera = camera;
       activeControls = new CameraControls(activeCamera);
-      configureControls(activeControls);
+      configureControls(activeControls, shouldSmooth());
 
       const fl = THREE.MathUtils.clamp(
         opts?.focalLengthMm ?? currentFocalLengthMm,
@@ -228,36 +244,47 @@ export function createCameraRig(
     },
     orbit(dx, dy) {
       const h = height();
+      const smooth = shouldSmooth();
+      applySmoothing(activeControls, smooth);
       clampPolar();
-      void activeControls.rotate((-2 * Math.PI * dx) / h, (-2 * Math.PI * dy) / h, true);
+      void activeControls.rotate((-2 * Math.PI * dx) / h, (-2 * Math.PI * dy) / h, smooth);
+      if (!smooth) activeControls.update(0);
     },
     panZoom(dx, dy, scale, _vpWidth, vpHeight) {
+      const smooth = shouldSmooth();
+      applySmoothing(activeControls, smooth);
       if (isOrthoCamera(activeCamera)) {
         const h = Math.max(1, vpHeight ?? height());
         const worldPerPx = orthoHeight / h;
-        if (dx !== 0 || dy !== 0) void activeControls.truck(-dx * worldPerPx, -dy * worldPerPx, true);
+        if (dx !== 0 || dy !== 0) void activeControls.truck(-dx * worldPerPx, -dy * worldPerPx, smooth);
         if (scale > 0 && scale !== 1) setOrthoHeightImpl(orthoHeight / scale);
-        reclamp();
+        reclamp(smooth);
+        if (!smooth) activeControls.update(0);
         return;
       }
       const d = endDistance();
       const worldPerPx =
         (2 * d * Math.tan(THREE.MathUtils.degToRad(activeCamera.getEffectiveFOV()) / 2)) / height();
-      if (dx !== 0 || dy !== 0) void activeControls.truck(-dx * worldPerPx, -dy * worldPerPx, true);
-      if (scale > 0 && scale !== 1) dollyTo(d / scale);
-      else reclamp();
+      if (dx !== 0 || dy !== 0) void activeControls.truck(-dx * worldPerPx, -dy * worldPerPx, smooth);
+      if (scale > 0 && scale !== 1) dollyTo(d / scale, smooth);
+      else reclamp(smooth);
+      if (!smooth) activeControls.update(0);
     },
     wheelZoom(delta) {
       if (isOrthoCamera(activeCamera)) {
         setOrthoHeightImpl(orthoHeight * Math.exp(delta / WHEEL_PX_PER_E));
         return;
       }
-      dollyTo(endDistance() * Math.exp(delta / WHEEL_PX_PER_E));
+      const smooth = shouldSmooth();
+      applySmoothing(activeControls, smooth);
+      dollyTo(endDistance() * Math.exp(delta / WHEEL_PX_PER_E), smooth);
+      if (!smooth) activeControls.update(0);
     },
     frame(box) {
       if (box.isEmpty()) return;
       box.getBoundingSphere(sphere);
-      const animate = !prefersReducedMotion();
+      const animate = shouldSmooth();
+      applySmoothing(activeControls, animate);
       if (isOrthoCamera(activeCamera)) {
         void activeControls.moveTo(sphere.center.x, sphere.center.y, sphere.center.z, animate);
         setOrthoHeightImpl(THREE.MathUtils.clamp(sphere.radius * 2.4, 0.5, 25));
@@ -296,7 +323,7 @@ export function createCameraRig(
       if (s.orthoHeight !== undefined) {
         setOrthoHeightImpl(s.orthoHeight);
       }
-      const enableTransition = !immediate && !prefersReducedMotion();
+      const enableTransition = !immediate && shouldSmooth();
       void activeControls.setLookAt(...s.position, ...s.target, enableTransition);
       // Saved views may sit below the floor limit; re-apply the clamp.
       clampPolar();
@@ -304,7 +331,10 @@ export function createCameraRig(
       if (!enableTransition) activeControls.update(0);
     },
     update: (delta) => activeControls.update(delta),
-    dispose: () => activeControls.dispose(),
+    dispose: () => {
+      unsubCameraPrefs();
+      activeControls.dispose();
+    },
   };
   return rig;
 }

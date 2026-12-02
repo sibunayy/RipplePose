@@ -2,6 +2,9 @@ import * as THREE from 'three';
 import { HUMAN_BONES, HUMAN_PARENT, MIRROR, type HumanBone } from './humanBones';
 import { encodeWeights } from './weightCodec';
 import {
+  DEFAULT_BRUSH_MIRROR_X,
+  DEFAULT_BRUSH_RADIUS,
+  DEFAULT_BRUSH_STRENGTH,
   applyWeightBrushDab,
   barycentricBindPosition,
   buildSurfaceWeldGraph,
@@ -95,9 +98,9 @@ export class WeightPaintSession {
 
   private activeBone: HumanBone;
   private mode: WeightBrushMode = 'add';
-  private radius = 0.08;
-  private strength = 0.5;
-  private mirrorX = true;
+  private radius = DEFAULT_BRUSH_RADIUS;
+  private strength = DEFAULT_BRUSH_STRENGTH;
+  private mirrorX = DEFAULT_BRUSH_MIRROR_X;
   private fingerPaint = false;
   private testBendDeg = 0;
   private dirty = false;
@@ -399,6 +402,32 @@ export class WeightPaintSession {
       }
     }
 
+    let hitTriangle: [number, number, number] | null = null;
+    let hitNormal: THREE.Vector3 | null = null;
+    if (faceIndex != null && faceIndex >= 0) {
+      const posAttr = geometry.getAttribute('position');
+      const indexAttr = geometry.getIndex();
+      const base = faceIndex * 3;
+      const maxIdx = indexAttr ? indexAttr.count : (posAttr?.count ?? 0);
+      if (posAttr && base + 2 < maxIdx) {
+        const i0 = indexAttr ? indexAttr.getX(base) : base;
+        const i1 = indexAttr ? indexAttr.getX(base + 1) : base + 1;
+        const i2 = indexAttr ? indexAttr.getX(base + 2) : base + 2;
+        hitTriangle = [
+          this.weldGraph.renderToWelded[i0]!,
+          this.weldGraph.renderToWelded[i1]!,
+          this.weldGraph.renderToWelded[i2]!,
+        ];
+        const a = new THREE.Vector3().fromBufferAttribute(posAttr, i0);
+        const b = new THREE.Vector3().fromBufferAttribute(posAttr, i1);
+        const c = new THREE.Vector3().fromBufferAttribute(posAttr, i2);
+        const n = b.sub(a).cross(c.sub(a));
+        if (n.lengthSq() > 1e-12) {
+          hitNormal = n.normalize();
+        }
+      }
+    }
+
     const modified = applyWeightBrushDab(
       {
         hitLocal,
@@ -412,10 +441,13 @@ export class WeightPaintSession {
         fallbackParentBoneIndex,
         mirrorFallbackParentBoneIndex,
         mirrorX: this.mirrorX,
+        hitTriangle,
+        hitNormal,
       },
       {
         weldedCount: this.weldGraph.weldedCount,
         weldedPositions: this.weldGraph.weldedPositions,
+        weldedNormals: this.weldGraph.weldedNormals,
         neighbors: this.weldGraph.neighbors,
         weldedIndices: this.weldedIndices,
         weldedWeights: this.weldedWeights,

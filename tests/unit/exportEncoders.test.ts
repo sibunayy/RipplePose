@@ -54,7 +54,7 @@ describe('trimRgbaToTightBounds', () => {
 });
 
 describe('buildPsdBlob round-trip', () => {
-  it('writes nested folders, blendModes, hidden flags, and trimmed pixel offsets in bottom-to-top PSD order', async () => {
+  it('writes per-object folders, clipping masks, blendModes, hidden flags, and trimmed pixel offsets in bottom-to-top PSD order', async () => {
     const width = 16;
     const height = 16;
 
@@ -64,12 +64,22 @@ describe('buildPsdBlob round-trip', () => {
       height,
     );
     const depthTrimmed = trimRgbaToTightBounds(
-      makeSolidPatch(width, height, 0, 0, 16, 16, [128, 128, 128, 255]),
+      makeSolidPatch(width, height, 3, 4, 4, 4, [128, 128, 128, 255]),
+      width,
+      height,
+    );
+    const aoTrimmed = trimRgbaToTightBounds(
+      makeSolidPatch(width, height, 4, 5, 3, 4, [210, 210, 210, 255]),
       width,
       height,
     );
     const heroTrimmed = trimRgbaToTightBounds(
       makeSolidPatch(width, height, 4, 5, 3, 4, [255, 64, 32, 255]),
+      width,
+      height,
+    );
+    const backdropShadowTrimmed = trimRgbaToTightBounds(
+      makeSolidPatch(width, height, 0, 0, 16, 16, [200, 200, 200, 255]),
       width,
       height,
     );
@@ -82,51 +92,84 @@ describe('buildPsdBlob round-trip', () => {
     const tree: ExportLayerNode[] = [
       {
         kind: 'folder',
-        id: 'folder:extra-passes',
-        name: 'Extra Passes',
+        id: 'group:g1',
+        name: 'Heroes',
         children: [
           {
-            kind: 'pass',
-            id: 'pass:line-art',
-            passId: 'line-art',
-            name: 'Line Art',
-            blendMode: 'multiply',
-            hidden: false,
-          },
-          {
-            kind: 'pass',
-            id: 'pass:depth',
-            passId: 'depth',
-            name: 'Depth',
-            blendMode: 'normal',
-            hidden: true,
+            kind: 'folder',
+            id: 'object-group:hero1',
+            name: 'Hero 1',
+            children: [
+              {
+                kind: 'pass',
+                id: 'pass:hero1:line-art',
+                passId: 'line-art',
+                name: 'Line Art',
+                blendMode: 'multiply',
+                hidden: false,
+                targetObjectId: 'hero1',
+                clipping: false,
+              },
+              {
+                kind: 'pass',
+                id: 'pass:hero1:depth',
+                passId: 'depth',
+                name: 'Depth',
+                blendMode: 'normal',
+                hidden: true,
+                targetObjectId: 'hero1',
+                clipping: true,
+              },
+              {
+                kind: 'pass',
+                id: 'pass:hero1:ao',
+                passId: 'ao',
+                name: 'Ambient Occlusion',
+                blendMode: 'multiply',
+                hidden: false,
+                targetObjectId: 'hero1',
+                clipping: true,
+              },
+              {
+                kind: 'object',
+                id: 'object:hero1',
+                objectId: 'hero1',
+                name: 'Hero 1',
+              },
+            ],
           },
         ],
       },
       {
         kind: 'folder',
-        id: 'group:g1',
-        name: 'Heroes',
+        id: 'backdrop-group',
+        name: 'Backdrop',
         children: [
           {
-            kind: 'object',
-            id: 'object:hero1',
-            objectId: 'hero1',
-            name: 'Hero 1',
+            kind: 'pass',
+            id: 'pass:backdrop:shadows',
+            passId: 'shadows',
+            name: 'Shadows',
+            blendMode: 'multiply',
+            hidden: false,
+            targetBackdrop: true,
+            clipping: true,
+          },
+          {
+            kind: 'backdrop',
+            id: 'backdrop',
+            name: 'Backdrop',
           },
         ],
-      },
-      {
-        kind: 'backdrop',
-        id: 'backdrop',
-        name: 'Backdrop',
       },
     ];
 
     const layerData = new Map<string, TrimmedRgbaLayer>([
-      ['pass:line-art', lineArtTrimmed],
-      ['pass:depth', depthTrimmed],
+      ['pass:hero1:line-art', lineArtTrimmed],
+      ['pass:hero1:depth', depthTrimmed],
+      ['pass:hero1:ao', aoTrimmed],
       ['object:hero1', heroTrimmed],
+      ['pass:backdrop:shadows', backdropShadowTrimmed],
       ['backdrop', backdropTrimmed],
     ]);
 
@@ -144,27 +187,50 @@ describe('buildPsdBlob round-trip', () => {
     expect(psd.width).toBe(16);
     expect(psd.height).toBe(16);
 
-    // Bottom-to-top root order: Backdrop -> Heroes -> Extra Passes
-    expect(psd.children?.map((c) => c.name)).toEqual(['Backdrop', 'Heroes', 'Extra Passes']);
+    // Bottom-to-top root order: Backdrop -> Heroes
+    expect(psd.children?.map((c) => c.name)).toEqual(['Backdrop', 'Heroes']);
+
+    const backdropFolder = psd.children![0]!;
+    expect(backdropFolder.children?.map((c) => c.name)).toEqual(['Backdrop', 'Shadows']);
+    expect(!!backdropFolder.children![0]!.clipping).toBe(false);
+    expect(backdropFolder.children![1]).toMatchObject({
+      blendMode: 'multiply',
+      hidden: false,
+      clipping: true,
+    });
 
     const heroes = psd.children![1]!;
     expect(heroes.blendMode).toBe('pass through');
     expect(heroes.opened).toBe(true);
-    const hero1 = heroes.children![0]!;
-    expect(hero1.name).toBe('Hero 1');
-    expect(hero1.left).toBe(4);
-    expect(hero1.top).toBe(5);
-    expect(hero1.right).toBe(7);
-    expect(hero1.bottom).toBe(9);
-    expect(hero1.imageData?.width).toBe(3);
-    expect(hero1.imageData?.height).toBe(4);
-    expect(Array.from(hero1.imageData!.data.slice(0, 4))).toEqual([255, 64, 32, 255]);
+    const heroFolder = heroes.children![0]!;
+    expect(heroFolder.name).toBe('Hero 1');
+    // Bottom-to-top inside Hero 1 folder: Hero 1 (base) -> Ambient Occlusion (clipped) -> Depth (clipped) -> Line Art (unclipped)
+    expect(heroFolder.children?.map((c) => c.name)).toEqual([
+      'Hero 1',
+      'Ambient Occlusion',
+      'Depth',
+      'Line Art',
+    ]);
 
-    const extra = psd.children![2]!;
-    // Bottom-to-top inside Extra Passes: Depth -> Line Art
-    expect(extra.children?.map((c) => c.name)).toEqual(['Depth', 'Line Art']);
-    expect(extra.children![0]).toMatchObject({ blendMode: 'normal', hidden: true });
-    expect(extra.children![1]).toMatchObject({ blendMode: 'multiply', hidden: false });
+    const heroBase = heroFolder.children![0]!;
+    expect(!!heroBase.clipping).toBe(false);
+    expect(heroBase.left).toBe(4);
+    expect(heroBase.top).toBe(5);
+    expect(heroBase.right).toBe(7);
+    expect(heroBase.bottom).toBe(9);
+    expect(heroBase.imageData?.width).toBe(3);
+    expect(heroBase.imageData?.height).toBe(4);
+    expect(Array.from(heroBase.imageData!.data.slice(0, 4))).toEqual([255, 64, 32, 255]);
+
+    const aoLayer = heroFolder.children![1]!;
+    expect(aoLayer).toMatchObject({ blendMode: 'multiply', hidden: false, clipping: true });
+
+    const depthLayer = heroFolder.children![2]!;
+    expect(depthLayer).toMatchObject({ blendMode: 'normal', hidden: true, clipping: true });
+
+    const lineArtLayer = heroFolder.children![3]!;
+    expect(lineArtLayer).toMatchObject({ blendMode: 'multiply', hidden: false });
+    expect(!!lineArtLayer.clipping).toBe(false);
   });
 });
 

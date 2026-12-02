@@ -5,7 +5,10 @@ import { useScene } from '../store/sceneStore';
 import type { HumanBone } from '../rig/humanBones';
 import type { SkeletonRetarget } from '../rig/skeletonRetarget';
 import { characterIn, type SceneObject } from '../doc/types';
+import { DEFAULT_CLOTHING } from '../doc/defaults';
 import { applyBody, type BindData } from './applyBody';
+import { bodyMorphKey } from './bodyParams';
+import { buildClothingMeshes, disposeClothingMeshes } from './clothing';
 import { createMannequinInstance, loadMannequinGltf, loadRigManifest, type MannequinInstance } from './mannequinAsset';
 
 export interface CharacterRig {
@@ -163,11 +166,15 @@ export function Mannequin({ objectId }: { objectId: string }) {
     };
   }, [gltf.scene, manifest]);
   const rigMetricsRef = useRef({ rootScale: 1, footSoleOffset: 0 });
+  const clothingMeshesRef = useRef<THREE.SkinnedMesh[]>([]);
   const groupRef = useRef<THREE.Group>(null);
   const obj = useScene((s) => characterIn(s.doc, objectId));
   const body = obj?.body;
   const pose = obj?.pose;
   const poseRootOffset = obj?.poseRootOffset;
+  const clothing = obj?.clothing ?? DEFAULT_CLOTHING;
+  const bodyKey = body ? bodyMorphKey(body) : '';
+  const clothingKey = `${clothing.top}|${clothing.bottom}|${clothing.outer}|${clothing.color}`;
   const parentChainKey = useScene((s) => {
     const parts: string[] = [];
     let cur: SceneObject | undefined = s.doc.objects[objectId];
@@ -207,6 +214,38 @@ export function Mannequin({ objectId }: { objectId: string }) {
     }
   }, [objectId, inst, manifest, body, pose, poseRootOffset]);
 
+  useLayoutEffect(() => {
+    if (!inst) return;
+    if (clothing.top === 'none' && clothing.bottom === 'none' && clothing.outer === 'none') {
+      clothingMeshesRef.current = [];
+      const entry = registry.get(objectId);
+      if (entry && entry.skeleton === inst.skeleton) {
+        entry.meshes = [inst.mesh];
+      }
+      return;
+    }
+
+    const meshes = buildClothingMeshes(inst.mesh, clothing);
+    const parent = inst.mesh.parent ?? inst.root;
+    for (const m of meshes) parent.add(m);
+    clothingMeshesRef.current = meshes;
+    const entry = registry.get(objectId);
+    if (entry && entry.skeleton === inst.skeleton) {
+      entry.meshes = [inst.mesh, ...meshes];
+    }
+
+    return () => {
+      for (const m of meshes) m.removeFromParent();
+      disposeClothingMeshes(meshes);
+      clothingMeshesRef.current = [];
+      const curEntry = registry.get(objectId);
+      if (curEntry && curEntry.skeleton === inst.skeleton) {
+        curEntry.meshes = [inst.mesh];
+      }
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [objectId, inst, bodyKey, clothingKey]);
+
   useEffect(() => {
     if (!inst) return;
     const boneByHumanRecord = Object.fromEntries(inst.boneByHuman) as Partial<Record<HumanBone, THREE.Bone>>;
@@ -218,6 +257,7 @@ export function Mannequin({ objectId }: { objectId: string }) {
       bind: inst.bind,
       rootScale: rigMetricsRef.current.rootScale,
       footSoleOffset: rigMetricsRef.current.footSoleOffset,
+      meshes: [inst.mesh, ...clothingMeshesRef.current],
     });
     return () => {
       unregisterCharacterRig(objectId, inst.root);

@@ -23,6 +23,7 @@ import {
   toggleTapToFocusAction,
 } from './actions';
 import { BookmarkIcon, CameraIcon, EditIcon, OrthoIcon, PlusIcon, TargetFocusIcon, TrashIcon } from './icons';
+import { Section } from './Section';
 import { useUi } from './uiStore';
 
 const FOCAL_CHIPS = [24, 35, 50, 85, 135] as const;
@@ -219,11 +220,12 @@ export function CameraPanel() {
         )}
       </section>
 
-      <section className="scene-section" aria-label="Lens & Projection">
-        <div className="scene-section-head">
-          <span className="scene-section-title">Lens & Projection</span>
-        </div>
-
+      <Section
+        title="Lens & Projection"
+        badge={isPerspective ? `${Math.round(camera.focalLengthMm)} mm` : 'Ortho'}
+        defaultOpen={true}
+        testId="section-camera-lens"
+      >
         <div className="segmented segmented-2" role="radiogroup" aria-label="Camera projection">
           <button
             type="button"
@@ -289,12 +291,10 @@ export function CameraPanel() {
             testId="slider-ortho-height"
           />
         )}
-      </section>
+      </Section>
 
-      <section className="scene-section" aria-label="Canvas Frame">
-        <div className="scene-section-head">
-          <span className="scene-section-title">Canvas Frame</span>
-        </div>
+      <Section title="Viewfinder & Guides" defaultOpen={true} testId="section-camera-viewfinder">
+        <span className="slider-label">Canvas frame</span>
         <div className="frame-preset-grid" role="group" aria-label="Frame presets">
           {FRAME_PRESETS.map((preset) => {
             const active = camera.frame.preset === preset.id;
@@ -351,12 +351,8 @@ export function CameraPanel() {
             </label>
           </div>
         )}
-      </section>
 
-      <section className="scene-section" aria-label="Composition Guides">
-        <div className="scene-section-head">
-          <span className="scene-section-title">Composition Guides</span>
-        </div>
+        <span className="slider-label">Composition guides</span>
         <div className="overlay-chips" role="group" aria-label="Composition overlays">
           {OVERLAY_ITEMS.map((item) => {
             const active = camera.overlays[item.key];
@@ -374,9 +370,14 @@ export function CameraPanel() {
             );
           })}
         </div>
-      </section>
+      </Section>
 
-      <section className="scene-section" aria-label="Focus Blur (Depth of Field)">
+      <Section
+        title="Depth of Field"
+        badge={camera.dof.enabled ? 'On' : 'Off'}
+        defaultOpen={false}
+        testId="section-camera-dof"
+      >
         <label className="toggle-row" htmlFor={dofSwitchId}>
           <span className="toggle-row-label">
             Focus blur (Depth of field)
@@ -444,16 +445,26 @@ export function CameraPanel() {
           commitLabel="Camera: Aperture"
           testId="slider-dof-aperture"
         />
-      </section>
 
-      <section className="scene-section" aria-label="Saved Camera Views">
-        <div className="scene-section-head">
-          <span className="scene-section-title">
-            Saved Views
-            <span className="scene-section-count">
-              {camera.bookmarks.length} / {MAX_BOOKMARKS}
-            </span>
-          </span>
+        <CameraSlider
+          label="Focus roll-off"
+          value={camera.dof.rolloff ?? 0.5}
+          min={0}
+          max={1}
+          step={0.05}
+          formatValue={(v) => `${Math.round(v * 100)}%`}
+          onChange={(v) => setDofAction({ rolloff: v })}
+          commitLabel="Camera: Focus roll-off"
+          testId="slider-dof-rolloff"
+        />
+      </Section>
+
+      <Section
+        title="Bookmarks"
+        badge={`${camera.bookmarks.length} / ${MAX_BOOKMARKS}`}
+        defaultOpen={false}
+        testId="section-camera-bookmarks"
+        rightAction={
           <button
             type="button"
             className="btn btn-quiet studio-head-btn"
@@ -464,8 +475,8 @@ export function CameraPanel() {
             <PlusIcon />
             <span>Save View</span>
           </button>
-        </div>
-
+        }
+      >
         {camera.bookmarks.length === 0 ? (
           <p className="panel-hint">Save a camera angle to jump back to it anytime.</p>
         ) : (
@@ -525,7 +536,7 @@ export function CameraPanel() {
             )}
           </ul>
         )}
-      </section>
+      </Section>
     </div>
   );
 }

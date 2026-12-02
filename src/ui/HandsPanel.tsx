@@ -1,10 +1,108 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import type { Quat } from '../doc/types';
 import { HAND_PRESETS, getPoseThumbnailUrl } from '../poses';
+import { getCachedThumbnail, requestHandThumbnail } from '../poses/renderThumbnails';
+import type { HumanBone } from '../rig/humanBones';
 import { useScene } from '../store/sceneStore';
 import { applyHandPresetToCharacter } from './actions';
 import { ResetIcon } from './icons';
 
 type HandSide = 'left' | 'right' | 'both';
+
+const THUMB_BACKDROP = 'radial-gradient(circle at 50% 42%, #2a2d35 0%, #181a20 100%)';
+/** Rendered 3D cutouts survive card re-mounts without a flash. */
+const handThumbMemo = new Map<string, string>();
+
+function lookupCachedHandThumb(presetId: string): string | null {
+  return (
+    handThumbMemo.get(presetId) ??
+    getCachedThumbnail(`hand:v1:${presetId}`) ??
+    getCachedThumbnail(`hand:${presetId}`)
+  );
+}
+
+/**
+ * A rim-lit 3D cutout of a hand preset on a calm studio backdrop. Renders lazily when the card
+ * nears the viewport; the flat drawing shows dimmed while loading, and in full without WebGL.
+ */
+function Hand3DThumb({
+  presetId,
+  pose,
+  fallbackSrc,
+}: {
+  presetId: string;
+  pose: Partial<Record<HumanBone, Quat>>;
+  fallbackSrc?: string;
+}) {
+  const [url, setUrl] = useState<string | null>(() => lookupCachedHandThumb(presetId));
+  const [failed, setFailed] = useState(false);
+  const hostRef = useRef<HTMLDivElement | null>(null);
+  const poseRef = useRef(pose);
+  poseRef.current = pose;
+
+  useEffect(() => {
+    const cached = lookupCachedHandThumb(presetId);
+    if (cached) {
+      setUrl(cached);
+      return;
+    }
+    setUrl(null);
+    setFailed(false);
+    const host = hostRef.current;
+    if (!host) return;
+    let cancelled = false;
+    const load = () => {
+      void requestHandThumbnail(presetId, poseRef.current).then((result) => {
+        if (cancelled) return;
+        if (result) {
+          handThumbMemo.set(presetId, result);
+          setUrl(result);
+        } else {
+          setFailed(true);
+        }
+      });
+    };
+    if (typeof IntersectionObserver === 'undefined') {
+      load();
+      return () => {
+        cancelled = true;
+      };
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          observer.disconnect();
+          load();
+        }
+      },
+      { rootMargin: '120px' },
+    );
+    observer.observe(host);
+    return () => {
+      cancelled = true;
+      observer.disconnect();
+    };
+  }, [presetId]);
+
+  return (
+    <div
+      ref={hostRef}
+      className="hand-thumb3d"
+      data-ready={url ? 'true' : undefined}
+      style={{ position: 'relative', width: '100%', height: '100%', background: THUMB_BACKDROP }}
+    >
+      {fallbackSrc && !url && (
+        <img
+          src={fallbackSrc}
+          alt=""
+          decoding="async"
+          style={{ position: 'absolute', inset: 0, opacity: failed ? 1 : 0.3 }}
+        />
+      )}
+      {url && <img className="pose-thumb-img" src={url} alt="" loading="lazy" decoding="async" />}
+    </div>
+  );
+}
 
 const SIDE_OPTIONS: { value: HandSide; label: string }[] = [
   { value: 'left', label: 'Left' },
@@ -86,10 +184,10 @@ export function HandsPanel() {
               onClick={() => applyHandPresetToCharacter(preset.pose, side, targetId)}
             >
               <div className="pose-card-preview">
-                <img
-                  src={getPoseThumbnailUrl(preset.id, preset.pose, preset.rootOffset, true)}
-                  alt=""
-                  loading="lazy"
+                <Hand3DThumb
+                  presetId={preset.id}
+                  pose={preset.pose}
+                  fallbackSrc={getPoseThumbnailUrl(preset.id, preset.pose, preset.rootOffset, true)}
                 />
               </div>
               <span className="pose-card-name">{preset.name}</span>

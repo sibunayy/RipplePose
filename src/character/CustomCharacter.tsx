@@ -39,6 +39,13 @@ function isArmFlexBone(bone: HumanBone): boolean {
   );
 }
 
+const CANONICAL_HIPS_Y = 1.0;
+
+interface BoneRestTransform {
+  position: THREE.Vector3;
+  scale: THREE.Vector3;
+}
+
 export function CustomCharacter({ objectId }: { objectId: string }) {
   const obj = useScene((s) => characterIn(s.doc, objectId));
   const customAsset = obj?.customAsset;
@@ -56,6 +63,8 @@ export function CustomCharacter({ objectId }: { objectId: string }) {
   const [wpTick, setWpTick] = useState(0);
   const groupRef = useRef<THREE.Group>(null);
   const hipsRestPosRef = useRef<THREE.Vector3 | null>(null);
+  const boneRestTransformsRef = useRef<Map<THREE.Bone, BoneRestTransform>>(new Map());
+  const hipsHeightRatioRef = useRef<number>(1);
 
   useEffect(() => {
     return subscribeWeightPaintSession(() => {
@@ -94,8 +103,27 @@ export function CustomCharacter({ objectId }: { objectId: string }) {
           return;
         }
         instance = res;
+        const restMap = new Map<THREE.Bone, BoneRestTransform>();
+        res.root.updateWorldMatrix(true, true);
+        res.root.traverse((node) => {
+          if ((node as THREE.Bone).isBone) {
+            const b = node as THREE.Bone;
+            restMap.set(b, { position: b.position.clone(), scale: b.scale.clone() });
+          }
+        });
+        boneRestTransformsRef.current = restMap;
+
         const hipsBone = res.bones.hips;
         hipsRestPosRef.current = hipsBone ? hipsBone.position.clone() : null;
+        if (hipsBone) {
+          hipsBone.getWorldPosition(tmpPos);
+          res.root.worldToLocal(tmpPos);
+          const customHipsY = tmpPos.y;
+          hipsHeightRatioRef.current =
+            customHipsY > 0.05 ? THREE.MathUtils.clamp(customHipsY / CANONICAL_HIPS_Y, 0.25, 4.0) : 1;
+        } else {
+          hipsHeightRatioRef.current = 1;
+        }
         setLoaded(res);
       })
       .catch((err) => {
@@ -174,7 +202,14 @@ export function CustomCharacter({ objectId }: { objectId: string }) {
     if (!loaded || !pose) return;
 
     loaded.root.scale.setScalar(heightScale);
-    applyRetargetedPose(loaded.retarget, pose);
+
+    // Guarantee bone rest positions & scales are never mutated by posing/retargeting
+    for (const [bone, rest] of boneRestTransformsRef.current) {
+      bone.position.copy(rest.position);
+      bone.scale.copy(rest.scale);
+    }
+
+    applyRetargetedPose(loaded.retarget, pose, { clamp: true });
 
     const hipsBone = loaded.bones.hips;
     if (hipsBone && hipsRestPosRef.current) {
@@ -185,10 +220,11 @@ export function CustomCharacter({ objectId }: { objectId: string }) {
       ) {
         loaded.root.updateMatrixWorld(true);
         const invScale = 1 / (heightScale || 1);
+        const ratio = hipsHeightRatioRef.current;
         tmpDelta.set(
-          poseRootOffset[0] * invScale,
-          poseRootOffset[1] * invScale,
-          poseRootOffset[2] * invScale,
+          poseRootOffset[0] * ratio * invScale,
+          poseRootOffset[1] * ratio * invScale,
+          poseRootOffset[2] * ratio * invScale,
         );
         if (hipsBone.parent && hipsBone.parent !== loaded.root) {
           tmpMat.copy(loaded.root.matrixWorld).invert().multiply(hipsBone.parent.matrixWorld);

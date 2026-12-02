@@ -9,12 +9,16 @@ import {
   applyAnimalPreset,
   beginAttachProp,
   deleteObjectById,
+  deleteObjectsByIds,
   detachPropById,
   duplicateObjectById,
+  duplicateObjectsByIds,
   groupSelectedObjects,
   quickAttachPropToPreferredBone,
   renameObjectById,
   resetAnimalPose,
+  setObjectsLocked,
+  setObjectsVisible,
   setPropVariant,
   toggleObjectLocked,
   toggleObjectVisible,
@@ -244,6 +248,7 @@ export function OutlinerPanel() {
 
   const selectedIds = useUi((s) => s.selectedIds);
   const toggleSelectedId = useUi((s) => s.toggleSelectedId);
+  const clearSelectedIds = useUi((s) => s.clearSelectedIds);
   const attachingPropId = useUi((s) => s.attachingPropId);
   const setAttachingPropId = useUi((s) => s.setAttachingPropId);
 
@@ -271,9 +276,76 @@ export function OutlinerPanel() {
   const activeLocked = activeObj ? isEffectivelyLocked(doc, activeObj.id) : false;
   const activeAttached = Boolean(activeObj && activeObj.kind === 'prop' && activeObj.attachment);
   const showTransforms = Boolean(activeObj && !activeLocked && !activeAttached);
+  const hasSelection = validSelectedIds.length > 0;
+  const anySelectedVisible = validSelectedIds.some((id) => doc.objects[id]?.visible);
+  const anySelectedUnlocked = validSelectedIds.some((id) => !doc.objects[id]?.locked);
+
+  const handleDeleteAction = () => {
+    if (hasSelection) {
+      const res = deleteObjectsByIds(validSelectedIds);
+      if (res.deleted > 0) clearSelectedIds();
+    } else if (activeObj) {
+      deleteObjectById(activeObj.id);
+    }
+  };
+
+  const handleDuplicateAction = () => {
+    if (hasSelection) {
+      duplicateObjectsByIds(validSelectedIds);
+    } else if (activeObj) {
+      duplicateObjectById(activeObj.id);
+    }
+  };
 
   return (
     <div className="outliner-panel">
+      {hasSelection && (
+        <div
+          className="outliner-toolbar"
+          role="group"
+          aria-label="Multi-select actions"
+          data-testid="outliner-multiselect-bar"
+          style={{ marginTop: 0, marginBottom: 'var(--space-2)' }}
+        >
+          <button
+            type="button"
+            className="action-btn"
+            data-testid="outliner-batch-visibility-btn"
+            onClick={() => setObjectsVisible(validSelectedIds, !anySelectedVisible)}
+          >
+            {anySelectedVisible ? <EyeOffIcon /> : <EyeIcon />}
+            <span>{anySelectedVisible ? 'Hide' : 'Show'}</span>
+          </button>
+          <button
+            type="button"
+            className="action-btn"
+            data-testid="outliner-batch-lock-btn"
+            onClick={() => setObjectsLocked(validSelectedIds, anySelectedUnlocked)}
+          >
+            {anySelectedUnlocked ? <LockIcon /> : <UnlockIcon />}
+            <span>{anySelectedUnlocked ? 'Lock' : 'Unlock'}</span>
+          </button>
+          <button
+            type="button"
+            className="action-btn"
+            data-testid="outliner-batch-delete-btn"
+            data-danger="true"
+            onClick={handleDeleteAction}
+          >
+            <TrashIcon />
+            <span>Delete ({validSelectedIds.length})</span>
+          </button>
+          <button
+            type="button"
+            className="action-btn"
+            data-testid="outliner-batch-clear-btn"
+            onClick={clearSelectedIds}
+          >
+            <span>Clear</span>
+          </button>
+        </div>
+      )}
+
       <ul className="outliner-list" role="listbox" aria-label="Scene objects">
         {rows.map((row) => {
           const obj = doc.objects[row.id];
@@ -431,8 +503,8 @@ export function OutlinerPanel() {
           type="button"
           className="action-btn"
           data-testid="outliner-duplicate-btn"
-          disabled={!activeObj}
-          onClick={() => activeObj && duplicateObjectById(activeObj.id)}
+          disabled={!activeObj && !hasSelection}
+          onClick={handleDuplicateAction}
         >
           <CopyIcon />
           <span>Duplicate</span>
@@ -463,11 +535,11 @@ export function OutlinerPanel() {
           className="action-btn"
           data-testid="outliner-delete-btn"
           data-danger="true"
-          disabled={!activeObj}
-          onClick={() => activeObj && deleteObjectById(activeObj.id)}
+          disabled={!activeObj && !hasSelection}
+          onClick={handleDeleteAction}
         >
           <TrashIcon />
-          <span>Delete</span>
+          <span>{validSelectedIds.length > 1 ? `Delete (${validSelectedIds.length})` : 'Delete'}</span>
         </button>
       </div>
 

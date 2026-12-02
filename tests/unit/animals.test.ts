@@ -79,7 +79,22 @@ describe('ANIMAL_RIGS manifests & CC0 GLB assets', () => {
   });
 
   it('provides species presets with valid unit quaternions including Perched and Wings Spread for bird', () => {
-    expect(ANIMAL_RIGS.cat.presets.map((p) => p.label)).toEqual(['Standing', 'Walking', 'Alert']);
+    expect(ANIMAL_RIGS.cat.presets.map((p) => p.id)).toEqual([
+      'standing',
+      'walking',
+      'alert',
+      'sitting',
+      'sleepingUpsideDown',
+      'running',
+    ]);
+    expect(ANIMAL_RIGS.cat.presets.map((p) => p.label)).toEqual([
+      'Standing',
+      'Walking',
+      'Alert',
+      'Sitting',
+      'Sleeping Upside Down',
+      'Running',
+    ]);
     expect(ANIMAL_RIGS.dog.presets.map((p) => p.label)).toEqual(['Standing', 'Walking', 'Gallop', 'Eating']);
     expect(ANIMAL_RIGS.bird.presets.map((p) => p.label)).toEqual(['Perched', 'Wings Spread', 'Soaring']);
     expect(ANIMAL_RIGS.horse.presets.map((p) => p.label)).toEqual(['Standing', 'Walking', 'Galloping', 'Grazing']);

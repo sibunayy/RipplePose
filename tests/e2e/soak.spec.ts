@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import type { HumanBone } from '../../src/rig/humanBones';
 import { canvasCenter, dispatchSteps, multiTap, pinch, touchDrag, type Pt, type Step } from './helpers/pointers';
+import { closeInspector, openTab } from './helpers/ui';
 
 // Real CI soak runs on WebKit iPad; locally it can be run on chromium-ipad with SOAK=1.
 const MINUTES = Number(process.env.SOAK_MINUTES ?? 10);
@@ -25,27 +26,14 @@ async function boot(page: Page) {
   await page.waitForFunction(() => !!window.__ripple?.getJointScreenPoint('char-1', 'hips'));
 }
 
-/** Panel/sheet open or closed, via the Body button and Body tab. */
+/** Inspector open on the Body tab, or collapsed, via the top-bar Inspect toggle. */
 async function setBodyPanel(page: Page, open: boolean) {
-  const slider = page.getByRole('slider', { name: 'Weight' });
-  const bodyTab = page.getByTestId('tab-body');
   if (open) {
-    if (await slider.isVisible()) return;
-    if (!(await bodyTab.isVisible())) {
-      await page.getByRole('button', { name: 'Body', exact: true }).click();
-      await expect(bodyTab).toBeVisible();
-    }
-    if ((await bodyTab.getAttribute('aria-selected')) !== 'true') {
-      await bodyTab.scrollIntoViewIfNeeded();
-      await bodyTab.click();
-      await expect(bodyTab).toHaveAttribute('aria-selected', 'true');
-    }
-    await expect(slider).toBeVisible();
+    await openTab(page, 'body');
+    await expect(page.getByRole('slider', { name: 'Weight' })).toBeVisible();
   } else {
-    if (!(await bodyTab.isVisible()) && !(await slider.isVisible())) return;
-    await page.getByRole('button', { name: 'Body', exact: true }).click();
-    await expect(bodyTab).toBeHidden();
-    await expect(slider).toBeHidden();
+    await closeInspector(page);
+    await expect(page.getByRole('slider', { name: 'Weight' })).toBeHidden();
   }
   await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running' || a.effect?.getTiming().iterations === Infinity));
 }

@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
+import { ACCEPTED_MODEL_EXTENSIONS } from '../import/types';
 import {
   cancelImportDialogAction,
   confirmImportAsCharacterAction,
@@ -208,7 +209,10 @@ export function ImportDialog() {
             </div>
           )}
 
-          <div className="import-footer">
+          <div className="import-footer" data-accepted-formats={ACCEPTED_MODEL_EXTENSIONS}>
+            <div className="import-autorig-hint">
+              Supports GLB, glTF, VRM, FBX, OBJ, DAE, or ZIP (with textures)
+            </div>
             <button
               type="button"
               className="btn btn-quiet import-cancel-btn"

@@ -41,7 +41,7 @@ export function WeightPaintBar() {
 
   if (canvasTool !== 'weight-paint' || !weightPaintUi) return null;
 
-  const radiusCm = Math.round(weightPaintUi.radius * 100);
+  const radiusCm = Math.round(weightPaintUi.radius * 1000) / 10;
   const strengthPct = Math.round(weightPaintUi.strength * 100);
 
   const handleDone = async () => {
@@ -62,11 +62,12 @@ export function WeightPaintBar() {
     >
       <div className="wp-top-row">
         <div className="wp-bone-wrap">
-          <label htmlFor={boneSelectId} className="wp-label">
-            Bone
-          </label>
+          <span className="wp-label" data-testid="wp-active-bone-label">
+            Bone: <strong>{formatBoneTitleCase(weightPaintUi.activeBone)}</strong>
+          </span>
           <select
             id={boneSelectId}
+            aria-label="Select bone"
             className="wp-select"
             data-testid="wp-bone-select"
             value={weightPaintUi.activeBone}
@@ -127,9 +128,9 @@ export function WeightPaintBar() {
             id={sizeSliderId}
             type="range"
             className="slider"
-            min={2}
-            max={25}
-            step={1}
+            min={1}
+            max={18}
+            step={0.5}
             value={radiusCm}
             onChange={(e) => setWeightPaintRadiusAction(Number(e.target.value) / 100)}
             disabled={saving}

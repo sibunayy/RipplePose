@@ -6,12 +6,17 @@ import {
   AUTO_RIG_MARKER_META,
   AUTO_RIG_MIRRORED_STEPS,
   AUTO_RIG_STEPS,
+  addAutoRigNode,
   buildAutoRiggedModel,
+  estimateChainAutoRigMarkers,
   estimateDefaultAutoRigMarkers,
+  getAutoRigConfig,
   mergeMeshesForAutoRig,
   mirrorMarkerPosition,
   raycastMeshMidpoint,
+  removeAutoRigNode,
   resolveMirroredMarkerPlacement,
+  withAutoRigConfig,
 } from '../../src/rig/autoRig';
 import { HUMAN_PARENT } from '../../src/rig/humanBones';
 import { createSyntheticHumanoidObjText } from '../helpers/syntheticModels';
@@ -236,5 +241,49 @@ describe('autoRig', () => {
     expect(merged.materials).toHaveLength(2);
     expect(merged.geometry.groups).toHaveLength(2);
     expect(merged.geometry.getAttribute('uv')).toBeDefined();
+  });
+
+  it('builds a chain/snake auto-rig with add/remove node support and normalized weights', () => {
+    const snake = new THREE.Group();
+    const geom = new THREE.CylinderGeometry(0.08, 0.08, 1.8, 12, 16);
+    const mesh = new THREE.Mesh(geom, new THREE.MeshStandardMaterial({ color: 0x55aa55 }));
+    mesh.position.y = 0.9;
+    snake.add(mesh);
+
+    const baseMarkers = estimateDefaultAutoRigMarkers(snake);
+    const chainNodes = estimateChainAutoRigMarkers(snake, 6);
+    expect(chainNodes).toHaveLength(6);
+
+    let chainMarkers = withAutoRigConfig(baseMarkers, {
+      preset: 'chain',
+      chainNodes,
+    });
+    expect(getAutoRigConfig(chainMarkers).preset).toBe('chain');
+
+    // Add a node -> 7 nodes
+    const added = addAutoRigNode(chainMarkers);
+    chainMarkers = added.markers;
+    expect(getAutoRigConfig(chainMarkers).chainNodes).toHaveLength(7);
+
+    // Remove a node -> 6 nodes
+    chainMarkers = removeAutoRigNode(chainMarkers);
+    expect(getAutoRigConfig(chainMarkers).chainNodes).toHaveLength(6);
+
+    const result = buildAutoRiggedModel(snake, chainMarkers);
+    expect(result.skeleton.bones).toHaveLength(6);
+    expect(result.boneOrder).toEqual(['hips', 'spine', 'chest', 'upperChest', 'neck', 'head']);
+
+    const vCount = result.skinnedMesh.geometry.getAttribute('position').count;
+    for (let v = 0; v < vCount; v++) {
+      const base = v * 4;
+      let sum = 0;
+      for (let k = 0; k < 4; k++) {
+        const w = result.skinWeights[base + k]!;
+        expect(Number.isFinite(w)).toBe(true);
+        expect(w).toBeGreaterThanOrEqual(0);
+        sum += w;
+      }
+      expect(sum).toBeCloseTo(1.0, 4);
+    }
   });
 });

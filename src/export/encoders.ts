@@ -170,6 +170,7 @@ function convertTreeToPsdLayers(
 
     const blendMode = node.kind === 'pass' ? node.blendMode : 'normal';
     const hidden = node.kind === 'pass' ? node.hidden : false;
+    const clipping = node.kind === 'pass' && node.clipping ? { clipping: true } : {};
     const trimmed = layerData.get(node.id);
 
     if (!trimmed || trimmed.width === 0 || trimmed.height === 0) {
@@ -181,6 +182,7 @@ function convertTreeToPsdLayers(
         bottom: 0,
         blendMode,
         hidden,
+        ...clipping,
       };
     }
 
@@ -192,6 +194,7 @@ function convertTreeToPsdLayers(
       bottom: trimmed.bottom,
       blendMode,
       hidden,
+      ...clipping,
       imageData: {
         width: trimmed.width,
         height: trimmed.height,

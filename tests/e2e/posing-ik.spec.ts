@@ -3,6 +3,7 @@ import { RELAXED_POSE } from '../../src/doc/defaults';
 import type { Quat } from '../../src/doc/types';
 import type { HumanBone } from '../../src/rig/humanBones';
 import { dispatchSteps, multiTap, touchDrag, type Step } from './helpers/pointers';
+import { closeDrawerIfPortrait, expandSection, openTab } from './helpers/ui';
 
 test.describe.configure({ timeout: 60_000 });
 
@@ -16,31 +17,8 @@ async function boot(page: Page) {
   return errors;
 }
 
-async function settled(page: Page) {
-  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {}))));
-}
-
-async function openTab(page: Page, tab: 'pose' | 'hands' | 'library' | 'body') {
-  const tabBtn = page.getByTestId(`tab-${tab}`);
-  if (!(await tabBtn.isVisible())) {
-    await page.getByRole('button', { name: 'Body', exact: true }).click();
-    await expect(tabBtn).toBeVisible();
-  }
-  if ((await tabBtn.getAttribute('aria-selected')) !== 'true') {
-    await tabBtn.scrollIntoViewIfNeeded();
-    await tabBtn.click();
-    await expect(tabBtn).toHaveAttribute('aria-selected', 'true');
-  }
-  await settled(page);
-}
-
-async function closeSheetIfCompact(page: Page) {
-  const closeBtn = page.getByRole('button', { name: 'Close sheet' });
-  if (await closeBtn.isVisible()) {
-    await closeBtn.click();
-    await settled(page);
-  }
-}
+/** Collapses the portrait drawer so the canvas is unobstructed. */
+const closeSheetIfCompact = closeDrawerIfPortrait;
 
 const pose = (page: Page, bone: HumanBone) =>
   page.evaluate((b) => window.__ripple!.getCharacter('char-1')!.pose[b] ?? null, bone) as Promise<Quat | null>;
@@ -68,18 +46,18 @@ async function longPress(page: Page, at: { x: number; y: number }) {
 test('1-tap IK/FK toggle switches modes and shows/hides IK handles', async ({ page }) => {
   const errors = await boot(page);
   expect(await page.evaluate(() => window.__ripple!.getPoseMode())).toBe('ik');
-  await expect(page.getByTestId('pose-mode-ik')).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByTestId('pose-mode-fk')).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.getByTestId('tool-pose')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('tool-rotate')).toHaveAttribute('aria-pressed', 'false');
   await expect(page.getByTestId('ik-handle-leftHand')).toBeVisible();
 
-  await page.getByTestId('pose-mode-fk').click();
+  await page.getByTestId('tool-rotate').click();
   await expect.poll(() => page.evaluate(() => window.__ripple!.getPoseMode())).toBe('fk');
-  await expect(page.getByTestId('pose-mode-fk')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('tool-rotate')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByTestId('ik-handle-leftHand')).toHaveCount(0);
 
-  await page.getByTestId('pose-mode-ik').click();
+  await page.getByTestId('tool-pose').click();
   await expect.poll(() => page.evaluate(() => window.__ripple!.getPoseMode())).toBe('ik');
-  await expect(page.getByTestId('pose-mode-ik')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('tool-pose')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByTestId('ik-handle-leftHand')).toBeVisible();
   expect(errors).toEqual([]);
 });
@@ -142,6 +120,7 @@ test('cancelled IK drag restores pose and records nothing', async ({ page }) => 
 test('pinning feet and dragging hips crouches the character in one undo step', async ({ page }) => {
   const errors = await boot(page);
   await openTab(page, 'pose');
+  await expandSection(page, 'section-rig-options');
 
   const pinLeft = page.getByTestId('pin-btn-leftFoot');
   const pinRight = page.getByTestId('pin-btn-rightFoot');
@@ -182,6 +161,7 @@ test('pinning feet and dragging hips crouches the character in one undo step', a
 test('joint limits toggle updates doc and persists across reload', async ({ page }) => {
   const errors = await boot(page);
   await openTab(page, 'pose');
+  await expandSection(page, 'section-rig-options');
 
   const limitsSwitch = page.getByTestId('toggle-joint-limits');
   await expect(limitsSwitch).toHaveAttribute('aria-checked', 'true');
@@ -210,6 +190,7 @@ test('joint limits toggle updates doc and persists across reload', async ({ page
   expect(await page.evaluate(() => window.__ripple!.getDoc().posing.jointLimits)).toBe(false);
 
   await openTab(page, 'pose');
+  await expandSection(page, 'section-rig-options');
   await expect(page.getByTestId('toggle-joint-limits')).toHaveAttribute('aria-checked', 'false');
   await page.getByTestId('toggle-joint-limits').click();
   await expect(page.getByTestId('toggle-joint-limits')).toHaveAttribute('aria-checked', 'true');

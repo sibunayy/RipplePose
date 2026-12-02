@@ -102,17 +102,23 @@ export function runViewportFrame(camera: THREE.Camera, size: { width: number; he
  */
 export function createFrameChangeDetector(): (camera: THREE.Camera, size: { width: number; height: number }, ...tokens: unknown[]) => boolean {
   const m = new Float64Array(16).fill(NaN);
+  const p = new Float64Array(16).fill(NaN);
   let w = NaN;
   let h = NaN;
   let prev: unknown[] = [];
   return (camera, size, ...tokens) => {
     camera.updateMatrixWorld();
     const e = camera.matrixWorld.elements;
+    const pe = camera.projectionMatrix.elements;
     let changed = size.width !== w || size.height !== h || tokens.length !== prev.length;
     for (let i = 0; i < 16; i++) {
       if (m[i] !== e[i]) {
         changed = true;
         m[i] = e[i]!;
+      }
+      if (p[i] !== pe[i]) {
+        changed = true;
+        p[i] = pe[i]!;
       }
     }
     for (let i = 0; !changed && i < tokens.length; i++) if (!Object.is(tokens[i], prev[i])) changed = true;
@@ -150,6 +156,32 @@ export function onViewportMotion(fn: MotionListener): () => void {
 
 export function emitViewportMotion(moving: boolean): void {
   for (const fn of motionListeners) fn(moving);
+}
+
+type LightInteractionListener = (active: boolean) => void;
+const lightInteractionListeners = new Set<LightInteractionListener>();
+let lightInteractionCount = 0;
+
+/**
+ * Reports active light-aim or light-slider drags so shadow maps can drop blur samples and
+ * throttle updates during interaction, then restore full quality on commit.
+ */
+export function onLightInteraction(fn: LightInteractionListener): () => void {
+  lightInteractionListeners.add(fn);
+  return () => lightInteractionListeners.delete(fn);
+}
+
+export function emitLightInteraction(active: boolean): void {
+  const prevActive = lightInteractionCount > 0;
+  if (active) {
+    lightInteractionCount++;
+  } else {
+    lightInteractionCount = Math.max(0, lightInteractionCount - 1);
+  }
+  const nextActive = lightInteractionCount > 0;
+  if (prevActive !== nextActive) {
+    for (const fn of lightInteractionListeners) fn(nextActive);
+  }
 }
 
 /** The render quality level in effect. */

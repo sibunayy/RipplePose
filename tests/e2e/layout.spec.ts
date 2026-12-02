@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import type { BodyParams } from '../../src/doc/types';
 import { dispatchSteps } from './helpers/pointers';
+import { openInspector, openTab, settled } from './helpers/ui';
 
 // Software WebGL in CI containers makes the high-DPR iPad project slow; give these UI flows room.
 test.describe.configure({ timeout: 60_000 });
@@ -21,23 +22,12 @@ const body = (page: Page) =>
 const LANDSCAPE = { width: 1180, height: 820 };
 const PORTRAIT = { width: 820, height: 1180 };
 
-/** Shows the body sliders: opens the panel (landscape) or the bottom sheet (portrait / phone) and switches to the Body tab. */
+/** Shows the body sliders: opens the docked panel (landscape) or the slide-out drawer (portrait) on the Body tab. */
 async function openBody(page: Page) {
   const slider = page.getByRole('slider', { name: 'Weight' });
   if (await slider.isVisible()) return;
-  const bodyTab = page.getByTestId('tab-body');
-  if (!(await bodyTab.isVisible())) {
-    await page.getByRole('button', { name: 'Body', exact: true }).click();
-    await expect(bodyTab).toBeVisible();
-  }
-  await bodyTab.click();
+  await openTab(page, 'body');
   await expect(slider).toBeVisible();
-  await settled(page);
-}
-
-/** Waits until no CSS transition or animation is running (the sheet / panel has arrived). */
-async function settled(page: Page) {
-  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {}))));
 }
 
 test('Ctrl+Z / Ctrl+Shift+Z undo and redo a slider change', async ({ page, isMobile }) => {
@@ -68,10 +58,11 @@ test('keyboard: Esc deselects', async ({ page, isMobile }) => {
   await page.evaluate(() => window.__ripple!.select({ objectId: 'char-1', bone: 'head' }));
   await page.keyboard.press('Escape');
   await expect.poll(() => page.evaluate(() => window.__ripple!.getSelection())).toBeNull();
-  // R and V no longer pick tools in Phase 1: they do nothing.
+  // R and K switch between Rotate (FK) and Pose (IK); neither selects anything.
   await page.keyboard.press('r');
-  await page.keyboard.press('v');
-  await expect(page.getByRole('button', { name: /Select tool|Rotate tool/ })).toHaveCount(0);
+  await expect(page.getByTestId('tool-rotate')).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('k');
+  await expect(page.getByTestId('tool-pose')).toHaveAttribute('aria-pressed', 'true');
   expect(await page.evaluate(() => window.__ripple!.getSelection())).toBeNull();
   expect(errors).toEqual([]);
 });
@@ -172,15 +163,9 @@ test('all interactive controls are ≥44×44', async ({ page, isMobile }) => {
     expect(small.filter((c) => c.w < 44 || c.h < 44)).toEqual([]);
   };
   await check();
-  if (!(await page.getByTestId('tab-pose').isVisible())) {
-    await page.getByRole('button', { name: 'Body', exact: true }).click();
-    await expect(page.getByTestId('tab-pose')).toBeVisible();
-  }
+  await openInspector(page);
   for (const tab of ['scene', 'pose', 'hands', 'library', 'body', 'studio'] as const) {
-    const tabBtn = page.getByTestId(`tab-${tab}`);
-    await tabBtn.scrollIntoViewIfNeeded();
-    await tabBtn.click();
-    await expect(tabBtn).toHaveAttribute('aria-selected', 'true');
+    await openTab(page, tab);
     await check();
     if (tab === 'scene') {
       for (const addTab of ['props', 'animals', 'figures'] as const) {
@@ -204,37 +189,45 @@ test('all interactive controls are ≥44×44', async ({ page, isMobile }) => {
   expect(errors).toEqual([]);
 });
 
-test('landscape iPad shows tool rail; portrait shows bottom toolbar', async ({ page }) => {
+test('landscape docks the inspector beside the canvas; portrait slides it out; the rail floats in both', async ({ page }) => {
   await page.setViewportSize(LANDSCAPE);
   const errors = await boot(page);
   const rail = page.getByTestId('tool-rail');
-  const bar = page.getByTestId('bottom-toolbar');
-  const panel = page.getByTestId('body-panel');
+  const panel = page.getByTestId('inspector-panel');
+  const toggle = page.getByTestId('inspector-toggle');
   await expect(rail).toBeVisible();
-  await expect(panel).toBeVisible();
-  await expect(bar).toHaveCount(0);
-  // The canvas fills the space between rail and panel.
-  const r = (await rail.boundingBox())!;
+  await expect(panel).toHaveAttribute('data-open', 'true');
+  await expect(page.getByTestId('app-shell')).toHaveAttribute('data-layout', 'wide');
+  // The old bottom toolbar and sheet are gone.
+  await expect(page.getByTestId('bottom-toolbar')).toHaveCount(0);
+  await expect(page.getByTestId('bottom-sheet')).toHaveCount(0);
+  // The docked inspector is 300px and the canvas fills the rest of the width.
+  await expect.poll(async () => (await panel.boundingBox())!.width).toBeCloseTo(300, 0);
   const pb = (await panel.boundingBox())!;
-  expect(pb.width).toBeCloseTo(320, 0);
   await expect
     .poll(async () => {
       const c = (await page.locator('[data-testid="viewport"] canvas').boundingBox())!;
       return [Math.round(c.x), Math.round(c.x + c.width)];
     })
-    .toEqual([Math.round(r.x + r.width), Math.round(pb.x)]);
-  for (const name of ['Undo', 'Redo', 'Frame character', 'Focus mode']) {
+    .toEqual([0, Math.round(pb.x)]);
+  for (const name of ['Undo', 'Redo', 'Frame subject', 'Focus mode']) {
     await expect(rail.getByRole('button', { name, exact: true })).toBeVisible();
   }
+  // The top-bar toggle docks / undocks it.
+  await toggle.click();
+  await expect(panel).toHaveAttribute('data-open', 'false');
+  await toggle.click();
+  await expect(panel).toHaveAttribute('data-open', 'true');
 
   await page.setViewportSize(PORTRAIT);
-  await expect(bar).toBeVisible();
-  await expect(rail).toHaveCount(0);
-  for (const name of ['Undo', 'Redo', 'Frame character', 'Focus mode', 'Body']) {
-    await expect(bar.getByRole('button', { name, exact: true })).toBeVisible();
+  await expect(page.getByTestId('app-shell')).toHaveAttribute('data-layout', 'compact');
+  await expect(toggle).toBeVisible();
+  await expect(rail).toBeVisible();
+  for (const name of ['Undo', 'Redo', 'Frame subject', 'Focus mode']) {
+    await expect(rail.getByRole('button', { name, exact: true })).toBeVisible();
   }
   // Undo is unavailable until something changes.
-  await expect(bar.getByRole('button', { name: 'Undo', exact: true })).toBeDisabled();
+  await expect(rail.getByRole('button', { name: 'Undo', exact: true })).toBeDisabled();
   expect(errors).toEqual([]);
 });
 
@@ -292,7 +285,7 @@ test('focus mode hides panels and exit restores them', async ({ page }) => {
   await page.getByRole('button', { name: 'Focus mode', exact: true }).click();
   await expect(page.getByRole('slider', { name: 'Weight' })).toBeHidden();
   await expect(page.getByTestId('tool-rail')).toHaveCount(0);
-  await expect(page.getByTestId('bottom-toolbar')).toHaveCount(0);
+  await expect(page.getByTestId('inspector-panel')).toHaveCount(0);
   const exit = page.getByRole('button', { name: 'Exit focus mode' });
   await expect(exit).toBeVisible();
   // Only one control remains.
@@ -309,7 +302,8 @@ test('rotation to portrait keeps selection and camera', async ({ page }) => {
   await page.evaluate(() => window.__ripple!.select({ objectId: 'char-1', bone: 'head' }));
   const cam = await page.evaluate(() => window.__ripple!.getCameraState());
   await page.setViewportSize(PORTRAIT);
-  await expect(page.getByTestId('bottom-toolbar')).toBeVisible();
+  await expect(page.getByTestId('app-shell')).toHaveAttribute('data-layout', 'compact');
+  await expect(page.getByTestId('inspector-toggle')).toBeVisible();
   await page.waitForTimeout(300);
   expect(await page.evaluate(() => window.__ripple!.getSelection())).toEqual({ objectId: 'char-1', bone: 'head' });
   expect(await page.evaluate(() => window.__ripple!.getCameraState())).toEqual(cam);
@@ -323,61 +317,42 @@ test('Frame button frames the character and saves the view', async ({ page }) =>
   const errors = await boot(page);
   const before = await page.evaluate(() => window.__ripple!.getCameraState());
   await page.evaluate(() => window.__ripple!.select({ objectId: 'char-1', bone: 'head' }));
-  await page.getByRole('button', { name: 'Frame character', exact: true }).click();
+  await page.getByRole('button', { name: 'Frame subject', exact: true }).click();
   await expect.poll(() => page.evaluate(() => window.__ripple!.getCameraState())).not.toEqual(before);
   expect(errors).toEqual([]);
 });
 
-test('bottom sheet: drag up to 85%, swipe down steps back to 35% then closes', async ({ page }) => {
-  // React renders the snap on its own schedule; a busy software-WebGL page can take seconds.
-  const SLOW = { timeout: 15_000 };
+test('portrait drawer: collapsed on load, opens from the toggle or a canvas selection, closes again', async ({ page }) => {
   await page.setViewportSize(PORTRAIT);
   const errors = await boot(page);
-  await page.getByRole('button', { name: 'Body', exact: true }).click();
-  const sheet = page.getByTestId('bottom-sheet');
-  await expect(sheet).toHaveAttribute('data-snap', 'peek', SLOW);
-  // Sheet height as a share of the space above the toolbar, measured in one round trip.
-  const share = () =>
-    page.evaluate(() => {
-      const s = document.querySelector('[data-testid="bottom-sheet"]')!.getBoundingClientRect();
-      return s.height / document.querySelector('[data-testid="bottom-toolbar"]')!.getBoundingClientRect().top;
-    });
-  await expect.poll(share, SLOW).toBeCloseTo(0.35, 2);
+  const panel = page.getByTestId('inspector-panel');
+  const toggle = page.getByTestId('inspector-toggle');
+  await expect(panel).toHaveAttribute('data-open', 'false');
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
 
-  // Synthetic pointer events in one round trip: real input waits on frames, which a loaded
-  // machine with software WebGL delivers seconds apart.
-  const swipe = (dy: number) =>
-    page.evaluate(async (dy) => {
-      const title = document.querySelector('.sheet-title')!;
-      const r = title.getBoundingClientRect();
-      const x = r.left + 20;
-      const y = r.top + r.height / 2;
-      const ev = (type: string, cy: number) =>
-        new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 71, pointerType: 'touch', isPrimary: true, clientX: x, clientY: cy, button: 0, buttons: type === 'pointerup' ? 0 : 1 });
-      title.dispatchEvent(ev('pointerdown', y));
-      for (let i = 1; i <= 6; i++) {
-        await new Promise((res) => setTimeout(res, 16));
-        title.dispatchEvent(ev('pointermove', y + (dy * i) / 6));
-      }
-      title.dispatchEvent(ev('pointerup', y + dy));
-    }, dy);
-  await swipe(-450);
-  await expect(sheet).toHaveAttribute('data-snap', 'full', SLOW);
-  await expect.poll(share, SLOW).toBeCloseTo(0.85, 2);
-  // Swipes down step back: full → 35% → closed.
-  await swipe(400);
-  await expect(sheet).toHaveAttribute('data-snap', 'peek', SLOW);
-  await expect.poll(share, SLOW).toBeCloseTo(0.35, 2); // settled, not mid-transition
-  await swipe(300);
-  await expect(sheet).toHaveAttribute('data-snap', 'closed', SLOW);
+  await toggle.click();
+  await expect(panel).toHaveAttribute('data-open', 'true');
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  await settled(page);
+  // It slides in from the top-right edge, below the top bar, and never past the screen.
+  const box = (await panel.boundingBox())!;
+  expect(box.x + box.width).toBeLessThanOrEqual(PORTRAIT.width + 1);
+  expect(box.width).toBeLessThanOrEqual(330);
+  expect(box.y).toBeGreaterThanOrEqual(48);
+
+  await toggle.click();
+  await expect(panel).toHaveAttribute('data-open', 'false');
   await expect(page.getByRole('slider', { name: 'Weight' })).toBeHidden();
+
+  // Picking a joint on the canvas slides it back out.
+  await page.evaluate(() => window.__ripple!.select({ objectId: 'char-1', bone: 'head' }));
+  await expect(panel).toHaveAttribute('data-open', 'true');
   expect(errors).toEqual([]);
 });
-
 test('right-click on a joint opens the menu; an outside tap closes it and returns focus', async ({ page, isMobile }) => {
   test.skip(isMobile, 'mouse');
   const errors = await boot(page);
-  const frameBtn = page.getByRole('button', { name: 'Frame character', exact: true });
+  const frameBtn = page.getByRole('button', { name: 'Frame subject', exact: true });
   await frameBtn.focus();
   const p = (await page.evaluate(() => window.__ripple!.jointScreenPoint('char-1', 'head')))!;
   await dispatchSteps(page, [
@@ -420,20 +395,10 @@ test('the joint menu closes when the layout changes', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-/** Opens the Scene inspector tab, in the landscape panel or the portrait/phone sheet. */
+/** Opens the Scene inspector tab, in the docked panel or the portrait drawer. */
 async function openSceneTab(page: Page) {
-  const tabBtn = page.getByTestId('tab-scene');
-  if (!(await tabBtn.isVisible())) {
-    await page.getByRole('button', { name: 'Body', exact: true }).click();
-    await expect(tabBtn).toBeVisible();
-  }
-  if ((await tabBtn.getAttribute('aria-selected')) !== 'true') {
-    await tabBtn.scrollIntoViewIfNeeded();
-    await tabBtn.click();
-    await expect(tabBtn).toHaveAttribute('aria-selected', 'true');
-  }
+  await openTab(page, 'scene');
   await expect(page.getByTestId('scene-panel')).toBeVisible();
-  await settled(page);
 }
 
 /**
@@ -441,12 +406,8 @@ async function openSceneTab(page: Page) {
  * and the first two tiles on one row, both inside the visible panel/sheet width.
  */
 async function expectPropsFitContainer(page: Page) {
-  // Wide layout scrolls in the 320px panel; compact layout scrolls in the bottom sheet.
-  const containerSel = await page.evaluate(() =>
-    document.querySelector('[data-testid="app-shell"]')!.getAttribute('data-layout') === 'wide'
-      ? '.panel-scroll'
-      : '.sheet-scroll',
-  );
+  // Both layouts scroll inside the inspector's own panel (docked or drawer).
+  const containerSel = '.panel-scroll';
   const scroll = page.locator(containerSel);
   await expect(scroll).toBeVisible();
   const widths = await scroll.evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth }));
@@ -479,7 +440,7 @@ test('Scene Props tab shows 2 columns with no horizontal panel overflow', async 
   await page.setViewportSize(LANDSCAPE);
   const errors = await boot(page);
 
-  // Wide: the 320px right panel.
+  // Wide: the docked 300px right panel.
   await openSceneTab(page);
   const propsTab = page.getByTestId('add-tab-props');
   await propsTab.scrollIntoViewIfNeeded();
@@ -488,9 +449,9 @@ test('Scene Props tab shows 2 columns with no horizontal panel overflow', async 
   await settled(page);
   await expectPropsFitContainer(page);
 
-  // Compact: the same tab inside the portrait / phone bottom sheet.
+  // Compact: the same tab inside the portrait / phone drawer.
   await page.setViewportSize(PORTRAIT);
-  await expect(page.getByTestId('bottom-toolbar')).toBeVisible();
+  await expect(page.getByTestId('inspector-toggle')).toBeVisible();
   await openSceneTab(page);
   await propsTab.scrollIntoViewIfNeeded();
   await propsTab.click();
@@ -518,22 +479,18 @@ test('a slider drag ends only with its own pointer', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test('Studio Light, Camera & Look tabs have zero horizontal overflow and 6 tabs fit cleanly with >=44px targets', async ({
+test('Studio Light, Camera & Look tabs have zero horizontal overflow and 4 workflow tabs fit cleanly with >=44px targets', async ({
   page,
 }) => {
   const expectNoHorizontalOverflow = async () => {
-    const containerSel = await page.evaluate(() =>
-      document.querySelector('[data-testid="app-shell"]')!.getAttribute('data-layout') === 'wide'
-        ? '.panel-scroll'
-        : '.sheet-scroll',
-    );
+    const containerSel = '.panel-scroll';
     const scroll = page.locator(containerSel);
     await expect(scroll).toBeVisible();
     const widths = await scroll.evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth }));
     expect(widths.scroll, `${containerSel} must not scroll sideways`).toBeLessThanOrEqual(widths.client + 1);
   };
 
-  const expectSixTabsFit = async () => {
+  const expectFourTabsFit = async () => {
     const tabList = page.locator('.inspector-tabs');
     await expect(tabList).toBeVisible();
     const metrics = await tabList.evaluate((el) => {
@@ -556,7 +513,7 @@ test('Studio Light, Camera & Look tabs have zero horizontal overflow and 6 tabs 
         tabs,
       };
     });
-    expect(metrics.tabs.length).toBe(6);
+    expect(metrics.tabs.map((t) => t.id)).toEqual(['tab-pose', 'tab-body', 'tab-scene', 'tab-studio']);
     expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.clientWidth + 1);
     for (const t of metrics.tabs) {
       expect(t.w, `${t.id} width >= 44`).toBeGreaterThanOrEqual(44);
@@ -567,13 +524,10 @@ test('Studio Light, Camera & Look tabs have zero horizontal overflow and 6 tabs 
   };
 
   const checkStudioInCurrentLayout = async () => {
+    await openInspector(page);
     const studioTab = page.getByTestId('tab-studio');
-    if (!(await studioTab.isVisible())) {
-      await page.getByRole('button', { name: 'Body', exact: true }).click();
-      await expect(studioTab).toBeVisible();
-    }
-    await settled(page);
-    await expectSixTabsFit();
+    await expect(studioTab).toBeVisible();
+    await expectFourTabsFit();
 
     const quickSaveBtn = page.getByTestId('quick-save-png');
     await expect(quickSaveBtn).toBeVisible();
@@ -618,7 +572,7 @@ test('Studio Light, Camera & Look tabs have zero horizontal overflow and 6 tabs 
   await checkStudioInCurrentLayout();
 
   await page.setViewportSize(PORTRAIT);
-  await expect(page.getByTestId('bottom-toolbar')).toBeVisible();
+  await expect(page.getByTestId('inspector-toggle')).toBeVisible();
   await checkStudioInCurrentLayout();
 
   expect(errors).toEqual([]);

@@ -1,5 +1,6 @@
 import { del, get, set } from 'idb-keyval';
-import type { ImportedModelFormat, SceneDoc } from '../doc/types';
+import type { SceneDoc } from '../doc/types';
+import type { ImportedModelFormat } from '../import/types';
 
 export const ASSET_KEY_PREFIX = 'ripplepose:asset:';
 export const ASSET_INDEX_KEY = 'ripplepose:assets:index:v1';
@@ -90,7 +91,7 @@ function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v);
 }
 
-const VALID_FORMATS = new Set<string>(['glb', 'gltf', 'vrm', 'fbx', 'obj', 'rwgt']);
+const VALID_FORMATS = new Set<string>(['glb', 'gltf', 'vrm', 'fbx', 'obj', 'dae', 'zip', 'rwgt']);
 
 function toAssetMeta(raw: unknown): AssetMeta | undefined {
   if (!isRecord(raw)) return undefined;

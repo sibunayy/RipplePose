@@ -2,6 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { RELAXED_POSE } from '../../src/doc/defaults';
 import type { PropObject, Quat } from '../../src/doc/types';
 import { tap, touchDrag } from './helpers/pointers';
+import { closeDrawerIfPortrait, openTab } from './helpers/ui';
 
 test.describe.configure({ timeout: 60_000 });
 
@@ -13,10 +14,6 @@ async function boot(page: Page) {
   await expect(page.getByTestId('viewport')).toBeVisible();
   await page.waitForFunction(() => !!window.__ripple?.jointScreenPoint('char-1', 'hips'));
   return errors;
-}
-
-async function settled(page: Page) {
-  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {}))));
 }
 
 async function waitFrames(page: Page, count = 2) {
@@ -32,27 +29,12 @@ async function waitFrames(page: Page, count = 2) {
 }
 
 async function openSceneTab(page: Page) {
-  const tabBtn = page.getByTestId('tab-scene');
-  if (!(await tabBtn.isVisible())) {
-    await page.getByRole('button', { name: 'Body', exact: true }).click();
-    await expect(tabBtn).toBeVisible();
-  }
-  if ((await tabBtn.getAttribute('aria-selected')) !== 'true') {
-    await tabBtn.scrollIntoViewIfNeeded();
-    await tabBtn.click();
-    await expect(tabBtn).toHaveAttribute('aria-selected', 'true');
-  }
+  await openTab(page, 'scene');
   await expect(page.getByTestId('scene-panel')).toBeVisible();
-  await settled(page);
 }
 
-async function closeSheetIfCompact(page: Page) {
-  const closeBtn = page.getByRole('button', { name: 'Close sheet' });
-  if (await closeBtn.isVisible()) {
-    await closeBtn.click();
-    await settled(page);
-  }
-}
+/** Collapses the portrait drawer so the canvas is unobstructed. */
+const closeSheetIfCompact = closeDrawerIfPortrait;
 
 test('add prop, attach to hand, follows pose, and detach keeps world position', async ({ page }) => {
   const errors = await boot(page);

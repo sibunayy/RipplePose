@@ -3,12 +3,13 @@ import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
-import { BokehPass } from 'three/examples/jsm/postprocessing/BokehPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { FullScreenQuad, type Pass } from 'three/examples/jsm/postprocessing/Pass.js';
 import { CopyShader } from 'three/examples/jsm/shaders/CopyShader.js';
+import { getAnimalVersion } from '../character/AnimalFigure';
+import { getSkeletonVersion } from '../character/Mannequin';
 import type { CameraProjection, DofState, LookState } from '../doc/types';
 import {
   isDiagnosticStyle,
@@ -29,12 +30,14 @@ import {
 import { useScene } from '../store/sceneStore';
 import { LookMaterialCache, TONE_MAPPING_THREE, withLookOverrides } from './lookMaterials';
 import {
+  DofShader,
   FinishShader,
   NormalDepthPass,
   SsaoPass,
   StyleEdgeShader,
   pickRenderTargetType,
 } from './lookShaders';
+import { getSceneObjectsVersion } from './SceneObjects';
 import type { LookPipelineState } from './viewportBridge';
 
 export interface LookRenderOptions {
@@ -55,10 +58,10 @@ export function computeLookPipelineState(
   const composerActive = needsComposer(look, dof, projection, level);
   const postFboActive = composerActive && needsPostFbo(look, dof, projection, level);
   const diagnostic = isDiagnosticStyle(look.style);
-  const normalDepthActive = postFboActive && needsNormalDepthBuffer(look, level);
   const ssaoActive = postFboActive && look.post.ssao.enabled && SSAO_ALLOWED[level] && !diagnostic;
   const bloomActive = postFboActive && look.post.bloom.enabled && BLOOM_ALLOWED[level] && !diagnostic;
   const dofActive = postFboActive && dof.enabled && projection === 'perspective' && DOF_ALLOWED[level] && !diagnostic;
+  const normalDepthActive = postFboActive && (needsNormalDepthBuffer(look, level) || dofActive);
   const finishActive = postFboActive && isFinishPassActive(look);
 
   return {
@@ -193,7 +196,7 @@ interface ComposerBundle {
   outputPass: OutputPass;
   normalDepthPass: NormalDepthPass | null;
   ssaoPass: SsaoPass | null;
-  bokehPass: BokehPass | null;
+  dofPass: ShaderPass | null;
   styleEdgePass: ShaderPass | null;
   bloomPass: UnrealBloomPass | null;
   finishPass: ShaderPass | null;
@@ -202,12 +205,14 @@ interface ComposerBundle {
   lastWidth: number;
   lastHeight: number;
   lastDpr: number;
+  lastNdKey: string;
+  lastSsaoKey: string;
 }
 
 function disposeComposerBundle(bundle: ComposerBundle): void {
   bundle.normalDepthPass?.dispose();
   bundle.ssaoPass?.dispose();
-  bundle.bokehPass?.dispose();
+  bundle.dofPass?.dispose();
   bundle.styleEdgePass?.dispose();
   bundle.bloomPass?.dispose();
   bundle.finishPass?.dispose();
@@ -219,25 +224,29 @@ function disposeComposerBundle(bundle: ComposerBundle): void {
   bundle.copyMaterial.dispose();
 }
 
-function updateBokehUniforms(
-  bokehPass: BokehPass,
+function updateDofUniforms(
+  dofPass: ShaderPass,
   camera: THREE.Camera,
   dof: DofState,
-  width: number,
-  height: number,
+  normalDepth: NormalDepthPass,
+  pixelW: number,
+  pixelH: number,
 ): void {
-  bokehPass.camera = camera;
-  const uniforms = bokehPass.uniforms as Record<string, THREE.IUniform>;
-  if (uniforms.focus) uniforms.focus.value = dof.focusDistance;
-  if (uniforms.aperture) {
-    uniforms.aperture.value = 0.008 / THREE.MathUtils.clamp(dof.aperture, 1.4, 16);
-  }
-  if (uniforms.maxblur) uniforms.maxblur.value = 0.012;
-  if (uniforms.aspect) uniforms.aspect.value = width / Math.max(1, height);
+  const u = dofPass.uniforms as Record<string, THREE.IUniform>;
+  const isOrtho = (camera as THREE.OrthographicCamera).isOrthographicCamera ? 1.0 : 0.0;
+  const near = (camera as THREE.PerspectiveCamera).near ?? 0.1;
+  const far = (camera as THREE.PerspectiveCamera).far ?? 100.0;
+  const fStop = THREE.MathUtils.clamp(dof.aperture, 1.4, 16);
 
-  const persp = camera as THREE.PerspectiveCamera;
-  if (uniforms.nearClip && typeof persp.near === 'number') uniforms.nearClip.value = persp.near;
-  if (uniforms.farClip && typeof persp.far === 'number') uniforms.farClip.value = persp.far;
+  u.tDepth!.value = normalDepth.depthTex;
+  (u.uResolution!.value as THREE.Vector2).set(pixelW, pixelH);
+  u.uCameraNear!.value = near;
+  u.uCameraFar!.value = far;
+  u.uIsOrtho!.value = isOrtho;
+  u.uFocusDistance!.value = dof.focusDistance;
+  u.uAperture!.value = Math.min(0.05, 0.045 / fStop);
+  u.uRolloff!.value = THREE.MathUtils.clamp(dof.rolloff ?? 0.5, 0.0, 1.0);
+  u.uMaxBlur!.value = 12.0 * (pixelH / 720.0);
 }
 
 function updateStyleEdgeUniforms(
@@ -357,6 +366,14 @@ export function renderLookFrame(
     bundle.lastWidth = targetCssW;
     bundle.lastHeight = targetCssH;
     bundle.lastDpr = targetDpr;
+    bundle.lastNdKey = '';
+    bundle.lastSsaoKey = '';
+  }
+
+  const isLive = targetRT === null;
+  if (!isLive) {
+    bundle.lastNdKey = '';
+    bundle.lastSsaoKey = '';
   }
 
   const needsAlphaMask = transparent && (pipeline.bloomActive || pipeline.dofActive);
@@ -386,22 +403,43 @@ export function renderLookFrame(
   const prevRenderToScreen = bundle.composer.renderToScreen;
 
   try {
+    let ndKey = '';
     if (activeNormalDepth) {
-      activeNormalDepth.setSize(pixelW, pixelH);
-      activeNormalDepth.render(gl, scene, camera, cache, look, { hideBackdrops: transparent });
+      if (isLive) {
+        camera.updateMatrixWorld();
+        const geomVer = getSkeletonVersion() + getAnimalVersion() + getSceneObjectsVersion();
+        ndKey = `${camera.matrixWorld.elements.join(',')}|${camera.projectionMatrix.elements.join(',')}|${geomVer}|${pixelW}x${pixelH}|${transparent ? 1 : 0}|${look.style}`;
+      }
+      if (!isLive || sizeChanged || ndKey !== bundle.lastNdKey) {
+        activeNormalDepth.setSize(pixelW, pixelH);
+        activeNormalDepth.render(gl, scene, camera, cache, look, { hideBackdrops: transparent });
+        bundle.lastNdKey = isLive ? ndKey : '';
+        bundle.lastSsaoKey = '';
+      }
     }
 
     let aoTex: THREE.Texture | null = null;
     if (pipeline.ssaoActive && bundle.ssaoPass && activeNormalDepth) {
-      bundle.ssaoPass.setSize(pixelW, pixelH);
-      aoTex = bundle.ssaoPass.render(gl, activeNormalDepth, camera, look.post.ssao);
+      const ssaoKey = isLive ? `${ndKey}|${look.post.ssao.radius}|${look.post.ssao.intensity}` : '';
+      if (!isLive || sizeChanged || ssaoKey !== bundle.lastSsaoKey) {
+        bundle.ssaoPass.setSize(pixelW, pixelH);
+        aoTex = bundle.ssaoPass.render(gl, activeNormalDepth, camera, look.post.ssao);
+        bundle.lastSsaoKey = isLive ? ssaoKey : '';
+      } else {
+        aoTex = bundle.ssaoPass.texture;
+      }
     }
 
     bundle.renderPass.camera = camera;
     bundle.renderPass.enabled = !(look.style === 'line-art' || look.style === 'depth');
 
-    if (bundle.bokehPass && pipeline.dofActive) {
-      updateBokehUniforms(bundle.bokehPass, camera, dof, targetCssW, targetCssH);
+    if (bundle.dofPass) {
+      if (pipeline.dofActive && activeNormalDepth) {
+        bundle.dofPass.enabled = true;
+        updateDofUniforms(bundle.dofPass, camera, dof, activeNormalDepth, pixelW, pixelH);
+      } else {
+        bundle.dofPass.enabled = false;
+      }
     }
 
     if (bundle.styleEdgePass && activeNormalDepth) {
@@ -489,6 +527,8 @@ export function renderLookFrame(
       bundle.lastWidth = savedWidth;
       bundle.lastHeight = savedHeight;
       bundle.lastDpr = savedDpr;
+      bundle.lastNdKey = '';
+      bundle.lastSsaoKey = '';
       const restoreW = Math.max(1, Math.floor(savedWidth * savedDpr));
       const restoreH = Math.max(1, Math.floor(savedHeight * savedDpr));
       bundle.normalDepthPass?.setSize(restoreW, restoreH);
@@ -589,7 +629,7 @@ export function LookComposer({ onRegisterRenderHook }: LookComposerProps) {
       outputPass,
       normalDepthPass: null,
       ssaoPass: null,
-      bokehPass: null,
+      dofPass: null,
       styleEdgePass: null,
       bloomPass: null,
       finishPass: null,
@@ -598,6 +638,8 @@ export function LookComposer({ onRegisterRenderHook }: LookComposerProps) {
       lastWidth: size.width,
       lastHeight: size.height,
       lastDpr: dpr,
+      lastNdKey: '',
+      lastSsaoKey: '',
     };
     bundleRef.current = bundle;
 
@@ -619,28 +661,29 @@ export function LookComposer({ onRegisterRenderHook }: LookComposerProps) {
 
     if (normalDepthActive && !bundle.normalDepthPass) {
       bundle.normalDepthPass = new NormalDepthPass(pixelW, pixelH);
+      bundle.lastNdKey = '';
+      bundle.lastSsaoKey = '';
     } else if (!normalDepthActive && bundle.normalDepthPass) {
       bundle.normalDepthPass.dispose();
       bundle.normalDepthPass = null;
+      bundle.lastNdKey = '';
+      bundle.lastSsaoKey = '';
     }
 
     if (ssaoActive && !bundle.ssaoPass) {
       bundle.ssaoPass = new SsaoPass(pixelW, pixelH);
+      bundle.lastSsaoKey = '';
     } else if (!ssaoActive && bundle.ssaoPass) {
       bundle.ssaoPass.dispose();
       bundle.ssaoPass = null;
+      bundle.lastSsaoKey = '';
     }
 
-    if (dofActive && !bundle.bokehPass) {
-      const curDof = useScene.getState().doc.camera.dof;
-      bundle.bokehPass = new BokehPass(scene, camera, {
-        focus: curDof.focusDistance,
-        aperture: 0.008 / THREE.MathUtils.clamp(curDof.aperture, 1.4, 16),
-        maxblur: 0.012,
-      });
-    } else if (!dofActive && bundle.bokehPass) {
-      bundle.bokehPass.dispose();
-      bundle.bokehPass = null;
+    if (dofActive && !bundle.dofPass) {
+      bundle.dofPass = new ShaderPass(DofShader);
+    } else if (!dofActive && bundle.dofPass) {
+      bundle.dofPass.dispose();
+      bundle.dofPass = null;
     }
 
     if (styleEdgeActive && !bundle.styleEdgePass) {
@@ -671,9 +714,9 @@ export function LookComposer({ onRegisterRenderHook }: LookComposerProps) {
     }
 
     const passes: Pass[] = [bundle.renderPass];
-    if (bundle.bokehPass) passes.push(bundle.bokehPass);
     if (bundle.styleEdgePass) passes.push(bundle.styleEdgePass);
     if (bundle.bloomPass) passes.push(bundle.bloomPass);
+    if (bundle.dofPass) passes.push(bundle.dofPass);
     passes.push(bundle.outputPass);
     if (bundle.finishPass) passes.push(bundle.finishPass);
 
@@ -708,6 +751,8 @@ export function LookComposer({ onRegisterRenderHook }: LookComposerProps) {
     const pixelH = Math.max(1, Math.floor(size.height * dpr));
     bundle.normalDepthPass?.setSize(pixelW, pixelH);
     bundle.ssaoPass?.setSize(pixelW, pixelH);
+    bundle.lastNdKey = '';
+    bundle.lastSsaoKey = '';
   }, [gl, size.width, size.height, level, look.style]);
 
   const renderNow = useCallback<LookRenderHook>(

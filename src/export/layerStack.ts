@@ -1,11 +1,27 @@
 import type { SceneDoc, SceneObject } from '../doc/types';
 import {
-  EXPORT_PASS_IDS,
   EXPORT_PASS_META,
   type ColourIdLegendEntry,
   type ExportLayerNode,
   type ExportPassId,
 } from './types';
+
+export const BACKDROP_PASS_IDS = new Set<ExportPassId>([
+  'shadows',
+  'ao',
+  'lighting',
+  'depth',
+  'normals',
+]);
+
+const CLIPPED_PASS_ORDER: ExportPassId[] = [
+  'colour-id',
+  'normals',
+  'depth',
+  'lighting',
+  'ao',
+  'shadows',
+];
 
 function hslToHex(hDeg: number, sPct: number, lPct: number): string {
   const h = ((hDeg % 360) + 360) % 360;
@@ -109,9 +125,11 @@ interface SortableNodeEntry {
 
 /**
  * Builds the visual **top-to-bottom** export layer tree:
- * 1. `"Extra Passes"` folder (if any passes requested),
- * 2. Visible objects & non-empty `GroupObject` folders sorted front-to-back (lowest depth first),
- * 3. `"Backdrop"` leaf at the bottom (only when `!opts.transparent`).
+ * 1. Visible objects & non-empty `GroupObject` folders sorted front-to-back (lowest depth first),
+ *    wrapping any object with requested passes in a per-object folder containing `Line Art`
+ *    (unclipped at top), clipped passes (`clipping: true`), and the base object layer at bottom.
+ * 2. `"Backdrop"` at the bottom (only when `!opts.transparent`), wrapped in a `"Backdrop"` folder
+ *    with clipped backdrop passes when applicable.
  */
 export function buildExportLayerTree(
   doc: SceneDoc,
@@ -124,25 +142,9 @@ export function buildExportLayerTree(
   const result: ExportLayerNode[] = [];
 
   const passSet = new Set(opts.passes);
-  const orderedPasses = EXPORT_PASS_IDS.filter((p) => passSet.has(p));
-  if (orderedPasses.length > 0) {
-    result.push({
-      kind: 'folder',
-      id: 'folder:extra-passes',
-      name: 'Extra Passes',
-      children: orderedPasses.map((passId) => {
-        const meta = EXPORT_PASS_META[passId];
-        return {
-          kind: 'pass',
-          id: `pass:${passId}`,
-          passId,
-          name: meta.label,
-          blendMode: meta.psdBlendMode,
-          hidden: meta.defaultHiddenInPsd,
-        };
-      }),
-    });
-  }
+  const hasLineArt = passSet.has('line-art');
+  const clippedObjectPasses = CLIPPED_PASS_ORDER.filter((p) => passSet.has(p));
+  const hasObjectPasses = hasLineArt || clippedObjectPasses.length > 0;
 
   const childrenByParent = new Map<string, string[]>();
   const rootIds: string[] = [];
@@ -196,16 +198,60 @@ export function buildExportLayerTree(
         });
       } else {
         const depth = opts.objectDepths.get(obj.id) ?? Number.POSITIVE_INFINITY;
-        entries.push({
-          node: {
-            kind: 'object',
-            id: `object:${obj.id}`,
-            objectId: obj.id,
-            name: obj.name,
-          },
-          depth,
-          orderIndex,
-        });
+        const baseNode: ExportLayerNode = {
+          kind: 'object',
+          id: `object:${obj.id}`,
+          objectId: obj.id,
+          name: obj.name,
+        };
+
+        if (!hasObjectPasses) {
+          entries.push({
+            node: baseNode,
+            depth,
+            orderIndex,
+          });
+        } else {
+          const children: ExportLayerNode[] = [];
+          if (hasLineArt) {
+            const meta = EXPORT_PASS_META['line-art'];
+            children.push({
+              kind: 'pass',
+              id: `pass:${obj.id}:line-art`,
+              passId: 'line-art',
+              name: meta.label,
+              blendMode: meta.psdBlendMode,
+              hidden: meta.defaultHiddenInPsd,
+              targetObjectId: obj.id,
+              clipping: false,
+            });
+          }
+          for (const passId of clippedObjectPasses) {
+            const meta = EXPORT_PASS_META[passId];
+            children.push({
+              kind: 'pass',
+              id: `pass:${obj.id}:${passId}`,
+              passId,
+              name: meta.label,
+              blendMode: meta.psdBlendMode,
+              hidden: meta.defaultHiddenInPsd,
+              targetObjectId: obj.id,
+              clipping: true,
+            });
+          }
+          children.push(baseNode);
+
+          entries.push({
+            node: {
+              kind: 'folder',
+              id: `object-group:${obj.id}`,
+              name: obj.name,
+              children,
+            },
+            depth,
+            orderIndex,
+          });
+        }
       }
     }
 
@@ -224,11 +270,38 @@ export function buildExportLayerTree(
   }
 
   if (!opts.transparent) {
-    result.push({
+    const backdropPasses = clippedObjectPasses.filter((p) => BACKDROP_PASS_IDS.has(p));
+    const backdropLeaf: ExportLayerNode = {
       kind: 'backdrop',
       id: 'backdrop',
       name: 'Backdrop',
-    });
+    };
+
+    if (backdropPasses.length === 0) {
+      result.push(backdropLeaf);
+    } else {
+      result.push({
+        kind: 'folder',
+        id: 'backdrop-group',
+        name: 'Backdrop',
+        children: [
+          ...backdropPasses.map((passId): ExportLayerNode => {
+            const meta = EXPORT_PASS_META[passId];
+            return {
+              kind: 'pass',
+              id: `pass:backdrop:${passId}`,
+              passId,
+              name: meta.label,
+              blendMode: meta.psdBlendMode,
+              hidden: meta.defaultHiddenInPsd,
+              targetBackdrop: true,
+              clipping: true,
+            };
+          }),
+          backdropLeaf,
+        ],
+      });
+    }
   }
 
   return result;

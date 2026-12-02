@@ -16,6 +16,10 @@ import {
   createCameraRig,
 } from '../../src/viewport/cameraRig';
 import { orthoHeightFromPerspective } from '../../src/viewport/cameraMath';
+import { createFrameChangeDetector } from '../../src/viewport/viewportBridge';
+import { raycastFocusDistance } from '../../src/viewport/surfaceRaycast';
+import { createDefaultDoc } from '../../src/doc/defaults';
+import { parseSceneDoc } from '../../src/doc/schema';
 import type { CameraState } from '../../src/doc/types';
 
 const START: Pick<CameraState, 'position' | 'target' | 'focalLengthMm'> = {
@@ -183,5 +187,95 @@ describe('camera rig', () => {
     perspState.position.forEach((v, i) => expect(v).toBeCloseTo(orthoState.position[i]!, 5));
     perspState.target.forEach((v, i) => expect(v).toBeCloseTo(orthoState.target[i]!, 5));
     expect(perspState.focalLengthMm).toBeCloseTo(50, 1);
+  });
+
+  it('initializes an OrthographicCamera with manual=true and metre-scale frustum', () => {
+    const orthoCam = new THREE.OrthographicCamera(-1, 1, 1, -1, -50, 200);
+    const rig = createCameraRig(orthoCam, () => ({ width: 800, height: 1000 }));
+    expect((orthoCam as THREE.OrthographicCamera & { manual?: boolean }).manual).toBe(true);
+    expect(orthoCam.top - orthoCam.bottom).toBeCloseTo(2, 5);
+    expect(orthoCam.right - orthoCam.left).toBeCloseTo(1.6, 5);
+
+    rig.setOrthoHeight(6);
+    expect((orthoCam as THREE.OrthographicCamera & { manual?: boolean }).manual).toBe(true);
+    expect(orthoCam.top - orthoCam.bottom).toBeCloseTo(6, 5);
+    expect(orthoCam.right - orthoCam.left).toBeCloseTo(4.8, 5);
+    rig.dispose();
+  });
+
+  it('createFrameChangeDetector detects projectionMatrix changes on pure ortho zoom', () => {
+    const detector = createFrameChangeDetector();
+    const orthoCam = new THREE.OrthographicCamera(-2, 2, 2, -2, -50, 200);
+    const size = { width: 800, height: 800 };
+
+    expect(detector(orthoCam, size)).toBe(true);
+    expect(detector(orthoCam, size)).toBe(false);
+
+    // Pure ortho zoom: matrixWorld is unchanged, only projectionMatrix changes.
+    orthoCam.left = -1;
+    orthoCam.right = 1;
+    orthoCam.top = 1;
+    orthoCam.bottom = -1;
+    orthoCam.updateProjectionMatrix();
+
+    expect(detector(orthoCam, size)).toBe(true);
+    expect(detector(orthoCam, size)).toBe(false);
+  });
+
+  it('raycastFocusDistance returns planar camera-Z view depth for off-axis hits', () => {
+    const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 100);
+    camera.position.set(0, 0, 5);
+    camera.lookAt(0, 0, 0);
+    camera.updateMatrixWorld();
+
+    const scene = new THREE.Scene();
+    const box = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial());
+    box.position.set(2, 0, 0);
+    box.userData.pickObjectId = 'test-box';
+    scene.add(box);
+    scene.updateMatrixWorld(true);
+
+    // Project the box's front face center (2, 0, 0.5) to NDC.
+    const hitWorld = new THREE.Vector3(2, 0, 0.5);
+    const ndc = hitWorld.clone().project(camera);
+    const res = raycastFocusDistance(ndc.x, ndc.y, camera, scene, [0, 0, 0]);
+
+    expect(res.hitSurface).toBe(true);
+    // Planar camera-Z depth from z=5 to z=0.5 is 4.5 m, strictly smaller than Euclidean distance (~4.92 m).
+    const euclidean = camera.position.distanceTo(new THREE.Vector3(...res.point));
+    expect(res.distance).toBeCloseTo(4.5, 2);
+    expect(res.distance).toBeLessThan(euclidean);
+  });
+
+  it('dof.rolloff parses, clamps [0, 1], and defaults cleanly to 0.5', () => {
+    const base = createDefaultDoc();
+    expect(base.camera.dof.rolloff).toBe(0.5);
+
+    const parsedDefault = parseSceneDoc({
+      ...base,
+      camera: { ...base.camera, dof: { enabled: true, focusDistance: 3, aperture: 2.8 } },
+    });
+    expect(parsedDefault.ok).toBe(true);
+    if (parsedDefault.ok) {
+      expect(parsedDefault.doc.camera.dof.rolloff).toBe(0.5);
+    }
+
+    const parsedClampedHigh = parseSceneDoc({
+      ...base,
+      camera: { ...base.camera, dof: { enabled: true, focusDistance: 3, aperture: 2.8, rolloff: 2.5 } },
+    });
+    expect(parsedClampedHigh.ok).toBe(true);
+    if (parsedClampedHigh.ok) {
+      expect(parsedClampedHigh.doc.camera.dof.rolloff).toBe(1);
+    }
+
+    const parsedClampedLow = parseSceneDoc({
+      ...base,
+      camera: { ...base.camera, dof: { enabled: true, focusDistance: 3, aperture: 2.8, rolloff: -0.4 } },
+    });
+    expect(parsedClampedLow.ok).toBe(true);
+    if (parsedClampedLow.ok) {
+      expect(parsedClampedLow.doc.camera.dof.rolloff).toBe(0);
+    }
   });
 });

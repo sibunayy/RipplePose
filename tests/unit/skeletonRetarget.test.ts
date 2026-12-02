@@ -343,4 +343,59 @@ describe('skeletonRetarget', () => {
       expect(Math.abs(len - 1)).toBeLessThan(1e-5);
     }
   });
+
+  it('Test 6: T-pose & A-pose retargeting preserves bone lengths with zero disconnection and bounded elbow rotation', () => {
+    const tPose = buildTwistedTPoseSkeleton(0.4);
+    const tRetarget = buildSkeletonRetarget(tPose.root, tPose.bones);
+
+    const aPose = buildCanonicalSkeleton();
+    const aRetarget = buildSkeletonRetarget(aPose.root, aPose.bones);
+
+    const measureBoneLengths = (bones: Partial<Record<HumanBone, THREE.Bone>>) => {
+      const pairs: [HumanBone, HumanBone][] = [
+        ['leftUpperArm', 'leftLowerArm'],
+        ['leftLowerArm', 'leftHand'],
+        ['rightUpperArm', 'rightLowerArm'],
+        ['rightLowerArm', 'rightHand'],
+        ['leftUpperLeg', 'leftLowerLeg'],
+        ['leftLowerLeg', 'leftFoot'],
+      ];
+      return pairs.map(([a, b]) => {
+        const pa = new THREE.Vector3();
+        const pb = new THREE.Vector3();
+        bones[a]!.getWorldPosition(pa);
+        bones[b]!.getWorldPosition(pb);
+        return pa.distanceTo(pb);
+      });
+    };
+
+    const restLengthsT = measureBoneLengths(tPose.bones);
+    const restLengthsA = measureBoneLengths(aPose.bones);
+
+    // Apply an extreme over-flexed / twisted elbow & arm pose with clamp: true
+    const extremeElbow = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 2.4, 3.0)); // >155 deg bend + >110 deg twist
+    const extremePose: Partial<Record<HumanBone, Quat>> = {
+      leftUpperArm: [0.3, -0.2, 0.1, 0.9273618],
+      leftLowerArm: [extremeElbow.x, extremeElbow.y, extremeElbow.z, extremeElbow.w],
+      rightLowerArm: [0, 0, -0.8, 0.6], // backwards hyperextension attempt
+    };
+
+    applyRetargetedPose(tRetarget, extremePose, { clamp: true });
+    applyRetargetedPose(aRetarget, extremePose, { clamp: true });
+    tPose.root.updateWorldMatrix(true, true);
+    aPose.root.updateWorldMatrix(true, true);
+
+    const posedLengthsT = measureBoneLengths(tPose.bones);
+    const posedLengthsA = measureBoneLengths(aPose.bones);
+    for (let i = 0; i < restLengthsT.length; i++) {
+      expect(posedLengthsT[i]).toBeCloseTo(restLengthsT[i]!, 5);
+      expect(posedLengthsA[i]).toBeCloseTo(restLengthsA[i]!, 5);
+    }
+
+    // Elbow rotation relative to aligned rest is bounded (never > 155 deg)
+    const entryL = tRetarget.entries.leftLowerArm!;
+    const deltaL = entryL.alignedRestLocal.clone().invert().multiply(entryL.node.quaternion);
+    const angleL = 2 * Math.acos(Math.min(1, Math.abs(deltaL.w)));
+    expect(angleL).toBeLessThanOrEqual((155 * Math.PI) / 180 + 1e-3);
+  });
 });

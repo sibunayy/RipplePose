@@ -134,7 +134,7 @@ const LEFT_AND_CENTER_LIMITS: Partial<Record<HumanBone, BoneLimit>> = {
   // Left leg
   leftUpperLeg: {
     swingPosX: deg(60),  // abduction outward
-    swingNegX: deg(30),  // adduction inward
+    swingNegX: deg(45),  // adduction inward
     swingPosZ: deg(40),  // extension backward (+Z points backward on thigh)
     swingNegZ: deg(125), // flexion forward (-Z points forward on thigh)
     twistMin: -deg(45),
@@ -152,7 +152,7 @@ const LEFT_AND_CENTER_LIMITS: Partial<Record<HumanBone, BoneLimit>> = {
     swingPosX: deg(25), // eversion / abduction
     swingNegX: deg(30), // inversion / adduction
     swingPosZ: deg(55), // plantarflexion (toes down)
-    swingNegZ: deg(35), // dorsiflexion (toes up)
+    swingNegZ: deg(45), // dorsiflexion (toes up)
     twistMin: -deg(25),
     twistMax: deg(25),
   },
@@ -441,6 +441,31 @@ export function clampBoneRotation(bone: HumanBone, q: Quat): Quat {
       csx = 0;
       csz = 0;
       csw = 1;
+    } else if (Math.max(limit.swingPosZ, limit.swingNegZ) > 4 * Math.max(limit.swingPosX, limit.swingNegX)) {
+      // Hinge-safe ellipse projection: clamp primary flexion (Z) first so off-plane swing
+      // doesn't radially collapse a deep knee/elbow bend toward zero.
+      const angleZ = theta * (sx / sLen);
+      const angleX = theta * (-sz / sLen);
+      const clampedZ = Math.max(-limit.swingNegZ, Math.min(limit.swingPosZ, angleZ));
+      const limZ = clampedZ >= 0 ? limit.swingPosZ : limit.swingNegZ;
+      const zRatio = limZ > 1e-6 ? Math.min(1, Math.abs(clampedZ) / limZ) : 1;
+      const availFactor = Math.sqrt(Math.max(0, 1 - zRatio * zRatio));
+      const clampedX = Math.max(
+        -limit.swingNegX * availFactor,
+        Math.min(limit.swingPosX * availFactor, angleX),
+      );
+      const newTheta = Math.hypot(clampedZ, clampedX);
+      if (newTheta < 1e-12) {
+        csx = 0;
+        csz = 0;
+        csw = 1;
+      } else {
+        const half = newTheta * 0.5;
+        const scale = Math.sin(half) / newTheta;
+        csx = clampedZ * scale;
+        csz = -clampedX * scale;
+        csw = Math.cos(half);
+      }
     } else {
       const half = maxTheta * 0.5;
       const scale = Math.sin(half) / sLen;

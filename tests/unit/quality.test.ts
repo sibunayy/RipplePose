@@ -257,6 +257,118 @@ describe('useQuality auto detection & chooseAuto', () => {
   });
 });
 
+describe('useQuality Work mode', () => {
+  const store = new Map<string, string>();
+  beforeEach(() => {
+    store.clear();
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => void store.set(k, v),
+      removeItem: (k: string) => void store.delete(k),
+    });
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('drops to low, leaves the saved user tier untouched, and restores it on exit', async () => {
+    vi.resetModules();
+    const q = await import('../../src/platform/quality');
+
+    q.useQuality.getState().choose('ultra');
+    expect(store.get(q.QUALITY_STORAGE_KEY)).toBe('ultra');
+
+    q.useQuality.getState().toggleWorkMode();
+    expect(q.useQuality.getState().workMode).toBe(true);
+    expect(q.useQuality.getState().level).toBe('low');
+    expect(q.useQuality.getState().source).toBe('user');
+    expect(store.get(q.QUALITY_STORAGE_KEY)).toBe('ultra');
+
+    q.useQuality.getState().setWorkMode(false);
+    expect(q.useQuality.getState().workMode).toBe(false);
+    expect(q.useQuality.getState().level).toBe('ultra');
+    expect(q.useQuality.getState().source).toBe('user');
+    expect(q.useQuality.getState().savedLevelBeforeWork).toBeNull();
+  });
+
+  it('restores the detected auto tier when Work mode was entered from auto', async () => {
+    vi.resetModules();
+    const q = await import('../../src/platform/quality');
+
+    q.useQuality.getState().setAuto('high', 'Apple GPU');
+    expect(q.useQuality.getState().level).toBe('high');
+    expect(q.useQuality.getState().source).toBe('auto');
+
+    q.useQuality.getState().toggleWorkMode();
+    expect(q.useQuality.getState().level).toBe('low');
+
+    q.useQuality.getState().toggleWorkMode();
+    expect(q.useQuality.getState().workMode).toBe(false);
+    expect(q.useQuality.getState().level).toBe('high');
+    expect(q.useQuality.getState().source).toBe('auto');
+  });
+
+  it('does not let a device probe override the Work mode level', async () => {
+    vi.resetModules();
+    const q = await import('../../src/platform/quality');
+
+    q.useQuality.getState().setAuto('high');
+    q.useQuality.getState().setWorkMode(true);
+    q.useQuality.getState().setAuto('ultra', 'NVIDIA');
+
+    expect(q.useQuality.getState().level).toBe('low');
+    expect(q.useQuality.getState().detectedLevel).toBe('ultra');
+    expect(q.useQuality.getState().rendererName).toBe('NVIDIA');
+
+    q.useQuality.getState().setWorkMode(false);
+    expect(q.useQuality.getState().level).toBe('ultra');
+  });
+
+  it('falls back to the detected tier when no saved level exists', async () => {
+    vi.resetModules();
+    const q = await import('../../src/platform/quality');
+
+    q.useQuality.getState().setAuto('medium');
+    q.useQuality.getState().setWorkMode(true);
+    expect(q.useQuality.getState().savedLevelBeforeWork).toBe('medium');
+
+    q.useQuality.setState({ savedLevelBeforeWork: null });
+    q.useQuality.getState().setWorkMode(false);
+    expect(q.useQuality.getState().level).toBe('medium');
+  });
+
+  it('choosing a preset or auto exits Work mode cleanly', async () => {
+    vi.resetModules();
+    const q = await import('../../src/platform/quality');
+
+    q.useQuality.getState().choose('high');
+    q.useQuality.getState().setWorkMode(true);
+    q.useQuality.getState().choose('medium');
+    expect(q.useQuality.getState().workMode).toBe(false);
+    expect(q.useQuality.getState().level).toBe('medium');
+    expect(q.useQuality.getState().savedLevelBeforeWork).toBeNull();
+    expect(store.get(q.QUALITY_STORAGE_KEY)).toBe('medium');
+
+    q.useQuality.getState().setWorkMode(true);
+    q.useQuality.getState().chooseAuto();
+    expect(q.useQuality.getState().workMode).toBe(false);
+    expect(q.useQuality.getState().source).toBe('auto');
+    expect(q.useQuality.getState().savedLevelBeforeWork).toBeNull();
+  });
+
+  it('setWorkMode is idempotent', async () => {
+    vi.resetModules();
+    const q = await import('../../src/platform/quality');
+
+    q.useQuality.getState().choose('ultra');
+    q.useQuality.getState().setWorkMode(true);
+    q.useQuality.getState().setWorkMode(true);
+    expect(q.useQuality.getState().savedLevelBeforeWork).toBe('ultra');
+
+    q.useQuality.getState().setWorkMode(false);
+    q.useQuality.getState().setWorkMode(false);
+    expect(q.useQuality.getState().level).toBe('ultra');
+  });
+});
+
 describe('blocked storage at import time', () => {
   it('importing and using quality never throws when touching localStorage throws', async () => {
     const desc = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');

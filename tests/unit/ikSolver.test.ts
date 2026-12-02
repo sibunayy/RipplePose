@@ -1,7 +1,12 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { Euler, Quaternion, Vector3 } from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import type { Quat, Vec3 } from '../../src/doc/types';
-import type { HumanBone } from '../../src/rig/humanBones';
+import { HUMAN_BONES, type HumanBone } from '../../src/rig/humanBones';
+import { clampBoneRotation, decomposeSwingTwist } from '../../src/rig/jointLimits';
 import {
   EFFECTOR_TO_LIMB,
   IK_LIMB_CHAINS,
@@ -111,6 +116,65 @@ function createTestRig(): {
   return {
     rig: { bones, rootScale: 1, footSoleOffset: 0.08 },
     worldJoints,
+  };
+}
+
+async function loadMannequinIkRig(): Promise<IkRigData> {
+  const modelsDir = fileURLToPath(new URL('../../public/models/', import.meta.url));
+  const manifest = JSON.parse(readFileSync(modelsDir + 'mannequin.rig.json', 'utf8')) as {
+    bones: Partial<Record<HumanBone, string>>;
+  };
+  const buf = readFileSync(modelsDir + 'mannequin.glb');
+  const loader = new GLTFLoader();
+  loader.setMeshoptDecoder(MeshoptDecoder);
+  const gltf = await loader.parseAsync(
+    buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength),
+    '',
+  );
+  gltf.scene.updateMatrixWorld(true);
+
+  const byName = new Map<string, import('three').Bone>();
+  gltf.scene.traverse((o) => {
+    if ((o as import('three').Bone).isBone) byName.set(o.name, o as import('three').Bone);
+  });
+
+  const nodeToHuman = new Map<import('three').Object3D, HumanBone>();
+  for (const hb of HUMAN_BONES) {
+    const nodeName = manifest.bones[hb];
+    if (nodeName) {
+      const b = byName.get(nodeName);
+      if (b) nodeToHuman.set(b, hb);
+    }
+  }
+
+  const bones: Partial<Record<HumanBone, IkBoneRest>> = {};
+  for (const [node, hb] of nodeToHuman.entries()) {
+    const parentHb = node.parent ? (nodeToHuman.get(node.parent) ?? null) : null;
+    bones[hb] = {
+      parent: parentHb,
+      restPosition: [node.position.x, node.position.y, node.position.z],
+      restQuat: [node.quaternion.x, node.quaternion.y, node.quaternion.z, node.quaternion.w],
+    };
+  }
+
+  const hipsNode = Array.from(nodeToHuman.entries()).find(([, hb]) => hb === 'hips')?.[0];
+  const leftFootNode = Array.from(nodeToHuman.entries()).find(([, hb]) => hb === 'leftFoot')?.[0];
+  const footPos = new Vector3();
+  leftFootNode?.getWorldPosition(footPos);
+  // Adjust hips restPosition to world space if parented under a root node
+  if (hipsNode && bones.hips) {
+    const hipsPos = new Vector3();
+    const hipsQuat = new Quaternion();
+    hipsNode.getWorldPosition(hipsPos);
+    hipsNode.getWorldQuaternion(hipsQuat);
+    bones.hips.restPosition = [hipsPos.x, hipsPos.y, hipsPos.z];
+    bones.hips.restQuat = [hipsQuat.x, hipsQuat.y, hipsQuat.z, hipsQuat.w];
+  }
+
+  return {
+    bones,
+    rootScale: 1,
+    footSoleOffset: Math.max(0.05, footPos.y),
   };
 }
 
@@ -408,5 +472,92 @@ describe('ikSolver', () => {
     }
     const fkSpine = evaluateRigFk(rig, spinePose);
     expect(dist3(fkSpine.worldPos.head!, headTarget)).toBeLessThan(dist3(head0, headTarget));
+  });
+
+  it('10. deep crouch (-0.35m) with pinned feet & joint limits bends knees > 50 deg and never clips floor', async () => {
+    const rig = await loadMannequinIkRig();
+    const fk0 = evaluateRigFk(rig, {});
+
+    const pins: ActivePin[] = [
+      {
+        effector: 'leftFoot',
+        position: fk0.worldPos.leftFoot!,
+        rotation: fk0.worldQuat.leftFoot!,
+      },
+      {
+        effector: 'rightFoot',
+        position: fk0.worldPos.rightFoot!,
+        rotation: fk0.worldQuat.rightFoot!,
+      },
+    ];
+
+    const res = solveHipsWithPins({
+      rig,
+      pose: {},
+      rootOffset: [0, 0, 0],
+      newRootOffset: [0, -0.35, 0],
+      pins,
+      groundContact: true,
+      clampBone: clampBoneRotation,
+    });
+
+    const fk = evaluateRigFk(rig, res.pose, res.rootOffset);
+
+    // Hips lowered cleanly and stayed above minimum floor clearance
+    expect(fk.worldPos.hips![1]).toBeLessThan(fk0.worldPos.hips![1] - 0.25);
+    expect(fk.worldPos.hips![1]).toBeGreaterThanOrEqual(rig.footSoleOffset + 0.08 - 1e-4);
+
+    // Both knees bent > 50 deg (never locked straight!)
+    for (const side of ['left', 'right'] as const) {
+      const upper = new Vector3(...fk.worldPos[`${side}UpperLeg`]!);
+      const lower = new Vector3(...fk.worldPos[`${side}LowerLeg`]!);
+      const foot = new Vector3(...fk.worldPos[`${side}Foot`]!);
+      const thighDir = lower.clone().sub(upper).normalize();
+      const calfDir = foot.clone().sub(lower).normalize();
+      const kneeBendDeg = (thighDir.angleTo(calfDir) * 180) / Math.PI;
+      expect(kneeBendDeg).toBeGreaterThan(50);
+    }
+
+    // Feet and toes stay on/above y = 0
+    const minSoleY = Math.min(
+      fk.worldPos.leftFoot![1] - rig.footSoleOffset,
+      fk.worldPos.rightFoot![1] - rig.footSoleOffset,
+      fk.worldPos.leftToes![1] - 0.015,
+      fk.worldPos.rightToes![1] - 0.015,
+    );
+    expect(minSoleY).toBeGreaterThanOrEqual(-0.005);
+  });
+
+  it('11. reaching hand toward face bends elbow organically down/outward and preserves forearm twist', async () => {
+    const rig = await loadMannequinIkRig();
+    const fk0 = evaluateRigFk(rig, {});
+    const headPos = fk0.worldPos.head!;
+    const qTwist = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), 0.6);
+    const initialPose: Partial<Record<HumanBone, Quat>> = {
+      leftLowerArm: [qTwist.x, qTwist.y, qTwist.z, qTwist.w],
+    };
+    const faceTarget: Vec3 = [headPos[0] + 0.06, headPos[1] - 0.06, headPos[2] + 0.14];
+
+    const solved = solveTwoBoneIk({
+      rig,
+      pose: initialPose,
+      limb: 'leftArm',
+      targetPos: faceTarget,
+      clampBone: clampBoneRotation,
+    });
+
+    const fk = evaluateRigFk(rig, solved);
+    expect(dist3(fk.worldPos.leftHand!, faceTarget)).toBeLessThan(0.02);
+
+    const shoulder = fk.worldPos.leftUpperArm!;
+    const elbow = fk.worldPos.leftLowerArm!;
+    // Elbow bends organically downward and outward, not jammed behind the back
+    expect(elbow[1]).toBeLessThan(shoulder[1]);
+    expect(elbow[0]).toBeGreaterThan(faceTarget[0]);
+    expect(elbow[2]).toBeGreaterThan(shoulder[2] - 0.15);
+
+    // Forearm pronation/supination twist is preserved cleanly without snapping
+    const { twistAngle } = decomposeSwingTwist(solved.leftLowerArm!);
+    expect(Math.abs(twistAngle - 0.6)).toBeLessThan(0.15);
   });
 });

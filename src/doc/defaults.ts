@@ -1,5 +1,36 @@
-import type { BodyParams, CameraState, LightingState, LookState, PosingSettings, Quat, SceneDoc, Vec3 } from './types';
+import type { BodyParams, CameraState, ClothingConfig, LightingState, LookState, PosingSettings, Quat, SceneDoc, Vec3 } from './types';
 import type { HumanBone } from '../rig/humanBones';
+
+export const DEFAULT_CLOTHING: ClothingConfig = {
+  top: 'none',
+  bottom: 'none',
+  outer: 'none',
+  color: '#4d5563',
+};
+
+export const CLOTHING_SWATCHES = [
+  { id: 'off-white', label: 'Off-White', color: '#e5e2dc' },
+  { id: 'slate', label: 'Slate', color: '#4d5563' },
+  { id: 'charcoal', label: 'Charcoal', color: '#272a30' },
+  { id: 'terracotta', label: 'Terracotta', color: '#9c5642' },
+  { id: 'olive', label: 'Olive', color: '#556352' },
+  { id: 'navy', label: 'Navy', color: '#2e3d59' },
+] as const;
+
+export interface ClothingPreset {
+  id: string;
+  label: string;
+  config: Omit<ClothingConfig, 'color'> & { color?: string };
+}
+
+export const CLOTHING_PRESETS: readonly ClothingPreset[] = [
+  { id: 'none', label: 'None', config: { top: 'none', bottom: 'none', outer: 'none' } },
+  { id: 'casual', label: 'Casual (Tee + Pants)', config: { top: 'tee', bottom: 'pants', outer: 'none', color: '#4d5563' } },
+  { id: 'streetwear', label: 'Streetwear (Hoodie + Shorts)', config: { top: 'hoodie', bottom: 'shorts', outer: 'none', color: '#272a30' } },
+  { id: 'tailored', label: 'Tailored (Jacket + Pants)', config: { top: 'jacket', bottom: 'pants', outer: 'none', color: '#2e3d59' } },
+  { id: 'skirt-tee', label: 'Skirt & Tee', config: { top: 'tee', bottom: 'skirt', outer: 'none', color: '#9c5642' } },
+  { id: 'hero-cape', label: 'Hero Cape', config: { top: 'tee', bottom: 'pants', outer: 'cape', color: '#9c5642' } },
+];
 
 export const DEFAULT_POSING: PosingSettings = {
   jointLimits: true,
@@ -119,7 +150,7 @@ export function createDefaultCamera(): CameraState {
     projection: 'perspective',
     orthoHeight: 2.18,
     frame: { preset: 'free', widthPx: 1920, heightPx: 1080 },
-    dof: { enabled: false, focusDistance: 3.0, aperture: 2.8 },
+    dof: { enabled: false, focusDistance: 3.0, aperture: 2.8, rolloff: 0.5 },
     overlays: { thirds: false, golden: false, center: false, safe: false, horizon: false },
     bookmarks: [],
   };

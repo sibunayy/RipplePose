@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import type { CameraState } from '../../src/doc/types';
 import { canvasCenter, dispatchSteps, multiTap, pinch, tap, touchDrag } from './helpers/pointers';
+import { closeDrawerIfPortrait, expandSection, openStudio } from './helpers/ui';
 
 function azimuth(c: CameraState) {
   return Math.atan2(c.position[0] - c.target[0], c.position[2] - c.target[2]);
@@ -152,10 +153,6 @@ test('a lost mouse pointerup does not wedge input or camera saving', async ({ pa
 // Phase 4 — Light & Camera
 // ---------------------------------------------------------------------------
 
-async function settled(page: Page) {
-  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {}))));
-}
-
 async function waitFrames(page: Page, count = 2) {
   await page.evaluate(
     (n) =>
@@ -169,33 +166,12 @@ async function waitFrames(page: Page, count = 2) {
 }
 
 async function openStudioCamera(page: Page) {
-  const studioTab = page.getByTestId('tab-studio');
-  if (!(await studioTab.isVisible())) {
-    await page.getByRole('button', { name: 'Body', exact: true }).click();
-    await expect(studioTab).toBeVisible();
-  }
-  if ((await studioTab.getAttribute('aria-selected')) !== 'true') {
-    await studioTab.scrollIntoViewIfNeeded();
-    await studioTab.click();
-    await expect(studioTab).toHaveAttribute('aria-selected', 'true');
-  }
-  const camSubtab = page.getByTestId('studio-subtab-camera');
-  await expect(camSubtab).toBeVisible();
-  if ((await camSubtab.getAttribute('aria-selected')) !== 'true') {
-    await camSubtab.click();
-    await expect(camSubtab).toHaveAttribute('aria-selected', 'true');
-  }
+  await openStudio(page, 'camera');
   await expect(page.getByTestId('camera-panel')).toBeVisible();
-  await settled(page);
 }
 
-async function closeSheetIfCompact(page: Page) {
-  const closeBtn = page.getByRole('button', { name: 'Close sheet' });
-  if (await closeBtn.isVisible()) {
-    await closeBtn.click();
-    await settled(page);
-  }
-}
+/** Collapses the portrait drawer so the canvas is unobstructed. */
+const closeSheetIfCompact = closeDrawerIfPortrait;
 
 test('focal length (14-200mm) and orthographic projection', async ({ page }, testInfo) => {
   test.setTimeout(60_000);
@@ -344,6 +320,7 @@ test('camera bookmarks and free vs shot camera', async ({ page }) => {
   await expect.poll(() => page.evaluate(() => window.__ripple!.getCameraState().bookmarks.length)).toBe(2);
 
   // Click Bookmark 1 and verify Shot Camera restores Bookmark 1's position.
+  await expandSection(page, 'section-camera-bookmarks');
   const bm1Jump = page.getByTestId(`bookmark-row-${bm1Id}`).locator('.bookmark-jump-btn');
   await bm1Jump.scrollIntoViewIfNeeded();
   await bm1Jump.click();
@@ -379,6 +356,7 @@ test('depth of field, tap-to-focus, and WebGL context loss recovery with HDRI + 
   });
 
   await openStudioCamera(page);
+  await expandSection(page, 'section-camera-dof');
   const dofToggle = page.getByTestId('toggle-dof');
   await dofToggle.scrollIntoViewIfNeeded();
   await dofToggle.click();

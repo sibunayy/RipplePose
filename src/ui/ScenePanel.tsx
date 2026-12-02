@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { MAX_CHARACTERS, countCharacters } from '../doc/objectOps';
+import { ACCEPTED_MODEL_EXTENSIONS } from '../import/types';
 import { listAssets, loadAssetBlob, type AssetMeta } from '../persist/assetStore';
 import { ANIMAL_SPECIES_LIST } from '../scene/animals';
 import { ENVIRONMENT_LIST } from '../scene/environments';
@@ -18,7 +19,6 @@ import {
   openImportDialogForBytes,
 } from './importActions';
 import {
-  BackdropIcon,
   CubeIcon,
   ImportModelIcon,
   PawIcon,
@@ -26,6 +26,7 @@ import {
   PoseIcon,
 } from './icons';
 import { OutlinerPanel } from './OutlinerPanel';
+import { Section } from './Section';
 
 type AddCategory = 'figures' | 'props' | 'animals' | 'import';
 type PropFilter = 'all' | PropCategory;
@@ -79,7 +80,7 @@ export function ScenePanel() {
             onClick={() => setAddTab('figures')}
           >
             <PoseIcon />
-            <span>Figures</span>
+            <span>Objects</span>
           </button>
           <button
             type="button"
@@ -200,7 +201,7 @@ export function ScenePanel() {
             <input
               ref={fileInputRef}
               type="file"
-              accept=".glb,.gltf,.vrm,.fbx,.obj"
+              accept={ACCEPTED_MODEL_EXTENSIONS}
               data-testid="input-import-model"
               style={{ display: 'none' }}
               onChange={(e) => {
@@ -221,8 +222,9 @@ export function ScenePanel() {
             </button>
             <div className="scene-import-card">
               <p>
-                Supports GLB, glTF, VRM, FBX &amp; OBJ. Rigged human models (VRM, Mixamo) pose right
-                away; unrigged models can be added as a prop or auto-rigged with ~10 taps.
+                Pick a .glb, .gltf, .vrm, .fbx, .obj, .dae, or .zip (with textures) file. Rigged
+                human models (VRM, Mixamo) pose right away; unrigged models can be added as a prop or
+                auto-rigged with ~10 taps.
               </p>
               <p className="scene-import-tip">
                 Tip: You can also drag and drop a 3D file (or .ripplepose save) straight onto the
@@ -268,13 +270,12 @@ export function ScenePanel() {
         )}
       </section>
 
-      <section className="scene-section" aria-label="Backdrop and grid">
-        <div className="scene-section-head">
-          <span className="scene-section-title">
-            <BackdropIcon />
-            <span>Backdrop &amp; grid</span>
-          </span>
-        </div>
+      <Section
+        title="Backdrops"
+        badge={ENVIRONMENT_LIST.find((env) => env.id === doc.environment)?.label}
+        defaultOpen={true}
+        testId="section-backdrops"
+      >
         <div className="env-grid" role="group" aria-label="Backdrops">
           {ENVIRONMENT_LIST.map((env) => (
             <button
@@ -306,7 +307,7 @@ export function ScenePanel() {
             onClick={toggleSceneGrid}
           />
         </label>
-      </section>
+      </Section>
     </div>
   );
 }

@@ -10,11 +10,11 @@ import {
 import type { Quat, Vec3 } from '../doc/types';
 import { characterIn } from '../doc/types';
 import {
-  deleteCustomPose,
+  deleteCustomPoseWithStatus,
   loadCustomPoses,
   loadFavouritePoseIds,
   MAX_POSE_NAME,
-  saveCustomPose,
+  saveCustomPoseWithStatus,
   saveFavouritePoseIds,
   type CustomPose,
 } from '../persist/poseLibrary';
@@ -26,6 +26,7 @@ import {
   type PoseCategory,
   type PosePreset,
 } from '../poses';
+import { getCachedThumbnail, requestPoseThumbnail } from '../poses/renderThumbnails';
 import type { HumanBone } from '../rig/humanBones';
 import { clampPose } from '../rig/jointLimits';
 import { applyHandPose, blendPoses } from '../rig/poseOps';
@@ -70,6 +71,103 @@ interface PoseItem {
   isCustom: boolean;
   searchText: string;
   category?: PoseCategory;
+}
+
+const THUMB_BACKDROP = 'radial-gradient(circle at 50% 42%, #2a2d35 0%, #181a20 100%)';
+/** Rendered 3D cutouts survive card re-mounts (filtering, tab switches) without a flash. */
+const poseThumbMemo = new Map<string, string>();
+
+function lookupCachedPoseThumb(poseId: string): string | null {
+  return (
+    poseThumbMemo.get(poseId) ??
+    getCachedThumbnail(`pose:v1:${poseId}`) ??
+    getCachedThumbnail(`pose:${poseId}`)
+  );
+}
+
+/**
+ * A rim-lit 3D cutout of a pose on a calm studio backdrop. Renders lazily once the card nears the
+ * viewport; the flat silhouette shows dimmed while loading and in full if WebGL is unavailable.
+ */
+function Pose3DThumb({
+  pose,
+  poseId,
+  rootOffset,
+  fallbackSrc,
+}: {
+  pose: Partial<Record<HumanBone, Quat>>;
+  poseId: string;
+  rootOffset?: Vec3;
+  fallbackSrc?: string;
+}) {
+  const [url, setUrl] = useState<string | null>(() => lookupCachedPoseThumb(poseId));
+  const [failed, setFailed] = useState(false);
+  const hostRef = useRef<HTMLDivElement | null>(null);
+  const poseRef = useRef({ pose, rootOffset });
+  poseRef.current = { pose, rootOffset };
+
+  useEffect(() => {
+    const cached = lookupCachedPoseThumb(poseId);
+    if (cached) {
+      setUrl(cached);
+      return;
+    }
+    setUrl(null);
+    setFailed(false);
+    const host = hostRef.current;
+    if (!host) return;
+    let cancelled = false;
+    const load = () => {
+      void requestPoseThumbnail(poseId, poseRef.current.pose, poseRef.current.rootOffset).then((result) => {
+        if (cancelled) return;
+        if (result) {
+          poseThumbMemo.set(poseId, result);
+          setUrl(result);
+        } else {
+          setFailed(true);
+        }
+      });
+    };
+    if (typeof IntersectionObserver === 'undefined') {
+      load();
+      return () => {
+        cancelled = true;
+      };
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          observer.disconnect();
+          load();
+        }
+      },
+      { rootMargin: '120px' },
+    );
+    observer.observe(host);
+    return () => {
+      cancelled = true;
+      observer.disconnect();
+    };
+  }, [poseId]);
+
+  return (
+    <div
+      ref={hostRef}
+      className="pose-thumb3d"
+      data-ready={url ? 'true' : undefined}
+      style={{ position: 'relative', width: '100%', height: '100%', background: THUMB_BACKDROP }}
+    >
+      {fallbackSrc && !url && (
+        <img
+          src={fallbackSrc}
+          alt=""
+          decoding="async"
+          style={{ position: 'absolute', inset: 0, opacity: failed ? 1 : 0.3 }}
+        />
+      )}
+      {url && <img className="pose-thumb-img" src={url} alt="" loading="lazy" decoding="async" />}
+    </div>
+  );
 }
 
 function clonePose(pose: Partial<Record<HumanBone, Quat>>): Partial<Record<HumanBone, Quat>> {
@@ -134,13 +232,23 @@ export function LibraryPanel() {
 
   useEffect(() => {
     let cancelled = false;
-    void Promise.all([loadCustomPoses(), loadFavouritePoseIds()]).then(([custom, favs]) => {
-      if (cancelled) return;
-      setCustomPoses(custom);
-      setFavIds(favs);
-    });
+    const refreshLibrary = () => {
+      void Promise.all([loadCustomPoses(), loadFavouritePoseIds()]).then(([custom, favs]) => {
+        if (cancelled) return;
+        setCustomPoses(custom);
+        setFavIds(favs);
+      });
+    };
+    refreshLibrary();
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        refreshLibrary();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
     return () => {
       cancelled = true;
+      document.removeEventListener('visibilitychange', onVisibility);
     };
   }, []);
 
@@ -349,8 +457,8 @@ export function LibraryPanel() {
   };
 
   const handleDeleteCustom = async (id: string) => {
-    const remaining = await deleteCustomPose(id);
-    setCustomPoses(remaining);
+    const res = await deleteCustomPoseWithStatus(id);
+    setCustomPoses(res.poses);
     if (favSet.has(id)) {
       const nextFavs = favIds.filter((f) => f !== id);
       setFavIds(nextFavs);
@@ -359,7 +467,7 @@ export function LibraryPanel() {
     if (blendTarget?.id === id) {
       handleCancelBlend();
     }
-    notify('Pose deleted');
+    notify(res.ok ? 'Pose deleted' : (res.warning ?? 'Pose deleted for this session'));
   };
 
   const handleSaveSubmit = async (e: FormEvent) => {
@@ -375,16 +483,16 @@ export function LibraryPanel() {
         `data:image/svg+xml;utf8,${encodeURIComponent(
           renderPoseThumbnailSvg(char.pose, char.poseRootOffset, false),
         )}`;
-      const saved = await saveCustomPose({
+      const res = await saveCustomPoseWithStatus({
         name: saveName.trim() || 'Untitled pose',
         pose: char.pose,
         rootOffset: char.poseRootOffset,
         thumbnail,
       });
-      setCustomPoses((prev) => [saved, ...prev.filter((p) => p.id !== saved.id)]);
+      setCustomPoses(res.poses);
       setSaveName('');
       setSaveOpen(false);
-      notify('Pose saved');
+      notify(res.ok ? 'Pose saved' : (res.warning ?? 'Could not save pose to device storage'));
     } finally {
       setSaving(false);
     }
@@ -567,7 +675,16 @@ export function LibraryPanel() {
                   }}
                 >
                   <div className="pose-card-preview">
-                    <img src={item.thumbnail} alt="" loading="lazy" decoding="async" />
+                    {item.isCustom || item.handOnly ? (
+                      <img src={item.thumbnail} alt="" loading="lazy" decoding="async" />
+                    ) : (
+                      <Pose3DThumb
+                        pose={item.pose}
+                        poseId={item.id}
+                        rootOffset={item.rootOffset}
+                        fallbackSrc={item.thumbnail}
+                      />
+                    )}
                   </div>
                   <span className="pose-card-name" style={{ paddingTop: 6 }}>
                     {item.name}

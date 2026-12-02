@@ -37,13 +37,15 @@ import {
 } from './actions';
 import { ExportLayersIcon, ExportPngIcon, LookIcon, ResetIcon, TrashIcon } from './icons';
 import { notify } from './notify';
+import { Section } from './Section';
 import { useUi } from './uiStore';
 
 const CLAY_SWATCHES = [
-  { label: 'Warm Clay', hex: '#c4beb5' },
-  { label: 'Cool Stone', hex: '#b4bcc4' },
-  { label: 'Terracotta', hex: '#c99882' },
-  { label: 'Charcoal', hex: '#565a62' },
+  { label: 'Plaster White', hex: '#eceae4' },
+  { label: 'Warm Putty', hex: '#cfc2b0' },
+  { label: 'Terracotta', hex: '#b86b4b' },
+  { label: 'Cool Slate', hex: '#6d7a89' },
+  { label: 'Charcoal', hex: '#2b2e34' },
 ] as const;
 
 const LINE_ART_CHIPS = [
@@ -209,6 +211,12 @@ export function LookPanel() {
 
   return (
     <div className="studio-panel look-panel" data-testid="look-panel">
+      <Section
+        title="Style & Presets"
+        badge={LOOK_PRESET_LIST.find((p) => p.id === look.preset)?.label}
+        defaultOpen={true}
+        testId="section-look-style"
+      >
       {/* Quick Save PNG bar */}
       <div className="look-export-bar" role="region" aria-label="Quick Save PNG">
         <button
@@ -251,10 +259,8 @@ export function LookPanel() {
       </div>
 
       {/* Built-in Look Presets */}
-      <section className="scene-section" aria-label="Look presets">
-        <div className="scene-section-head">
-          <span className="scene-section-title">Look Presets</span>
-        </div>
+      <div aria-label="Look presets" role="group">
+        <span className="slider-label">Look presets</span>
         <div className="look-preset-grid">
           {LOOK_PRESET_LIST.map((preset) => {
             const active = look.preset === preset.id;
@@ -276,78 +282,11 @@ export function LookPanel() {
             );
           })}
         </div>
-
-        {/* My Saved Looks */}
-        <details className="look-details">
-          <summary className="look-details-summary">
-            <span>My Saved Looks</span>
-          </summary>
-          <div className="look-details-body">
-            <div className="look-save-row">
-              <input
-                type="text"
-                className="look-input"
-                placeholder="Name this look…"
-                maxLength={MAX_LOOK_PRESET_NAME}
-                value={customName}
-                aria-label="Custom look name"
-                data-testid="custom-look-name"
-                onChange={(e) => setCustomName(e.currentTarget.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') void handleSaveCustom();
-                }}
-              />
-              <button
-                type="button"
-                className="btn btn-accent look-save-btn"
-                disabled={savingCustom}
-                data-testid="btn-save-custom-look"
-                onClick={() => void handleSaveCustom()}
-              >
-                Save
-              </button>
-            </div>
-
-            {customPresets.length === 0 ? (
-              <p className="look-custom-empty">No saved looks yet.</p>
-            ) : (
-              <ul className="look-custom-preset-list" role="list">
-                {customPresets.map((preset) => (
-                  <li
-                    key={preset.id}
-                    className="look-custom-preset-row"
-                    data-testid={`custom-look-row-${preset.id}`}
-                  >
-                    <span className="look-custom-preset-name">{preset.name}</span>
-                    <button
-                      type="button"
-                      className="btn btn-quiet look-custom-preset-apply"
-                      onClick={() => applyCustomLookAction(preset)}
-                    >
-                      Apply
-                    </button>
-                    <button
-                      type="button"
-                      className="outliner-icon-btn look-custom-preset-delete"
-                      aria-label={`Delete ${preset.name}`}
-                      data-testid={`custom-look-delete-${preset.id}`}
-                      onClick={() => void handleDeleteCustom(preset.id)}
-                    >
-                      <TrashIcon />
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        </details>
-      </section>
+      </div>
 
       {/* Rendering Style */}
-      <section className="scene-section" aria-label="Rendering style">
-        <div className="scene-section-head">
-          <span className="scene-section-title">Rendering Style</span>
-        </div>
+      <div aria-label="Rendering style" role="group">
+        <span className="slider-label">Rendering style</span>
         <div className="look-style-grid">
           {VIEWPORT_STYLE_CATALOG.map((styleDef) => {
             const active = look.style === styleDef.id;
@@ -572,14 +511,11 @@ export function LookPanel() {
             />
           </div>
         )}
-      </section>
+      </div>
+      </Section>
 
-      {/* Tone & Exposure */}
-      <section className="scene-section" aria-label="Tone and Exposure">
-        <div className="scene-section-head">
-          <span className="scene-section-title">Tone &amp; Exposure</span>
-        </div>
-
+      {/* Tone & Exposure + Colour Grading */}
+      <Section title="Tone & Colour" defaultOpen={false} testId="section-look-tone">
         {diagnostic && (
           <p className="panel-hint">
             Tone &amp; exposure apply to Shaded, Clay, and Toon styles.
@@ -620,13 +556,99 @@ export function LookPanel() {
             testId="slider-exposure"
           />
         </div>
-      </section>
 
-      {/* Collapsible Effect Sections */}
-      <details className="look-details">
-        <summary className="look-details-summary">
-          <span>Glow &amp; Contact Depth</span>
-        </summary>
+        <span className="slider-label">Colour grading</span>
+          <LookSlider
+            label="Warmth"
+            value={Math.round(look.grade.temperature * 100)}
+            min={-100}
+            max={100}
+            step={1}
+            neutral={0}
+            formatValue={signedPct}
+            onChange={(v) =>
+              editLookSlider((d) => updateColorGrade(d, { temperature: v / 100 }))
+            }
+            commitLabel="Look: Warmth"
+            testId="slider-grade-temperature"
+          />
+          <LookSlider
+            label="Tint"
+            value={Math.round(look.grade.tint * 100)}
+            min={-100}
+            max={100}
+            step={1}
+            neutral={0}
+            formatValue={signedPct}
+            onChange={(v) => editLookSlider((d) => updateColorGrade(d, { tint: v / 100 }))}
+            commitLabel="Look: Tint"
+            testId="slider-grade-tint"
+          />
+          <LookSlider
+            label="Saturation"
+            value={Math.round(look.grade.saturation * 100)}
+            min={0}
+            max={200}
+            step={1}
+            neutral={100}
+            formatValue={(v) => `${Math.round(v)}%`}
+            onChange={(v) =>
+              editLookSlider((d) => updateColorGrade(d, { saturation: v / 100 }))
+            }
+            commitLabel="Look: Saturation"
+            testId="slider-grade-saturation"
+          />
+          <LookSlider
+            label="Contrast"
+            value={Math.round(look.grade.contrast * 100)}
+            min={50}
+            max={180}
+            step={1}
+            neutral={100}
+            formatValue={(v) => `${Math.round(v)}%`}
+            onChange={(v) =>
+              editLookSlider((d) => updateColorGrade(d, { contrast: v / 100 }))
+            }
+            commitLabel="Look: Contrast"
+            testId="slider-grade-contrast"
+          />
+          <LookSlider
+            label="Shadows"
+            value={Math.round(look.grade.lift * 100)}
+            min={-30}
+            max={30}
+            step={1}
+            neutral={0}
+            formatValue={signedPct}
+            onChange={(v) => editLookSlider((d) => updateColorGrade(d, { lift: v / 100 }))}
+            commitLabel="Look: Shadows"
+            testId="slider-grade-lift"
+          />
+          <LookSlider
+            label="Highlights"
+            value={Math.round(look.grade.gain * 100)}
+            min={50}
+            max={150}
+            step={1}
+            neutral={100}
+            formatValue={(v) => `${Math.round(v)}%`}
+            onChange={(v) => editLookSlider((d) => updateColorGrade(d, { gain: v / 100 }))}
+            commitLabel="Look: Highlights"
+            testId="slider-grade-gain"
+          />
+          <button
+            type="button"
+            className="btn btn-quiet studio-cta"
+            data-testid="btn-reset-grade"
+            onClick={resetColorGradeAction}
+          >
+            <ResetIcon />
+            <span>Reset Grade</span>
+          </button>
+      </Section>
+
+      {/* Glow, contact depth and lens finish */}
+      <Section title="Glow, AO & Lens Finish" defaultOpen={false} testId="section-look-finish">
         <div className="look-details-body">
           <label className="toggle-row" htmlFor={bloomSwitchId}>
             <span className="toggle-row-label">
@@ -801,109 +823,8 @@ export function LookPanel() {
               </button>
             )}
           </div>
-        </div>
-      </details>
 
-      <details className="look-details">
-        <summary className="look-details-summary">
-          <span>Colour Grading</span>
-        </summary>
-        <div className="look-details-body">
-          <LookSlider
-            label="Warmth"
-            value={Math.round(look.grade.temperature * 100)}
-            min={-100}
-            max={100}
-            step={1}
-            neutral={0}
-            formatValue={signedPct}
-            onChange={(v) =>
-              editLookSlider((d) => updateColorGrade(d, { temperature: v / 100 }))
-            }
-            commitLabel="Look: Warmth"
-            testId="slider-grade-temperature"
-          />
-          <LookSlider
-            label="Tint"
-            value={Math.round(look.grade.tint * 100)}
-            min={-100}
-            max={100}
-            step={1}
-            neutral={0}
-            formatValue={signedPct}
-            onChange={(v) => editLookSlider((d) => updateColorGrade(d, { tint: v / 100 }))}
-            commitLabel="Look: Tint"
-            testId="slider-grade-tint"
-          />
-          <LookSlider
-            label="Saturation"
-            value={Math.round(look.grade.saturation * 100)}
-            min={0}
-            max={200}
-            step={1}
-            neutral={100}
-            formatValue={(v) => `${Math.round(v)}%`}
-            onChange={(v) =>
-              editLookSlider((d) => updateColorGrade(d, { saturation: v / 100 }))
-            }
-            commitLabel="Look: Saturation"
-            testId="slider-grade-saturation"
-          />
-          <LookSlider
-            label="Contrast"
-            value={Math.round(look.grade.contrast * 100)}
-            min={50}
-            max={180}
-            step={1}
-            neutral={100}
-            formatValue={(v) => `${Math.round(v)}%`}
-            onChange={(v) =>
-              editLookSlider((d) => updateColorGrade(d, { contrast: v / 100 }))
-            }
-            commitLabel="Look: Contrast"
-            testId="slider-grade-contrast"
-          />
-          <LookSlider
-            label="Shadows"
-            value={Math.round(look.grade.lift * 100)}
-            min={-30}
-            max={30}
-            step={1}
-            neutral={0}
-            formatValue={signedPct}
-            onChange={(v) => editLookSlider((d) => updateColorGrade(d, { lift: v / 100 }))}
-            commitLabel="Look: Shadows"
-            testId="slider-grade-lift"
-          />
-          <LookSlider
-            label="Highlights"
-            value={Math.round(look.grade.gain * 100)}
-            min={50}
-            max={150}
-            step={1}
-            neutral={100}
-            formatValue={(v) => `${Math.round(v)}%`}
-            onChange={(v) => editLookSlider((d) => updateColorGrade(d, { gain: v / 100 }))}
-            commitLabel="Look: Highlights"
-            testId="slider-grade-gain"
-          />
-          <button
-            type="button"
-            className="btn btn-quiet studio-cta"
-            data-testid="btn-reset-grade"
-            onClick={resetColorGradeAction}
-          >
-            <ResetIcon />
-            <span>Reset Grade</span>
-          </button>
-        </div>
-      </details>
-
-      <details className="look-details">
-        <summary className="look-details-summary">
-          <span>Lens &amp; Film Finish</span>
-        </summary>
-        <div className="look-details-body">
+          <span className="slider-label">Lens &amp; film finish</span>
           <LookSlider
             label="Vignette"
             value={Math.round(look.post.vignette * 100)}
@@ -951,7 +872,71 @@ export function LookPanel() {
             testId="slider-post-sharpen"
           />
         </div>
-      </details>
+      </Section>
+
+      <Section
+        title="My Saved Looks"
+        badge={customPresets.length > 0 ? String(customPresets.length) : undefined}
+        defaultOpen={false}
+        testId="section-my-looks"
+      >
+            <div className="look-save-row">
+              <input
+                type="text"
+                className="look-input"
+                placeholder="Name this look…"
+                maxLength={MAX_LOOK_PRESET_NAME}
+                value={customName}
+                aria-label="Custom look name"
+                data-testid="custom-look-name"
+                onChange={(e) => setCustomName(e.currentTarget.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') void handleSaveCustom();
+                }}
+              />
+              <button
+                type="button"
+                className="btn btn-accent look-save-btn"
+                disabled={savingCustom}
+                data-testid="btn-save-custom-look"
+                onClick={() => void handleSaveCustom()}
+              >
+                Save
+              </button>
+            </div>
+
+            {customPresets.length === 0 ? (
+              <p className="look-custom-empty">No saved looks yet.</p>
+            ) : (
+              <ul className="look-custom-preset-list" role="list">
+                {customPresets.map((preset) => (
+                  <li
+                    key={preset.id}
+                    className="look-custom-preset-row"
+                    data-testid={`custom-look-row-${preset.id}`}
+                  >
+                    <span className="look-custom-preset-name">{preset.name}</span>
+                    <button
+                      type="button"
+                      className="btn btn-quiet look-custom-preset-apply"
+                      onClick={() => applyCustomLookAction(preset)}
+                    >
+                      Apply
+                    </button>
+                    <button
+                      type="button"
+                      className="outliner-icon-btn look-custom-preset-delete"
+                      aria-label={`Delete ${preset.name}`}
+                      data-testid={`custom-look-delete-${preset.id}`}
+                      onClick={() => void handleDeleteCustom(preset.id)}
+                    >
+                      <TrashIcon />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+      </Section>
 
       <button
         type="button"
