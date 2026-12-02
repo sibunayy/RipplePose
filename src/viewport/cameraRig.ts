@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import CameraControls from 'camera-controls';
 import type { CameraProjection, CameraState } from '../doc/types';
+import { prefersReducedMotion } from '../platform/reducedMotion';
 import {
   MAX_FOCAL_MM,
   MIN_FOCAL_MM,
@@ -133,14 +134,14 @@ export function createCameraRig(
   };
 
   /** Re-applies the floor limit after the distance or target changed. */
-  const reclamp = () => {
+  const reclamp = (enableTransition = true) => {
     clampPolar();
-    void activeControls.rotate(0, 0, true);
+    void activeControls.rotate(0, 0, enableTransition);
   };
 
-  const dollyTo = (d: number) => {
-    void activeControls.dollyTo(THREE.MathUtils.clamp(d, MIN_DISTANCE, MAX_DISTANCE), true);
-    reclamp();
+  const dollyTo = (d: number, enableTransition = true) => {
+    void activeControls.dollyTo(THREE.MathUtils.clamp(d, MIN_DISTANCE, MAX_DISTANCE), enableTransition);
+    reclamp(enableTransition);
   };
 
   const setOrthoHeightImpl = (h: number) => {
@@ -256,15 +257,18 @@ export function createCameraRig(
     frame(box) {
       if (box.isEmpty()) return;
       box.getBoundingSphere(sphere);
+      const animate = !prefersReducedMotion();
       if (isOrthoCamera(activeCamera)) {
-        void activeControls.moveTo(sphere.center.x, sphere.center.y, sphere.center.z, true);
+        void activeControls.moveTo(sphere.center.x, sphere.center.y, sphere.center.z, animate);
         setOrthoHeightImpl(THREE.MathUtils.clamp(sphere.radius * 2.4, 0.5, 25));
-        reclamp();
+        reclamp(animate);
+        if (!animate) activeControls.update(0);
         return;
       }
       const d = activeControls.getDistanceToFitSphere(sphere.radius) * 0.9;
-      void activeControls.moveTo(sphere.center.x, sphere.center.y, sphere.center.z, true);
-      dollyTo(d);
+      void activeControls.moveTo(sphere.center.x, sphere.center.y, sphere.center.z, animate);
+      dollyTo(d, animate);
+      if (!animate) activeControls.update(0);
     },
     getState() {
       activeControls.getPosition(v1, true);
@@ -292,12 +296,12 @@ export function createCameraRig(
       if (s.orthoHeight !== undefined) {
         setOrthoHeightImpl(s.orthoHeight);
       }
-      const enableTransition = !immediate;
+      const enableTransition = !immediate && !prefersReducedMotion();
       void activeControls.setLookAt(...s.position, ...s.target, enableTransition);
       // Saved views may sit below the floor limit; re-apply the clamp.
       clampPolar();
       void activeControls.rotate(0, 0, enableTransition);
-      if (immediate) activeControls.update(0);
+      if (!enableTransition) activeControls.update(0);
     },
     update: (delta) => activeControls.update(delta),
     dispose: () => activeControls.dispose(),

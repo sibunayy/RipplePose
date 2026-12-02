@@ -113,10 +113,7 @@ function disposeRendererCache(gl: THREE.WebGLRenderer): void {
   inflightCache.delete(gl);
 }
 
-function readCanvasToken(): string {
-  if (typeof document === 'undefined' || typeof getComputedStyle === 'undefined') return '#1e1f23';
-  return getComputedStyle(document.documentElement).getPropertyValue('--canvas').trim() || '#1e1f23';
-}
+export const DEFAULT_STAGE_BG = '#1e1f23';
 
 function clamp(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, v));
@@ -124,7 +121,7 @@ function clamp(v: number, min: number, max: number): number {
 
 /**
  * Owns `scene.environment` (PMREM HDRI reflections) and `scene.background`
- * (either the equirectangular HDRI backdrop or the active environment/theme color).
+ * (either the equirectangular HDRI backdrop or the active environment/studio color).
  */
 export function HdriEnvironment() {
   const hdri = useScene((s) => s.doc.lighting.hdri);
@@ -137,14 +134,6 @@ export function HdriEnvironment() {
   const allowEnvMap = level !== 'low';
 
   const [loaded, setLoaded] = useState<{ id: HdriId; data: CachedHdri; hasEnv: boolean } | null>(null);
-  const [canvasColor, setCanvasColor] = useState(readCanvasToken);
-
-  useEffect(() => {
-    if (typeof document === 'undefined') return;
-    const mo = new MutationObserver(() => setCanvasColor(readCanvasToken()));
-    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
-    return () => mo.disconnect();
-  }, []);
 
   useEffect(() => {
     if (hdri.id === 'none') {
@@ -191,8 +180,8 @@ export function HdriEnvironment() {
       scene.backgroundBlurriness = 0.04;
       scene.backgroundIntensity = clamp(hdri.intensity, 0.35, 1.5);
     } else {
-      const useCanvasToken = environment === 'none' || environment === 'grid';
-      const bgHex = useCanvasToken ? canvasColor : ENVIRONMENT_META[environment].backgroundColor;
+      const useDefaultStage = environment === 'none' || environment === 'grid';
+      const bgHex = useDefaultStage ? DEFAULT_STAGE_BG : ENVIRONMENT_META[environment].backgroundColor;
       if (scene.background instanceof THREE.Color) {
         scene.background.set(bgHex);
       } else {
@@ -201,7 +190,7 @@ export function HdriEnvironment() {
       scene.backgroundBlurriness = 0;
       scene.backgroundIntensity = 1;
     }
-  }, [scene, hdri.id, hdri.intensity, hdri.rotationDeg, hdri.showBackground, loaded, allowEnvMap, environment, canvasColor]);
+  }, [scene, hdri.id, hdri.intensity, hdri.rotationDeg, hdri.showBackground, loaded, allowEnvMap, environment]);
 
   useEffect(() => {
     return () => {

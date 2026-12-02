@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import {
   cancelImportDialogAction,
   confirmImportAsCharacterAction,
@@ -6,6 +6,7 @@ import {
   startAutoRigFromDraftAction,
 } from './importActions';
 import { AutoRigIcon, CloseIcon, CubeIcon, ImportModelIcon } from './icons';
+import { useDialogFocus } from './useDialogFocus';
 import { useUi } from './uiStore';
 import './import.css';
 
@@ -24,20 +25,24 @@ export function ImportDialog() {
   const importDraft = useUi((s) => s.importDraft);
   const [busy, setBusy] = useState(false);
   const titleId = useId();
+  const dialogRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!importDraft) {
       setBusy(false);
-      return;
     }
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !busy) {
-        cancelImportDialogAction();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [importDraft, busy]);
+  }, [importDraft]);
+
+  const handleCancel = () => {
+    cancelImportDialogAction();
+  };
+
+  useDialogFocus({
+    open: Boolean(importDraft),
+    containerRef: dialogRef,
+    canClose: !busy,
+    onClose: handleCancel,
+  });
 
   if (!importDraft) return null;
 
@@ -86,6 +91,8 @@ export function ImportDialog() {
     >
       <div
         className="import-dialog"
+        ref={dialogRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}

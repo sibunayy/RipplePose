@@ -648,6 +648,16 @@ export function LookPanel() {
               }
             />
           </label>
+          {!bloomAllowed && (
+            <button
+              type="button"
+              className="btn btn-quiet studio-cta"
+              data-testid="btn-switch-quality"
+              onClick={() => useUi.getState().setSettingsModalOpen(true)}
+            >
+              Switch Quality…
+            </button>
+          )}
 
           {look.post.bloom.enabled && (
             <>
@@ -714,6 +724,16 @@ export function LookPanel() {
                 }
               />
             </label>
+            {!ssaoAllowed && (
+              <button
+                type="button"
+                className="btn btn-quiet studio-cta"
+                data-testid="btn-switch-quality"
+                onClick={() => useUi.getState().setSettingsModalOpen(true)}
+              >
+                Switch Quality…
+              </button>
+            )}
 
             {look.post.ssao.enabled && (
               <>
@@ -770,6 +790,16 @@ export function LookPanel() {
                 onClick={() => setDofAction({ enabled: !dof.enabled })}
               />
             </label>
+            {projection !== 'orthographic' && !dofAllowed && (
+              <button
+                type="button"
+                className="btn btn-quiet studio-cta"
+                data-testid="btn-switch-quality"
+                onClick={() => useUi.getState().setSettingsModalOpen(true)}
+              >
+                Switch Quality…
+              </button>
+            )}
           </div>
         </div>
       </details>

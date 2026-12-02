@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type DragEvent } from 'react';
+import { shouldAutoShowWelcome } from '../platform/onboarding';
 import { useProjects } from '../persist/projects';
 import { useScene } from '../store/sceneStore';
 import { Viewport } from '../viewport/Viewport';
@@ -7,12 +8,15 @@ import { AutoRigPanel } from './AutoRigPanel';
 import { BottomSheet } from './BottomSheet';
 import { ContextMenu } from './ContextMenu';
 import { ExportModal } from './ExportModal';
-import { IconExitFocus, ProjectsIcon } from './icons';
+import { HelpModal } from './HelpModal';
+import { IconExitFocus, ProjectsIcon, SettingsIcon } from './icons';
 import { ImportDialog } from './ImportDialog';
 import { InspectorPanel, InspectorTabContent, InspectorTabs, TAB_LABELS } from './InspectorPanel';
 import { ProjectsModal } from './ProjectsModal';
+import { SettingsModal } from './SettingsModal';
 import { BottomToolbar, IconButton, ToolRail } from './ToolRail';
 import { WeightPaintBar } from './WeightPaintBar';
+import { WelcomeModal } from './WelcomeModal';
 import { matchShotToFreeAction, setCameraModeAction } from './actions';
 import { importModelFileAction } from './importActions';
 import { importProjectFileAction, openProjectsModalAction } from './projectActions';
@@ -47,6 +51,11 @@ function useJointMenu() {
 export function AppShell() {
   useShortcuts();
   useJointMenu();
+  useEffect(() => {
+    if (shouldAutoShowWelcome()) {
+      useUi.getState().setWelcomeModalOpen(true);
+    }
+  }, []);
   const layout = useLayout();
   const focus = useUi((s) => s.focusMode);
   const setFocus = useUi((s) => s.setFocusMode);
@@ -140,10 +149,20 @@ export function AppShell() {
               <ProjectsIcon />
               <span className="projects-pill-name">{activeProjectName}</span>
             </button>
+            <button
+              type="button"
+              className="topbar-icon-pill"
+              data-testid="btn-settings"
+              aria-label="Settings"
+              title="Settings"
+              onClick={() => useUi.getState().setSettingsModalOpen(true)}
+            >
+              <SettingsIcon />
+            </button>
           </div>
         )}
         {attachingProp && (
-          <div className="attach-banner" role="status" data-testid="attach-banner">
+          <div className="attach-banner" role="status" aria-live="polite" data-testid="attach-banner">
             <span className="attach-banner-text">
               Tap a joint to attach <strong>{attachingProp.name}</strong>
             </span>
@@ -158,7 +177,7 @@ export function AppShell() {
           </div>
         )}
         {!attachingProp && canvasTool === 'dragLight' && (
-          <div className="attach-banner" role="status" data-testid="banner-drag-light">
+          <div className="attach-banner" role="status" aria-live="polite" data-testid="banner-drag-light">
             <span className="attach-banner-text">
               Drag on figure to aim <strong>{activeLight?.name ?? 'Light'}</strong>
             </span>
@@ -172,7 +191,7 @@ export function AppShell() {
           </div>
         )}
         {!attachingProp && canvasTool === 'tapFocus' && (
-          <div className="attach-banner" role="status" data-testid="banner-tap-focus">
+          <div className="attach-banner" role="status" aria-live="polite" data-testid="banner-tap-focus">
             <span className="attach-banner-text">Tap on the figure to set focus</span>
             <button
               type="button"
@@ -184,7 +203,7 @@ export function AppShell() {
           </div>
         )}
         {!attachingProp && canvasTool === 'pose' && cameraMode === 'free' && (
-          <div className="attach-banner stage-free-banner" role="status" data-testid="banner-free-camera">
+          <div className="attach-banner stage-free-banner" role="status" aria-live="polite" data-testid="banner-free-camera">
             <span className="attach-banner-text">Free Camera</span>
             <button
               type="button"
@@ -221,6 +240,9 @@ export function AppShell() {
       <ExportModal />
       <ProjectsModal />
       <ImportDialog />
+      <SettingsModal />
+      <HelpModal />
+      <WelcomeModal />
       <AutoRigPanel />
       <WeightPaintBar />
     </main>

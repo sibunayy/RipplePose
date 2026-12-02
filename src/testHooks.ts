@@ -110,7 +110,9 @@ import {
   type LookPipelineState,
   type RendererInfo,
 } from './viewport/viewportBridge';
+import { resetOnboardingSeen } from './platform/onboarding';
 import type { Level } from './platform/quality';
+import { useTheme, type ResolvedTheme, type ThemePreference } from './platform/theme';
 import { computeGizmoLayout } from './viewport/RotateGizmo';
 import { GIZMO_RADIUS_PX } from './viewport/gizmoMath';
 import {
@@ -201,6 +203,8 @@ export interface RippleHooks {
     hasTransparentPixels: boolean;
     headerHex: string;
   } | null>;
+  /** The pure 3D viewfinder render as a PNG data URL (no UI chrome), or null before the viewport is ready. */
+  capturePngDataUrl(opts?: { transparent?: boolean }): Promise<string | null>;
   runExportData(options: ExportOptions): Promise<{
     width: number;
     height: number;
@@ -245,6 +249,12 @@ export interface RippleHooks {
   listStoredAssets(): Promise<AssetMeta[]>;
   deleteStoredAsset(id: string): Promise<void>;
   clearAllIndexedDbAssets(): Promise<void>;
+  openSettings(): void;
+  openHelp(): void;
+  openWelcome(): void;
+  resetOnboarding(): void;
+  getTheme(): { preference: ThemePreference; resolved: ResolvedTheme; domTheme: string | null };
+  setTheme(pref: ThemePreference): void;
 }
 
 declare global {
@@ -444,6 +454,16 @@ export function installTestHooks(): void {
         hasTransparentPixels: res.hasTransparentPixels,
         headerHex,
       };
+    },
+    capturePngDataUrl: async (opts) => {
+      const res = await getViewportBridge()?.capturePng?.(opts);
+      if (!res) return null;
+      return new Promise<string | null>((resolve) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : null);
+        reader.onerror = () => resolve(null);
+        reader.readAsDataURL(res.blob);
+      });
     },
     runExportData: async (options) => {
       const res = await getViewportBridge()?.runExport?.(options);
@@ -669,5 +689,18 @@ export function installTestHooks(): void {
       }
       clearAssetCache();
     },
+    openSettings: () => useUi.getState().setSettingsModalOpen(true),
+    openHelp: () => useUi.getState().setHelpModalOpen(true),
+    openWelcome: () => useUi.getState().setWelcomeModalOpen(true),
+    resetOnboarding: () => resetOnboardingSeen(),
+    getTheme: () => {
+      const { preference, resolved } = useTheme.getState();
+      return {
+        preference,
+        resolved,
+        domTheme: document.documentElement.getAttribute('data-theme'),
+      };
+    },
+    setTheme: (pref) => useTheme.getState().setPreference(pref),
   };
 }

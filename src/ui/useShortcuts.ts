@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import type { PinEffector } from '../doc/types';
+import { markOnboardingSeen } from '../platform/onboarding';
 import { useScene } from '../store/sceneStore';
 import { togglePinEffector } from '../viewport/ikDrag';
 import {
@@ -139,6 +140,12 @@ export function useShortcuts(): void {
             togglePinEffector(s.selection.objectId, s.selection.bone);
           }
           break;
+        case '?': {
+          e.preventDefault();
+          const ui = useUi.getState();
+          ui.setHelpModalOpen(!ui.helpModalOpen);
+          break;
+        }
         case 'escape': {
           const ui = useUi.getState();
           if (ui.importDraft) {
@@ -159,6 +166,19 @@ export function useShortcuts(): void {
           }
           if (ui.projectsModalOpen) {
             ui.setProjectsModalOpen(false);
+            return;
+          }
+          if (ui.settingsModalOpen) {
+            ui.setSettingsModalOpen(false);
+            return;
+          }
+          if (ui.helpModalOpen) {
+            ui.setHelpModalOpen(false);
+            return;
+          }
+          if (ui.welcomeModalOpen) {
+            markOnboardingSeen();
+            ui.setWelcomeModalOpen(false);
             return;
           }
           if (ui.canvasTool !== 'pose') {

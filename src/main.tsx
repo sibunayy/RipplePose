@@ -5,12 +5,14 @@ import { createDefaultDoc } from './doc/defaults';
 import { startAutosave } from './persist/autosave';
 import { bootProjects, syncActiveProject } from './persist/projects';
 import { useScene } from './store/sceneStore';
+import { initTheme } from './platform/theme';
 import { registerPwa } from './platform/pwa';
 import { installTestHooks } from './testHooks';
 import { Notice } from './ui/Notice';
 import { notify } from './ui/notify';
 
 async function boot() {
+  initTheme();
   let notice: string | undefined;
   let canSave = true;
   try {

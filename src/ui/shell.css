@@ -58,7 +58,7 @@ h2 {
   position: relative;
   min-width: 0;
   overflow: hidden;
-  background: var(--canvas);
+  background: var(--stage-bg);
 }
 .viewport {
   position: absolute;
@@ -147,6 +147,51 @@ h2 {
   background: var(--surface-active);
 }
 .projects-pill:focus-visible {
+  outline-offset: 2px;
+}
+
+.topbar-icon-pill {
+  pointer-events: auto;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: var(--hit);
+  height: var(--hit);
+  min-width: var(--hit);
+  min-height: var(--hit);
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: var(--scrim);
+  color: var(--text);
+  cursor: pointer;
+  box-shadow:
+    var(--shadow-pop),
+    inset 0 0 0 1px var(--border-strong);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color var(--dur) var(--ease),
+    color var(--dur) var(--ease),
+    box-shadow var(--dur) var(--ease);
+}
+.topbar-icon-pill svg {
+  color: var(--text-muted);
+}
+@media (hover: hover) {
+  .topbar-icon-pill:hover {
+    background: var(--surface-hover);
+  }
+  .topbar-icon-pill:hover svg {
+    color: var(--text);
+  }
+}
+.topbar-icon-pill:active {
+  background: var(--surface-active);
+}
+.topbar-icon-pill:focus-visible {
   outline-offset: 2px;
 }
 
@@ -679,12 +724,22 @@ h2 {
 
 /* ---------- Toast ---------- */
 
-.toast {
+.toast-region {
   position: fixed;
   left: 16px;
   right: 16px;
   bottom: max(16px, var(--safe-b));
   z-index: 1000;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+.app-shell[data-layout='compact'] ~ .toast-region {
+  bottom: calc(var(--toolbar-h) + var(--safe-b) + var(--space-3));
+}
+.toast {
+  pointer-events: auto;
+  width: 100%;
   max-width: 480px;
   margin: 0 auto;
   display: flex;
@@ -697,9 +752,6 @@ h2 {
   box-shadow:
     var(--shadow-pop),
     inset 0 0 0 1px var(--border-strong);
-}
-.app-shell[data-layout='compact'] ~ .toast {
-  bottom: calc(var(--toolbar-h) + var(--safe-b) + var(--space-3));
 }
 .toast span {
   flex: 1;
@@ -2150,6 +2202,26 @@ h2 {
 @media (prefers-reduced-motion: no-preference) {
   .attach-banner {
     animation: attach-banner-in var(--dur) var(--ease);
+  }
+}
+.app-shell[data-layout='compact']:not([data-focus]) .attach-banner {
+  top: calc(max(var(--space-3), var(--safe-t)) + var(--hit) + var(--space-2));
+}
+@media (max-width: 1180px) {
+  .app-shell:not([data-focus]) .attach-banner {
+    top: calc(max(var(--space-3), var(--safe-t)) + var(--hit) + var(--space-2));
+  }
+}
+@media (max-width: 520px) {
+  .projects-pill {
+    max-width: calc(100vw - 96px);
+  }
+  .attach-banner {
+    flex-wrap: wrap;
+    justify-content: center;
+    border-radius: var(--radius-l);
+    padding: 6px 10px;
+    max-width: calc(100vw - 24px);
   }
 }
 

@@ -1279,7 +1279,8 @@ function QualityProbe() {
   const max = gl.capabilities.maxTextureSize;
   useEffect(() => {
     useQuality.getState().load();
-    useQuality.getState().setAuto(pickQuality(detectDevice(max, readRendererName(gl.getContext()))));
+    const rendererName = readRendererName(gl.getContext());
+    useQuality.getState().setAuto(pickQuality(detectDevice(max, rendererName)), rendererName ?? null);
   }, [gl, max]);
   return null;
 }

@@ -618,3 +618,78 @@ export const WeightBrushIcon = () => (
   </Glyph>
 );
 
+/* ---------- Phase 8 Polish: settings, help, theme, shortcuts, welcome ---------- */
+
+/** Cog with a hub: open Settings. */
+export const SettingsIcon = () => (
+  <Glyph>
+    <circle cx="10" cy="10" r="2.4" />
+    <path d="M10 2.7v1.9" />
+    <path d="M10 15.4v1.9" />
+    <path d="M2.7 10h1.9" />
+    <path d="M15.4 10h1.9" />
+    <path d="m4.8 4.8 1.4 1.4" />
+    <path d="m13.8 13.8 1.4 1.4" />
+    <path d="m15.2 4.8-1.4 1.4" />
+    <path d="m6.2 13.8-1.4 1.4" />
+  </Glyph>
+);
+
+/** Circled question mark: open Help. */
+export const HelpIcon = () => (
+  <Glyph>
+    <circle cx="10" cy="10" r="7.2" />
+    <path d="M7.9 7.9a2.2 2.2 0 0 1 4.3.7c0 1.5-2.2 1.8-2.2 3.3" />
+    <path d="M10 14.4h.01" />
+  </Glyph>
+);
+
+/** Crescent moon: switch to the dark appearance. */
+export const MoonIcon = () => (
+  <Glyph>
+    <path d="M16.2 12.6A6.6 6.6 0 0 1 7.4 3.8a6.9 6.9 0 1 0 8.8 8.8z" />
+  </Glyph>
+);
+
+/** Display screen on a stand: follow the system appearance. */
+export const MonitorIcon = () => (
+  <Glyph>
+    <rect x="2.9" y="3.9" width="14.2" height="9.4" rx="1.8" />
+    <path d="M10 13.3v2.8" />
+    <path d="M7 16.1h6" />
+  </Glyph>
+);
+
+/** Keyboard with key caps: the shortcuts list. */
+export const KeyboardIcon = () => (
+  <Glyph>
+    <rect x="2.6" y="5.4" width="14.8" height="9.2" rx="2" />
+    <path d="M5.2 8.3h.01" />
+    <path d="M7.9 8.3h.01" />
+    <path d="M10.6 8.3h.01" />
+    <path d="M13.3 8.3h.01" />
+    <path d="M5.2 11h.01" />
+    <path d="M7.9 11h4.2" />
+    <path d="M14.8 11h.01" />
+    <path d="M7 13.6h6" />
+  </Glyph>
+);
+
+/** Pointing hand: the Touch & Pencil guide. */
+export const TouchIcon = () => (
+  <Glyph>
+    <path d="M8.2 10.2V4.6a1.6 1.6 0 0 1 3.2 0v4.4" />
+    <path d="M11.4 9V7.6a1.5 1.5 0 0 1 3 0v2.2" />
+    <path d="M14.4 9.9a1.5 1.5 0 0 1 2.9.4v2.6a5.4 5.4 0 0 1-5.4 5.4h-1.3a4.6 4.6 0 0 1-3.4-1.5l-2.9-3.4a1.5 1.5 0 0 1 2.3-1.9l1.6 1.8" />
+  </Glyph>
+);
+
+/** Three sparkles: the welcome tour. */
+export const SparklesIcon = () => (
+  <Glyph>
+    <path d="M8.4 3.2 9.5 6.4 12.7 7.5 9.5 8.6 8.4 11.8 7.3 8.6 4.1 7.5 7.3 6.4z" />
+    <path d="M14.6 9.6 15.3 11.6 17.3 12.3 15.3 13 14.6 15 13.9 13 11.9 12.3 13.9 11.6z" />
+    <path d="M5.1 14.2 5.6 15.7 7.1 16.2 5.6 16.7 5.1 18.2 4.6 16.7 3.1 16.2 4.6 15.7z" />
+  </Glyph>
+);
+

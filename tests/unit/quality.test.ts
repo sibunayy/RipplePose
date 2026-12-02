@@ -223,6 +223,40 @@ describe('createMotionGate', () => {
   });
 });
 
+describe('useQuality auto detection & chooseAuto', () => {
+  const store = new Map<string, string>();
+  beforeEach(() => {
+    store.clear();
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => void store.set(k, v),
+      removeItem: (k: string) => void store.delete(k),
+    });
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('setAuto preserves detectedLevel and rendererName even when source is user, and chooseAuto restores detectedLevel', async () => {
+    vi.resetModules();
+    const q = await import('../../src/platform/quality');
+
+    q.useQuality.getState().choose('ultra');
+    expect(q.useQuality.getState().level).toBe('ultra');
+    expect(q.useQuality.getState().source).toBe('user');
+    expect(store.get(q.QUALITY_STORAGE_KEY)).toBe('ultra');
+
+    q.useQuality.getState().setAuto('high', 'Apple GPU');
+    expect(q.useQuality.getState().level).toBe('ultra');
+    expect(q.useQuality.getState().source).toBe('user');
+    expect(q.useQuality.getState().detectedLevel).toBe('high');
+    expect(q.useQuality.getState().rendererName).toBe('Apple GPU');
+
+    q.useQuality.getState().chooseAuto();
+    expect(store.has(q.QUALITY_STORAGE_KEY)).toBe(false);
+    expect(q.useQuality.getState().level).toBe('high');
+    expect(q.useQuality.getState().source).toBe('auto');
+  });
+});
+
 describe('blocked storage at import time', () => {
   it('importing and using quality never throws when touching localStorage throws', async () => {
     const desc = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');

@@ -1,5 +1,43 @@
 # Changelog
 
+## Phase 8 — Polish
+
+### What's new
+
+- **A tidier top bar.** **Projects** and a compact **Settings** gear icon button now sit side by side, so the things you reach for most are always one tap away.
+- **Graphics Quality, your choice.** In **Settings → Graphics Quality** you'll find **Auto** (which shows the preset it picked for this device, e.g. *Auto (Medium)*), plus **Low**, **Medium**, **High** and **Ultra** if you'd rather decide yourself. If an effect is paused because the app is running at **Low** quality, a **"Switch Quality…"** button now appears right inside **Studio → Camera** and **Studio → Look** — so you can turn the quality up on the spot instead of hunting through Settings.
+- **Light mode that's actually comfortable.** **Settings → Appearance** gives you **System** (matches your iPad or computer automatically), **Dark** and **Light**. Light mode keeps crisp **WCAG AA** contrast on every panel, badge and button, while the 3D stage stays neutral dark on purpose so the lighting you set up still looks accurate.
+- **Help is built in.** **Settings → Help & Tips** holds the **Gestures & Shortcuts Guide** — which you can also open at any time with **?** on a keyboard — and a **Replay Welcome Tips** button for whenever you want a refresher.
+- **Know what you're running on.** **Settings → About & Device Info** shows the app version, the active quality preset, your **GPU name**, and whether RipplePose is running **offline**. It also has a collapsible **Credits & Licences** panel listing everything the app borrows from: the **CC0 1.0 MakeHuman** mannequin, the **Quaternius** animals, the **Poly Haven** HDRIs, and the procedural props and backdrops.
+- **Welcome Tips on first launch.** A friendly **3-step card** greets you once when you first open the app: **Pose & Touch Gestures**, then **Studio Light, Camera & Look**, then **Export to Procreate & Import Models**. Step through it with **Next** and **Back**, skip it with **Skip** if you're impatient, or land on **Start Posing** when you're ready — and replay it any time from Settings.
+- **One gesture guide for everything.** The **Gestures & Shortcuts** modal has two clear tabs: **Touch & Pencil** for iPad gestures, and **Keyboard Shortcuts**, which only shows the keys that actually work on the device you're using.
+- **Nicer to use with a keyboard and a screen reader.** When a dialog or modal is open, **Tab** now cycles cleanly between its buttons and nothing behind it, and **Esc** closes it and returns focus to the exact button you tapped. Status banners and toasts announce themselves properly to screen readers (**aria-live**), so you hear "Pose saved" instead of silence.
+- **Reduce Motion is respected.** If **Reduce Motion** is on in your device settings, UI transitions and 3D camera moves both calm down — **Frame All** and jumping to a **camera bookmark** snap instantly instead of sliding, phasing out the motion without hiding what happened.
+- **Looks right in every window.** On **iPad Split View** and in **iPhone portrait**, the top-bar pills and the contextual mode banners (**Free Camera**, **Aim Light**, **Tap to Focus**, **Attach Prop**) no longer overlap or spill off the edge — they stack neatly and stay tappable.
+
+### What's next
+
+That's the roadmap done! **Phases 1–8** of the core plan — Foundation, Posing, Scene, Light & Camera, Look & PNG, Export & Save, Import & Auto-Rig, and this Polish pass — are now all built.
+
+Next is **Phase 9 — Bug Fix & Second Polish Sweep**, which starts as soon as you've worked through the iPad testing checklist and sent back anything that felt off. Nothing here is a new feature phase; it's purely me fixing what the real device turns up and sanding down the rough edges you find.
+
+Known limits for now:
+
+- **Very old iPads may prefer Low.** **Auto** picks a preset by reading the device, but if things feel sluggish on an older iPad, drop to **Low** in **Settings → Graphics Quality** — or use the **"Switch Quality…"** shortcut inside **Studio → Camera** and **Studio → Look**.
+- **Light mode leaves the stage dark on purpose.** Panels, badges and buttons go light with the rest of the app, but the 3D stage stays a neutral dark grey so the lighting you set up isn't tinted and exports stay predictable.
+- **Keyboard shortcuts need a keyboard.** The **Keyboard Shortcuts** tab only appears with a real keyboard attached (a Magic Keyboard or a desktop browser) — on a bare iPad it stays out of the way and you'll just see **Touch & Pencil**.
+
+### Try this on your iPad
+
+1. Open https://sibunayy.github.io/RipplePose/ fresh for the first time (or tap **Settings → Help & Tips → Replay Welcome Tips**) and read through the 3-step **Welcome Tips** card, tapping **Next**, **Back**, and finally **Start Posing**.
+2. Open **Settings → Appearance** and switch from **System** to **Light**, then to **Dark** and back. Check that panels, badges and buttons stay readable in Light — and that the 3D stage still looks neutral.
+3. In **Settings → Graphics Quality**, tap **Low**, then open **Studio → Look** and confirm a **"Switch Quality…"** button appears next to any effect that's paused. Tap it and pick **High** or **Ultra**.
+4. Tap the **?** key on a keyboard to pop open the **Gestures & Shortcuts** guide, then flip between the **Touch & Pencil** and **Keyboard Shortcuts** tabs. Press **Esc** — it should close and put your focus back where it was.
+5. With the guide open, hold **Tab** and watch the highlight cycle only through that dialog's buttons, never escaping to the app behind it.
+6. Scroll to **Settings → About & Device Info** and open the collapsible **Credits & Licences** panel to see the MakeHuman, Quaternius and Poly Haven credits.
+7. Turn on **Reduce Motion** in iPad **Settings → Accessibility → Motion**, come back to the app and tap **Frame All** — the camera should snap rather than glide. Turn it off again to bring the smooth moves back.
+8. Rotate into **Split View** alongside another app, and in **iPhone portrait** try each of **Free Camera**, **Aim Light**, **Tap to Focus** and **Attach Prop** — the banners and top-bar pills should sit neatly without overlapping or running off-screen.
+
 ## Phase 7 — Import & Auto-Rig
 
 ### What's new

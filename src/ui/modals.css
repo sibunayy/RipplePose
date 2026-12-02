@@ -1,0 +1,627 @@
+/* Phase 8 shared modal / bottom-sheet styles for SettingsModal, HelpModal, and WelcomeModal. */
+
+.rp-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: max(var(--space-4), var(--safe-t)) max(var(--space-4), var(--safe-r))
+    max(var(--space-4), var(--safe-b)) max(var(--space-4), var(--safe-l));
+  background: var(--modal-backdrop);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  touch-action: none;
+  animation: rp-modal-fade var(--dur) var(--ease);
+}
+
+@keyframes rp-modal-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+.rp-modal-dialog {
+  width: 100%;
+  max-width: 480px;
+  max-height: 86dvh;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  border-radius: var(--radius-l);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow:
+    var(--shadow-pop),
+    inset 0 0 0 1px var(--border-strong);
+  animation: rp-modal-pop var(--dur) var(--ease);
+}
+
+@keyframes rp-modal-pop {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+}
+
+.rp-modal-dialog:focus {
+  outline: none;
+}
+
+.rp-modal-header {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
+  box-shadow: inset 0 -1px var(--border);
+  min-width: 0;
+}
+
+.rp-modal-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.rp-modal-title {
+  margin: 0;
+  font-size: var(--fs-m);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--text);
+}
+
+.rp-modal-close {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--hit);
+  min-height: var(--hit);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-m);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  transition:
+    background-color var(--dur) var(--ease),
+    color var(--dur) var(--ease);
+}
+
+@media (hover: hover) {
+  .rp-modal-close:hover {
+    background: var(--surface-hover);
+    color: var(--text);
+  }
+}
+
+.rp-modal-close:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.rp-modal-body {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  max-width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-4);
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  -webkit-overflow-scrolling: touch;
+}
+
+.rp-modal-footer {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  background: var(--surface);
+  box-shadow: inset 0 1px var(--border);
+  min-width: 0;
+}
+
+.rp-modal-footer-group {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.rp-modal-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.rp-modal-section-title {
+  margin: 0;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.rp-modal-caption {
+  margin: 0;
+  font-size: var(--fs-xs);
+  line-height: 16px;
+  color: var(--text-muted);
+}
+
+/* ---------- Settings: Quality radio cards ---------- */
+
+.rp-radio-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.rp-radio-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  width: 100%;
+  min-width: var(--hit);
+  min-height: var(--hit);
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-radius: var(--radius-m);
+  background: var(--surface-raised);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: inset 0 0 0 1px var(--border);
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  transition:
+    background-color var(--dur) var(--ease),
+    box-shadow var(--dur) var(--ease),
+    color var(--dur) var(--ease);
+}
+
+@media (hover: hover) {
+  .rp-radio-card:hover {
+    background: var(--surface-hover);
+  }
+}
+
+.rp-radio-card[aria-checked='true'] {
+  background: var(--accent-tint);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+
+.rp-radio-card:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.rp-radio-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.rp-radio-label {
+  font-size: var(--fs-s);
+  font-weight: 600;
+  line-height: 18px;
+  color: var(--text);
+}
+
+.rp-radio-card[aria-checked='true'] .rp-radio-label {
+  color: var(--accent-text);
+}
+
+.rp-radio-hint {
+  font-size: var(--fs-xs);
+  line-height: 15px;
+  color: var(--text-muted);
+}
+
+.rp-radio-dot {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 1.5px var(--border-strong);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: box-shadow var(--dur) var(--ease);
+}
+
+.rp-radio-card[aria-checked='true'] .rp-radio-dot {
+  box-shadow: inset 0 0 0 5px var(--accent);
+}
+
+/* ---------- Settings: 3-way segmented Appearance radio ---------- */
+
+.rp-segmented-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius-m);
+  background: var(--bg);
+  box-shadow: inset 0 0 0 1px var(--border);
+  min-width: 0;
+}
+
+.rp-seg-radio {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: var(--hit);
+  min-height: var(--hit);
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-s);
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: var(--fs-s);
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  transition:
+    background-color var(--dur) var(--ease),
+    color var(--dur) var(--ease);
+}
+
+@media (hover: hover) {
+  .rp-seg-radio:hover {
+    color: var(--text);
+  }
+}
+
+.rp-seg-radio[aria-checked='true'] {
+  background: var(--accent-tint-strong);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+.rp-seg-radio:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* ---------- Settings: Action rows & About metadata ---------- */
+
+.rp-action-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.rp-action-btn {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-width: var(--hit);
+  min-height: var(--hit);
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-radius: var(--radius-m);
+  background: var(--surface-raised);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-s);
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: inset 0 0 0 1px var(--border);
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  transition: background-color var(--dur) var(--ease);
+}
+
+@media (hover: hover) {
+  .rp-action-btn:hover {
+    background: var(--surface-hover);
+  }
+}
+
+.rp-action-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.rp-meta-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 6px var(--space-3);
+  padding: var(--space-3);
+  border-radius: var(--radius-m);
+  background: var(--surface-raised);
+  box-shadow: inset 0 0 0 1px var(--border);
+  font-size: var(--fs-xs);
+  line-height: 17px;
+  min-width: 0;
+}
+
+.rp-meta-key {
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.rp-meta-val {
+  color: var(--text);
+  text-align: right;
+  word-break: break-word;
+  min-width: 0;
+}
+
+.rp-credits-details {
+  border-radius: var(--radius-m);
+  background: var(--surface-raised);
+  box-shadow: inset 0 0 0 1px var(--border);
+  overflow: hidden;
+}
+
+.rp-credits-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: var(--hit);
+  padding: 0 var(--space-3);
+  font-size: var(--fs-s);
+  font-weight: 500;
+  color: var(--text);
+  cursor: pointer;
+  list-style: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+.rp-credits-summary::-webkit-details-marker {
+  display: none;
+}
+
+.rp-credits-summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.rp-credits-list {
+  margin: 0;
+  padding: 0 var(--space-3) var(--space-3);
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: var(--fs-xs);
+  line-height: 17px;
+  color: var(--text-muted);
+}
+
+.rp-credits-list strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* ---------- HelpModal: Tabs & Gesture / Shortcut list ---------- */
+
+.rp-modal-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius-m);
+  background: var(--bg);
+  box-shadow: inset 0 0 0 1px var(--border);
+  min-width: 0;
+}
+
+.rp-modal-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: var(--hit);
+  min-height: var(--hit);
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-s);
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: var(--fs-s);
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  transition:
+    background-color var(--dur) var(--ease),
+    color var(--dur) var(--ease);
+}
+
+@media (hover: hover) {
+  .rp-modal-tab:hover {
+    color: var(--text);
+  }
+}
+
+.rp-modal-tab[aria-selected='true'] {
+  background: var(--accent-tint-strong);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+.rp-modal-tab:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.rp-guide-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.rp-guide-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: var(--hit);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-m);
+  background: var(--surface-raised);
+  box-shadow: inset 0 0 0 1px var(--border);
+  min-width: 0;
+}
+
+.rp-guide-action {
+  font-size: var(--fs-s);
+  color: var(--text);
+  line-height: 19px;
+  min-width: 0;
+}
+
+.rp-kbd {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 8px;
+  border-radius: var(--radius-s);
+  background: var(--bg);
+  color: var(--accent-text);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+  font-family: var(--font);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* ---------- WelcomeModal: 3-step visual onboarding ---------- */
+
+.rp-welcome-step {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-2);
+  min-width: 0;
+}
+
+.rp-welcome-hero {
+  width: 64px;
+  height: 64px;
+  border-radius: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--accent-tint);
+  color: var(--accent-text);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+
+.rp-welcome-hero svg {
+  width: 30px;
+  height: 30px;
+}
+
+.rp-welcome-heading {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 24px;
+  color: var(--text);
+}
+
+.rp-welcome-copy {
+  margin: 0;
+  font-size: var(--fs-s);
+  line-height: 21px;
+  color: var(--text-muted);
+  max-width: 38ch;
+}
+
+.rp-welcome-copy strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.rp-welcome-dots {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding-top: var(--space-1);
+}
+
+.rp-welcome-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--track);
+  transition:
+    width var(--dur) var(--ease),
+    background-color var(--dur) var(--ease);
+}
+
+.rp-welcome-dot[data-active='true'] {
+  width: 22px;
+  background: var(--accent);
+}
+
+.rp-modal-footer .btn {
+  min-width: var(--hit);
+  min-height: var(--hit);
+}
+
+.rp-modal-footer .btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@media (max-width: 720px) {
+  .rp-modal-backdrop {
+    align-items: flex-end;
+    padding: 0;
+  }
+
+  .rp-modal-dialog {
+    max-width: none;
+    max-height: 90dvh;
+    border-radius: 18px 18px 0 0;
+    padding-bottom: max(var(--space-4), var(--safe-b));
+    box-shadow:
+      var(--shadow-sheet),
+      inset 0 1px var(--border-strong);
+  }
+}

@@ -9,7 +9,7 @@
   justify-content: center;
   padding: max(var(--space-4), var(--safe-t)) max(var(--space-4), var(--safe-r))
     max(var(--space-4), var(--safe-b)) max(var(--space-4), var(--safe-l));
-  background: var(--scrim);
+  background: var(--modal-backdrop);
   -webkit-backdrop-filter: blur(10px);
   backdrop-filter: blur(10px);
   touch-action: none;
@@ -349,18 +349,13 @@
 }
 
 .export-budget-card[data-level='warn'] {
-  background: var(--pin-tint);
-  box-shadow: inset 0 0 0 1px var(--pin-strong);
+  background: var(--warn-tint);
+  box-shadow: inset 0 0 0 1px var(--warn-border);
 }
 
 .export-budget-card[data-level='blocked'] {
-  background: rgba(235, 87, 87, 0.14);
-  box-shadow: inset 0 0 0 1px rgba(235, 87, 87, 0.42);
-}
-
-:root[data-theme='light'] .export-budget-card[data-level='blocked'] {
-  background: rgba(196, 43, 43, 0.1);
-  box-shadow: inset 0 0 0 1px rgba(196, 43, 43, 0.34);
+  background: var(--danger-tint);
+  box-shadow: inset 0 0 0 1px var(--danger-border);
 }
 
 .export-budget-stats {

@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState, type CSSProperties } from 'react';
+import { useId, useMemo, useRef, useState, type CSSProperties } from 'react';
 import type { FramePresetId, SceneDoc, SceneObject } from '../doc/types';
 import { estimateExportMemoryMB, resolveExportDimensions } from '../export/memoryBudget';
 import {
@@ -16,6 +16,7 @@ import { useScene } from '../store/sceneStore';
 import { getViewportBridge } from '../viewport/viewportBridge';
 import { cancelSceneExportAction, runSceneExportAction } from './exportActions';
 import { CloseIcon } from './icons';
+import { useDialogFocus } from './useDialogFocus';
 import { useUi } from './uiStore';
 import './export.css';
 
@@ -89,17 +90,14 @@ export function ExportModal() {
   const titleId = useId();
   const jpgSliderId = useId();
   const transparentId = useId();
+  const dialogRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    if (!exportModalOpen) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !useUi.getState().exportJob) {
-        setExportModalOpen(false);
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [exportModalOpen, setExportModalOpen]);
+  useDialogFocus({
+    open: exportModalOpen,
+    containerRef: dialogRef,
+    canClose: !exportJob,
+    onClose: () => setExportModalOpen(false),
+  });
 
   const effectiveTransparent = mode === 'image' && format === 'jpg' ? false : transparent;
   const transparencyDisabled = mode === 'image' && format === 'jpg';
@@ -233,6 +231,8 @@ export function ExportModal() {
     >
       <div
         className="export-dialog"
+        ref={dialogRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}

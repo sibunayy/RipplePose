@@ -89,7 +89,8 @@ export function isMobileUA(ua: string, maxTouchPoints: number): boolean {
  * one through WEBGL_debug_renderer_info; Firefox reports a sanitised real name directly (and warns
  * that the extension is deprecated), so the extension is only asked for when the name is masked.
  */
-export function readRendererName(gl: WebGLRenderingContext | WebGL2RenderingContext): string | undefined {
+export function readRendererName(gl: WebGLRenderingContext | WebGL2RenderingContext | null): string | undefined {
+  if (!gl) return undefined;
   try {
     const name = gl.getParameter(gl.RENDERER) as unknown;
     if (typeof name === 'string' && name && name !== 'WebKit WebGL') return name;
@@ -132,22 +133,38 @@ export function writeStoredQuality(level: Level): void {
   }
 }
 
+export function clearStoredQuality(): void {
+  try {
+    localStorage.removeItem(QUALITY_STORAGE_KEY);
+  } catch {
+    // Private mode or blocked storage: ignore.
+  }
+}
+
 interface QualityState {
   level: Level;
+  /** The level detected by the device probe (kept even when the user overrides `level`). */
+  detectedLevel: Level;
+  /** The detected WebGL renderer name, or null if unknown / not yet probed. */
+  rendererName: string | null;
   /** 'auto' once the device has been probed, 'user' for a stored or chosen level, 'default' before. */
   source: 'default' | 'auto' | 'user';
   /** Reads the saved choice, once. Storage is never touched at import time (it can throw). */
   load: () => void;
   /** The user's choice: kept across visits. */
   choose: (level: Level) => void;
-  /** The device probe's result; ignored when the user has chosen. */
-  setAuto: (level: Level) => void;
+  /** Clears the user's override and restores the detected auto level. */
+  chooseAuto: () => void;
+  /** The device probe's result; always updates detectedLevel/rendererName, and updates active level unless source === 'user'. */
+  setAuto: (level: Level, rendererName?: string | null) => void;
 }
 
 let loaded = false;
 
 export const useQuality = create<QualityState>((set, get) => ({
   level: 'medium',
+  detectedLevel: 'medium',
+  rendererName: null,
   source: 'default',
   load: () => {
     if (loaded) return;
@@ -160,10 +177,22 @@ export const useQuality = create<QualityState>((set, get) => ({
     writeStoredQuality(level);
     set({ level, source: 'user' });
   },
-  setAuto: (level) => {
+  chooseAuto: () => {
+    loaded = true;
+    clearStoredQuality();
+    set({ level: get().detectedLevel, source: 'auto' });
+  },
+  setAuto: (level, rendererName) => {
     get().load();
-    if (get().source === 'user') return;
-    set({ level, source: 'auto' });
+    const patch: Partial<QualityState> = { detectedLevel: level };
+    if (rendererName !== undefined) {
+      patch.rendererName = rendererName;
+    }
+    if (get().source !== 'user') {
+      patch.level = level;
+      patch.source = 'auto';
+    }
+    set(patch);
   },
 }));
 

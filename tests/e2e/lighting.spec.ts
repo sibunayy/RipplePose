@@ -65,18 +65,10 @@ interface PixelStats {
   meanB: number;
 }
 
-async function captureCanvasStats(page: Page): Promise<PixelStats> {
-  await waitFrames(page, 2);
-  const box = (await page.locator('[data-testid="viewport"] canvas').boundingBox())!;
-  const png = await page.screenshot({
-    type: 'png',
-    clip: { x: box.x, y: box.y, width: box.width, height: box.height },
-    animations: 'disabled',
-  });
-  const b64 = png.toString('base64');
-  return page.evaluate(async (dataUrl) => {
+async function statsFromDataUrl(page: Page, dataUrl: string): Promise<PixelStats> {
+  return page.evaluate(async (url) => {
     const img = new Image();
-    img.src = dataUrl;
+    img.src = url;
     await img.decode();
     const w = Math.max(1, Math.min(img.width, 256));
     const h = Math.max(1, Math.min(img.height, 256));
@@ -100,7 +92,30 @@ async function captureCanvasStats(page: Page): Promise<PixelStats> {
     const meanB = sumB / n;
     const meanLum = 0.2126 * meanR + 0.7152 * meanG + 0.0722 * meanB;
     return { meanLum, meanR, meanG, meanB };
-  }, `data:image/png;base64,${b64}`);
+  }, dataUrl);
+}
+
+async function captureCanvasStats(page: Page): Promise<PixelStats> {
+  await waitFrames(page, 2);
+  // Measure the 3D render itself, never the page: in Light mode the stage chrome
+  // (.stage-topbar pills, the compact inspector sheet) overlaps the canvas and
+  // skews the luminance/colour means on iPad and iPhone.
+  const direct = await page.evaluate(() => window.__ripple!.capturePngDataUrl({ transparent: false }));
+  if (direct) return statsFromDataUrl(page, direct);
+
+  // Fallback: screenshot only the unobscured upper-centre stage region.
+  const box = (await page.locator('[data-testid="viewport"] canvas').boundingBox())!;
+  const png = await page.screenshot({
+    type: 'png',
+    clip: {
+      x: box.x + box.width * 0.1,
+      y: box.y + Math.min(80, box.height * 0.12),
+      width: box.width * 0.8,
+      height: box.height * 0.3,
+    },
+    animations: 'disabled',
+  });
+  return statsFromDataUrl(page, `data:image/png;base64,${png.toString('base64')}`);
 }
 
 const ALL_PRESETS: readonly LightingPresetId[] = [
@@ -146,9 +161,9 @@ test('all 12 lighting presets switch and visibly change the rendered image', asy
 
   expect(noir.meanLum).toBeLessThan(studio.meanLum * 0.75);
   expect(campfire.meanR).toBeGreaterThan(campfire.meanB + 2);
-  // 1.06 not 1.1: on narrow iPhone portrait viewports the top-left .projects-pill
-  // shifts the full-screenshot neutral pixel share (yields ~1.098), yet the
-  // absolute meanR > meanB + 2 above still proves clear warm campfire dominance.
+  // 1.06 not 1.1: the pure-scene capture still includes the neutral studio
+  // backdrop, which dilutes the warm share slightly; the absolute
+  // meanR > meanB + 2 above still proves clear warm campfire dominance.
   expect(campfire.meanR / campfire.meanB).toBeGreaterThan(1.06);
   const neonDelta =
     Math.abs(neon.meanR - studio.meanR) +

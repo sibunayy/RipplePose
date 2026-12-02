@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>RipplePose</title>
-    <meta name="color-scheme" content="dark" />
+    <meta name="color-scheme" content="dark light" />
     <meta name="theme-color" content="#16171a" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
@@ -12,10 +12,11 @@
     <meta name="apple-mobile-web-app-title" content="RipplePose" />
     <link rel="apple-touch-icon" href="%BASE_URL%icons/apple-touch-icon.png" />
     <link rel="icon" type="image/svg+xml" href="%BASE_URL%icons/icon.svg" />
-    <!-- Paint the dark ground before the app's stylesheet (src/ui/tokens.css) loads. -->
+    <!-- Paint the ground before the app's stylesheet (src/ui/tokens.css) loads. -->
     <style>
       html, body, #root { height: 100%; margin: 0; }
       body { background: #111214; overflow: hidden; }
+      @media (prefers-color-scheme: light) { html, body { background: #e4e5e9; } }
     </style>
   </head>
   <body>

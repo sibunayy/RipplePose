@@ -97,6 +97,12 @@ interface UiState {
   exportModalOpen: boolean;
   /** Phase 6 projects browser open. Ephemeral, never saved. */
   projectsModalOpen: boolean;
+  /** Phase 8 settings dialog open. Ephemeral, never saved. */
+  settingsModalOpen: boolean;
+  /** Phase 8 gestures & shortcuts help dialog open. Ephemeral, never saved. */
+  helpModalOpen: boolean;
+  /** Phase 8 welcome tour dialog open. Ephemeral, never saved. */
+  welcomeModalOpen: boolean;
   /** Live progress of a running Phase 6 export; null when idle. Ephemeral, never saved. */
   exportJob: ExportProgress | null;
   /** Phase 7 import dialog draft awaiting user choice; null when closed. Ephemeral, never saved. */
@@ -124,6 +130,9 @@ interface UiState {
   setExportingPng: (v: boolean) => void;
   setExportModalOpen: (open: boolean) => void;
   setProjectsModalOpen: (open: boolean) => void;
+  setSettingsModalOpen: (open: boolean) => void;
+  setHelpModalOpen: (open: boolean) => void;
+  setWelcomeModalOpen: (open: boolean) => void;
   setExportJob: (job: ExportProgress | null) => void;
   setImportDraft: (draft: ImportDraft | null) => void;
   setAutoRigUi: (ui: AutoRigUiState | null) => void;
@@ -151,6 +160,9 @@ export const useUi = create<UiState>((set) => ({
   exportingPng: false,
   exportModalOpen: false,
   projectsModalOpen: false,
+  settingsModalOpen: false,
+  helpModalOpen: false,
+  welcomeModalOpen: false,
   exportJob: null,
   importDraft: null,
   autoRigUi: null,
@@ -189,9 +201,65 @@ export const useUi = create<UiState>((set) => ({
   setTransparentPng: (transparentPng) => set({ transparentPng }),
   setExportingPng: (exportingPng) => set({ exportingPng }),
   setExportModalOpen: (exportModalOpen) =>
-    set(exportModalOpen ? { exportModalOpen, projectsModalOpen: false } : { exportModalOpen }),
+    set(
+      exportModalOpen
+        ? {
+            exportModalOpen: true,
+            projectsModalOpen: false,
+            settingsModalOpen: false,
+            helpModalOpen: false,
+            welcomeModalOpen: false,
+          }
+        : { exportModalOpen: false },
+    ),
   setProjectsModalOpen: (projectsModalOpen) =>
-    set(projectsModalOpen ? { projectsModalOpen, exportModalOpen: false } : { projectsModalOpen }),
+    set(
+      projectsModalOpen
+        ? {
+            projectsModalOpen: true,
+            exportModalOpen: false,
+            settingsModalOpen: false,
+            helpModalOpen: false,
+            welcomeModalOpen: false,
+          }
+        : { projectsModalOpen: false },
+    ),
+  setSettingsModalOpen: (settingsModalOpen) =>
+    set(
+      settingsModalOpen
+        ? {
+            settingsModalOpen: true,
+            exportModalOpen: false,
+            projectsModalOpen: false,
+            helpModalOpen: false,
+            welcomeModalOpen: false,
+          }
+        : { settingsModalOpen: false },
+    ),
+  setHelpModalOpen: (helpModalOpen) =>
+    set(
+      helpModalOpen
+        ? {
+            helpModalOpen: true,
+            exportModalOpen: false,
+            projectsModalOpen: false,
+            settingsModalOpen: false,
+            welcomeModalOpen: false,
+          }
+        : { helpModalOpen: false },
+    ),
+  setWelcomeModalOpen: (welcomeModalOpen) =>
+    set(
+      welcomeModalOpen
+        ? {
+            welcomeModalOpen: true,
+            exportModalOpen: false,
+            projectsModalOpen: false,
+            settingsModalOpen: false,
+            helpModalOpen: false,
+          }
+        : { welcomeModalOpen: false },
+    ),
   setExportJob: (exportJob) => set({ exportJob }),
   setImportDraft: (importDraft) => set({ importDraft }),
   setAutoRigUi: (autoRigUi) => set({ autoRigUi }),

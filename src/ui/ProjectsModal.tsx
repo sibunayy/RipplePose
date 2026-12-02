@@ -21,6 +21,7 @@ import {
   switchProjectAction,
 } from './projectActions';
 import { useUi } from './uiStore';
+import { useDialogFocus } from './useDialogFocus';
 import './projects.css';
 
 function formatRelativeTime(timestamp: number): string {
@@ -57,22 +58,8 @@ export function ProjectsModal() {
     if (!open) {
       setRenamingId(null);
       setConfirmDeleteId(null);
-      return;
     }
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        if (renamingId) {
-          setRenamingId(null);
-        } else if (confirmDeleteId) {
-          setConfirmDeleteId(null);
-        } else {
-          setProjectsModalOpen(false);
-        }
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, renamingId, confirmDeleteId, setProjectsModalOpen]);
+  }, [open]);
 
   useEffect(() => {
     if (renamingId) {
@@ -80,6 +67,24 @@ export function ProjectsModal() {
       renameInputRef.current?.select();
     }
   }, [renamingId]);
+
+  const handleEscapeClose = () => {
+    if (renamingId) {
+      setRenamingId(null);
+    } else if (confirmDeleteId) {
+      setConfirmDeleteId(null);
+    } else {
+      setProjectsModalOpen(false);
+    }
+  };
+
+  const dialogRef = useRef<HTMLDivElement>(null);
+
+  useDialogFocus({
+    open,
+    containerRef: dialogRef,
+    onClose: handleEscapeClose,
+  });
 
   if (!open) return null;
 
@@ -131,6 +136,8 @@ export function ProjectsModal() {
     >
       <div
         className="projects-dialog"
+        ref={dialogRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-labelledby="projects-modal-title"

@@ -7,7 +7,7 @@
   justify-content: center;
   padding: var(--space-4);
   box-sizing: border-box;
-  background: rgba(0, 0, 0, 0.56);
+  background: var(--modal-backdrop);
   -webkit-backdrop-filter: blur(8px);
   backdrop-filter: blur(8px);
   touch-action: manipulation;
@@ -161,13 +161,14 @@
 }
 
 .projects-btn-danger {
-  background: #d94141;
+  background: var(--danger-solid);
   color: #ffffff;
   padding: 0 var(--space-3);
 }
 
 .projects-btn-danger:hover:not(:disabled) {
-  background: #c53434;
+  background: var(--danger-solid);
+  filter: brightness(0.92);
 }
 
 .projects-body {
@@ -344,8 +345,8 @@
 }
 
 .project-icon-btn-danger:hover:not(:disabled) {
-  color: #f06a6a;
-  background: rgba(217, 65, 65, 0.14);
+  color: var(--danger);
+  background: var(--danger-tint);
 }
 
 .project-delete-confirm-row {

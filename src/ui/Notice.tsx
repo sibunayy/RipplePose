@@ -25,13 +25,12 @@ export function Notice() {
   const dismiss = useNotice((s) => s.dismiss);
   const dismissUpdate = useNotice((s) => s.dismissUpdate);
   const shown = pickNotice({ message, action, sticky, update });
-  if (!shown) return null;
   return (
     <Toast
-      message={shown.message}
-      onDismiss={shown.isUpdate ? dismissUpdate : dismiss}
-      action={shown.action}
-      sticky={shown.sticky}
+      message={shown?.message ?? null}
+      onDismiss={shown?.isUpdate ? dismissUpdate : dismiss}
+      action={shown?.action}
+      sticky={shown?.sticky}
     />
   );
 }

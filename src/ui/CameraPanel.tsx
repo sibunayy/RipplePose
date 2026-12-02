@@ -399,6 +399,16 @@ export function CameraPanel() {
             onClick={() => setDofAction({ enabled: !camera.dof.enabled })}
           />
         </label>
+        {isPerspective && !dofAllowed && (
+          <button
+            type="button"
+            className="btn btn-quiet studio-cta"
+            data-testid="btn-switch-quality"
+            onClick={() => useUi.getState().setSettingsModalOpen(true)}
+          >
+            Switch Quality…
+          </button>
+        )}
 
         <button
           type="button"
