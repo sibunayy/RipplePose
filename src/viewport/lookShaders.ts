@@ -66,7 +66,11 @@ export class NormalDepthPass {
     camera: THREE.Camera,
     cache: LookMaterialCache,
     look: LookState,
-    opts?: { hideBackdrops?: boolean },
+    opts?: {
+      hideBackdrops?: boolean;
+      isolateObjectId?: string | null;
+      isolation?: 'occluded' | 'full';
+    },
   ): void {
     const prevTarget = gl.getRenderTarget();
     const prevClearColor = gl.getClearColor(new THREE.Color());
@@ -88,6 +92,8 @@ export class NormalDepthPass {
           hideBackdrops: opts?.hideBackdrops,
           forceNormalPass: true,
           overrideBackground: null,
+          isolateObjectId: opts?.isolateObjectId,
+          isolation: opts?.isolation,
         },
         () => {
           gl.render(scene, camera);
@@ -118,6 +124,9 @@ uniform float uAspect;
 uniform float uOrthoHeight;
 uniform float uRadius;
 uniform float uIntensity;
+uniform vec2 uFullUvOffset;
+uniform vec2 uFullUvScale;
+uniform vec2 uTilePixelOrigin;
 varying vec2 vUv;
 
 float linearizeDepth(float d, float nearClip, float farClip, float isOrtho) {
@@ -133,7 +142,8 @@ float ign(vec2 p) {
 }
 
 vec3 reconstructViewPos(vec2 uv, float viewZ) {
-  vec2 ndc = uv * 2.0 - 1.0;
+  vec2 fullUv = uFullUvOffset + uv * uFullUvScale;
+  vec2 ndc = fullUv * 2.0 - 1.0;
   if (uIsOrtho > 0.5) {
     float halfH = uOrthoHeight * 0.5;
     float halfW = halfH * uAspect;
@@ -143,17 +153,20 @@ vec3 reconstructViewPos(vec2 uv, float viewZ) {
 }
 
 vec2 projectToUv(vec3 viewPos) {
+  vec2 fullUv;
   if (uIsOrtho > 0.5) {
     float halfH = max(0.0001, uOrthoHeight * 0.5);
     float halfW = max(0.0001, halfH * uAspect);
-    return vec2(viewPos.x / halfW, viewPos.y / halfH) * 0.5 + 0.5;
+    fullUv = vec2(viewPos.x / halfW, viewPos.y / halfH) * 0.5 + 0.5;
+  } else {
+    float z = max(0.001, -viewPos.z);
+    vec2 ndc = vec2(
+      viewPos.x / (z * uTanHalfFov * uAspect),
+      viewPos.y / (z * uTanHalfFov)
+    );
+    fullUv = ndc * 0.5 + 0.5;
   }
-  float z = max(0.001, -viewPos.z);
-  vec2 ndc = vec2(
-    viewPos.x / (z * uTanHalfFov * uAspect),
-    viewPos.y / (z * uTanHalfFov)
-  );
-  return ndc * 0.5 + 0.5;
+  return (fullUv - uFullUvOffset) / max(uFullUvScale, vec2(0.00001));
 }
 
 void main() {
@@ -172,7 +185,7 @@ void main() {
   vec3 tangent = normalize(cross(upVec, normal));
   vec3 bitangent = cross(normal, tangent);
 
-  float randAngle = ign(gl_FragCoord.xy) * 6.2831853;
+  float randAngle = ign(gl_FragCoord.xy + uTilePixelOrigin) * 6.2831853;
   float bias = max(0.008, viewZ * 0.005);
   float occlusion = 0.0;
 
@@ -253,16 +266,25 @@ void main() {
 }
 `;
 
+export interface SsaoTileInfo {
+  fullUvOffset: [number, number];
+  fullUvScale: [number, number];
+  tilePixelOrigin: [number, number];
+}
+
 export class SsaoPass {
   private readonly aoRT: THREE.WebGLRenderTarget;
   private readonly blurRT: THREE.WebGLRenderTarget;
   private readonly aoMaterial: THREE.ShaderMaterial;
   private readonly blurMaterial: THREE.ShaderMaterial;
   private readonly quad: FullScreenQuad;
+  private fullRes: boolean;
 
-  constructor(width = 1, height = 1) {
-    const hw = Math.max(1, Math.floor(width * 0.5));
-    const hh = Math.max(1, Math.floor(height * 0.5));
+  constructor(width = 1, height = 1, fullRes = false) {
+    this.fullRes = fullRes;
+    const scale = fullRes ? 1 : 0.5;
+    const hw = Math.max(1, Math.floor(width * scale));
+    const hh = Math.max(1, Math.floor(height * scale));
 
     const rtOpts: THREE.RenderTargetOptions = {
       format: THREE.RGBAFormat,
@@ -288,6 +310,9 @@ export class SsaoPass {
         uOrthoHeight: { value: 4.0 },
         uRadius: { value: 0.3 },
         uIntensity: { value: 0.5 },
+        uFullUvOffset: { value: new THREE.Vector2(0, 0) },
+        uFullUvScale: { value: new THREE.Vector2(1, 1) },
+        uTilePixelOrigin: { value: new THREE.Vector2(0, 0) },
       },
       vertexShader: FULLSCREEN_VERT,
       fragmentShader: SSAO_FRAG,
@@ -317,9 +342,13 @@ export class SsaoPass {
     return this.blurRT.texture;
   }
 
-  setSize(width: number, height: number): void {
-    const hw = Math.max(1, Math.floor(width * 0.5));
-    const hh = Math.max(1, Math.floor(height * 0.5));
+  setSize(width: number, height: number, fullRes?: boolean): void {
+    if (fullRes !== undefined) {
+      this.fullRes = fullRes;
+    }
+    const scale = this.fullRes ? 1 : 0.5;
+    const hw = Math.max(1, Math.floor(width * scale));
+    const hh = Math.max(1, Math.floor(height * scale));
     if (this.aoRT.width !== hw || this.aoRT.height !== hh) {
       this.aoRT.setSize(hw, hh);
       this.blurRT.setSize(hw, hh);
@@ -333,6 +362,7 @@ export class SsaoPass {
     normalDepth: NormalDepthPass,
     camera: THREE.Camera,
     ssaoSettings: SsaoSettings,
+    tileInfo?: SsaoTileInfo,
   ): THREE.Texture {
     const isOrtho = (camera as THREE.OrthographicCamera).isOrthographicCamera ? 1.0 : 0.0;
     const near = (camera as THREE.PerspectiveCamera).near ?? 0.1;
@@ -346,6 +376,16 @@ export class SsaoPass {
     aoU.uIsOrtho!.value = isOrtho;
     aoU.uRadius!.value = ssaoSettings.radius;
     aoU.uIntensity!.value = ssaoSettings.intensity;
+
+    if (tileInfo) {
+      (aoU.uFullUvOffset!.value as THREE.Vector2).set(tileInfo.fullUvOffset[0], tileInfo.fullUvOffset[1]);
+      (aoU.uFullUvScale!.value as THREE.Vector2).set(tileInfo.fullUvScale[0], tileInfo.fullUvScale[1]);
+      (aoU.uTilePixelOrigin!.value as THREE.Vector2).set(tileInfo.tilePixelOrigin[0], tileInfo.tilePixelOrigin[1]);
+    } else {
+      (aoU.uFullUvOffset!.value as THREE.Vector2).set(0, 0);
+      (aoU.uFullUvScale!.value as THREE.Vector2).set(1, 1);
+      (aoU.uTilePixelOrigin!.value as THREE.Vector2).set(0, 0);
+    }
 
     if (isOrtho > 0.5) {
       const ortho = camera as THREE.OrthographicCamera;
@@ -573,6 +613,9 @@ export const FinishShader = {
     uGrain: { value: 0.0 },
     uTime: { value: 0.0 },
     uUseAlphaMask: { value: 0.0 },
+    uFullUvOffset: { value: new THREE.Vector2(0, 0) },
+    uFullUvScale: { value: new THREE.Vector2(1, 1) },
+    uTilePixelOrigin: { value: new THREE.Vector2(0, 0) },
   },
   vertexShader: FULLSCREEN_VERT,
   fragmentShader: /* glsl */ `
@@ -591,6 +634,9 @@ uniform float uVignette;
 uniform float uGrain;
 uniform float uTime;
 uniform float uUseAlphaMask;
+uniform vec2 uFullUvOffset;
+uniform vec2 uFullUvScale;
+uniform vec2 uTilePixelOrigin;
 varying vec2 vUv;
 
 float luma(vec3 c) {
@@ -605,6 +651,7 @@ float hash12(vec2 p) {
 
 void main() {
   vec2 texel = 1.0 / max(uResolution, vec2(1.0));
+  vec2 fullUv = uFullUvOffset + vUv * uFullUvScale;
   vec4 center = texture2D(tDiffuse, vUv);
   vec3 col = center.rgb;
 
@@ -623,10 +670,10 @@ void main() {
 
   // 2. Radial chromatic aberration
   if (uChromaticAberration > 0.001) {
-    vec2 fromCenter = vUv - 0.5;
+    vec2 fromCenter = fullUv - 0.5;
     float dist = length(fromCenter);
     vec2 dir = dist > 0.0001 ? fromCenter / dist : vec2(0.0);
-    vec2 offset = dir * dist * uChromaticAberration * 0.012;
+    vec2 offset = (dir * dist * uChromaticAberration * 0.012) / max(uFullUvScale, vec2(0.00001));
     float r = texture2D(tDiffuse, clamp(vUv + offset, 0.0, 1.0)).r;
     float b = texture2D(tDiffuse, clamp(vUv - offset, 0.0, 1.0)).b;
     col = vec3(r, col.g, b);
@@ -645,14 +692,14 @@ void main() {
 
   // 4. Radial vignette
   if (uVignette > 0.001) {
-    vec2 d = (vUv - 0.5) * 1.41421356;
+    vec2 d = (fullUv - 0.5) * 1.41421356;
     float vig = 1.0 - smoothstep(0.35, 1.25, length(d)) * clamp(uVignette, 0.0, 1.0) * 0.85;
     col *= vig;
   }
 
   // 5. Luma-weighted monochrome film grain
   if (uGrain > 0.001) {
-    float noise = hash12(gl_FragCoord.xy + vec2(uTime * 13.7, uTime * 7.3)) - 0.5;
+    float noise = hash12(gl_FragCoord.xy + uTilePixelOrigin + vec2(uTime * 13.7, uTime * 7.3)) - 0.5;
     float midWeight = 1.0 - abs(clamp(luma(col), 0.0, 1.0) * 2.0 - 1.0) * 0.4;
     col += vec3(noise * uGrain * 0.14 * midWeight);
   }

@@ -1,13 +1,17 @@
 import { useEffect } from 'react';
+import { useProjects } from '../persist/projects';
 import { useScene } from '../store/sceneStore';
 import { Viewport } from '../viewport/Viewport';
 import { getViewportBridge, onViewportContextMenu } from '../viewport/viewportBridge';
 import { BottomSheet } from './BottomSheet';
 import { ContextMenu } from './ContextMenu';
-import { IconExitFocus } from './icons';
+import { ExportModal } from './ExportModal';
+import { IconExitFocus, ProjectsIcon } from './icons';
 import { InspectorPanel, InspectorTabContent, InspectorTabs, TAB_LABELS } from './InspectorPanel';
+import { ProjectsModal } from './ProjectsModal';
 import { BottomToolbar, IconButton, ToolRail } from './ToolRail';
 import { matchShotToFreeAction, setCameraModeAction } from './actions';
+import { openProjectsModalAction } from './projectActions';
 import { useLayout } from './useLayout';
 import { useShortcuts } from './useShortcuts';
 import { useUi } from './uiStore';
@@ -52,6 +56,9 @@ export function AppShell() {
   const cameraMode = useUi((s) => s.cameraMode);
   const objects = useScene((s) => s.doc.objects);
   const lights = useScene((s) => s.doc.lighting.lights);
+  const projects = useProjects((s) => s.projects);
+  const activeProjectId = useProjects((s) => s.activeId);
+  const activeProjectName = projects.find((p) => p.id === activeProjectId)?.name ?? 'Untitled Scene';
   const attachingProp = attachingPropId ? objects[attachingPropId] : undefined;
   const activeLight = lights.find((l) => l.id === selectedLightId) ?? lights[0];
   const wide = layout === 'wide';
@@ -67,7 +74,22 @@ export function AppShell() {
       {wide && !focus && <ToolRail />}
       <div className="stage">
         <Viewport />
-        {!focus && <h1 className="app-title">RipplePose</h1>}
+        {!focus && (
+          <div className="stage-topbar">
+            <h1 className="sr-only">RipplePose</h1>
+            <button
+              type="button"
+              className="projects-pill"
+              data-testid="btn-projects"
+              title="Projects"
+              aria-label={`Projects: ${activeProjectName}`}
+              onClick={() => openProjectsModalAction()}
+            >
+              <ProjectsIcon />
+              <span className="projects-pill-name">{activeProjectName}</span>
+            </button>
+          </div>
+        )}
         {attachingProp && (
           <div className="attach-banner" role="status" data-testid="attach-banner">
             <span className="attach-banner-text">
@@ -144,6 +166,8 @@ export function AppShell() {
         </IconButton>
       )}
       <ContextMenu />
+      <ExportModal />
+      <ProjectsModal />
     </main>
   );
 }

@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import type { Quat, Vec3 } from '../doc/types';
+import type { ExportProgress } from '../export/types';
 import type { HumanBone } from '../rig/humanBones';
 
 export type SheetSnap = 'closed' | 'peek' | 'full';
@@ -57,6 +58,12 @@ interface UiState {
   transparentPng: boolean;
   /** True while a Quick Save PNG export is running, for the button's busy state. */
   exportingPng: boolean;
+  /** Phase 6 export dialog open. Ephemeral, never saved. */
+  exportModalOpen: boolean;
+  /** Phase 6 projects browser open. Ephemeral, never saved. */
+  projectsModalOpen: boolean;
+  /** Live progress of a running Phase 6 export; null when idle. Ephemeral, never saved. */
+  exportJob: ExportProgress | null;
   setFocusMode: (on: boolean) => void;
   setPanelOpen: (open: boolean) => void;
   setSheet: (s: SheetSnap) => void;
@@ -74,6 +81,9 @@ interface UiState {
   setFreeCamera: (cam: FreeCameraState | null) => void;
   setTransparentPng: (v: boolean) => void;
   setExportingPng: (v: boolean) => void;
+  setExportModalOpen: (open: boolean) => void;
+  setProjectsModalOpen: (open: boolean) => void;
+  setExportJob: (job: ExportProgress | null) => void;
 }
 
 /** View-only UI state: never saved, never in undo history. */
@@ -93,6 +103,9 @@ export const useUi = create<UiState>((set) => ({
   freeCamera: null,
   transparentPng: false,
   exportingPng: false,
+  exportModalOpen: false,
+  projectsModalOpen: false,
+  exportJob: null,
   setFocusMode: (focusMode) => set({ focusMode, menu: null }),
   setPanelOpen: (panelOpen) => set({ panelOpen }),
   setSheet: (sheet) => set({ sheet }),
@@ -123,4 +136,9 @@ export const useUi = create<UiState>((set) => ({
   setFreeCamera: (freeCamera) => set({ freeCamera }),
   setTransparentPng: (transparentPng) => set({ transparentPng }),
   setExportingPng: (exportingPng) => set({ exportingPng }),
+  setExportModalOpen: (exportModalOpen) =>
+    set(exportModalOpen ? { exportModalOpen, projectsModalOpen: false } : { exportModalOpen }),
+  setProjectsModalOpen: (projectsModalOpen) =>
+    set(projectsModalOpen ? { projectsModalOpen, exportModalOpen: false } : { projectsModalOpen }),
+  setExportJob: (exportJob) => set({ exportJob }),
 }));

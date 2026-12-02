@@ -23,6 +23,32 @@ export function getObjectLookRole(obj: THREE.Object3D): LookRole {
   return 'subject';
 }
 
+/** Walks up the parent chain checking `userData.sceneObjectId`, returning `null` if absent. */
+export function getObjectSceneId(obj: THREE.Object3D): string | null {
+  let cur: THREE.Object3D | null = obj;
+  while (cur) {
+    const id = cur.userData?.sceneObjectId;
+    if (typeof id === 'string' && id.length > 0) {
+      return id;
+    }
+    cur = cur.parent;
+  }
+  return null;
+}
+
+/** Walks up the parent chain checking `userData.exportRole`, returning `null` if absent. */
+export function getObjectExportRole(obj: THREE.Object3D): string | null {
+  let cur: THREE.Object3D | null = obj;
+  while (cur) {
+    const role = cur.userData?.exportRole;
+    if (typeof role === 'string' && role.length > 0) {
+      return role;
+    }
+    cur = cur.parent;
+  }
+  return null;
+}
+
 const BACKDROP_CLAY_LUMINANCE = 0.72;
 
 function getMaterialSide(mat: THREE.Material | undefined): THREE.Side {
@@ -61,6 +87,10 @@ export class LookMaterialCache {
   private readonly toonMaterials = new Map<string, THREE.MeshToonMaterial>();
   private readonly silhouetteMaterials = new Map<THREE.Side, THREE.MeshBasicMaterial>();
   private readonly normalMaterials = new Map<string, THREE.MeshNormalMaterial>();
+  private readonly holdoutMaterials = new Map<THREE.Side, THREE.MeshBasicMaterial>();
+  private readonly lightingMaterials = new Map<THREE.Side, THREE.MeshStandardMaterial>();
+  private readonly shadowOnlyMaterials = new Map<THREE.Side, THREE.ShadowMaterial>();
+  private readonly colourIdMaterials = new Map<string, THREE.MeshBasicMaterial>();
 
   constructor() {
     // 4-band cel gradient in RGBAFormat + UnsignedByteType + NearestFilter for universal WebGL2 Safari support
@@ -149,17 +179,92 @@ export class LookMaterialCache {
     return mat;
   }
 
+  getHoldoutMaterial(origMat?: THREE.Material): THREE.MeshBasicMaterial {
+    const side = getMaterialSide(origMat);
+    let mat = this.holdoutMaterials.get(side);
+    if (!mat) {
+      mat = new THREE.MeshBasicMaterial({
+        colorWrite: false,
+        depthWrite: true,
+        depthTest: true,
+        side,
+      });
+      this.holdoutMaterials.set(side, mat);
+    }
+    return mat;
+  }
+
+  getLightingMaterial(origMat?: THREE.Material): THREE.MeshStandardMaterial {
+    const side = getMaterialSide(origMat);
+    let mat = this.lightingMaterials.get(side);
+    if (!mat) {
+      mat = new THREE.MeshStandardMaterial({
+        color: '#ffffff',
+        roughness: 0.9,
+        metalness: 0,
+        side,
+      });
+      this.lightingMaterials.set(side, mat);
+    }
+    return mat;
+  }
+
+  getShadowOnlyMaterial(origMat?: THREE.Material): THREE.ShadowMaterial {
+    const side = getMaterialSide(origMat);
+    let mat = this.shadowOnlyMaterials.get(side);
+    if (!mat) {
+      mat = new THREE.ShadowMaterial({
+        transparent: false,
+        depthWrite: true,
+        side,
+        toneMapped: false,
+      });
+      mat.onBeforeCompile = (shader) => {
+        shader.fragmentShader = shader.fragmentShader.replace(
+          'gl_FragColor = vec4( color, opacity * ( 1.0 - getShadowMask() ) );',
+          'gl_FragColor = vec4( vec3( getShadowMask() ), 1.0 );',
+        );
+      };
+      mat.customProgramCacheKey = () => 'ripplepose-shadow-only-v1';
+      this.shadowOnlyMaterials.set(side, mat);
+    }
+    return mat;
+  }
+
+  getColourIdMaterial(hex: string, origMat?: THREE.Material): THREE.MeshBasicMaterial {
+    const side = getMaterialSide(origMat);
+    const key = `${hex}|${side}`;
+    let mat = this.colourIdMaterials.get(key);
+    if (!mat) {
+      mat = new THREE.MeshBasicMaterial({
+        color: hex,
+        toneMapped: false,
+        side,
+      });
+      this.colourIdMaterials.set(key, mat);
+    }
+    return mat;
+  }
+
   dispose(): void {
     for (const m of this.claySubjectMaterials.values()) m.dispose();
     for (const m of this.clayBackdropMaterials.values()) m.dispose();
     for (const m of this.toonMaterials.values()) m.dispose();
     for (const m of this.silhouetteMaterials.values()) m.dispose();
     for (const m of this.normalMaterials.values()) m.dispose();
+    for (const m of this.holdoutMaterials.values()) m.dispose();
+    for (const m of this.lightingMaterials.values()) m.dispose();
+    for (const m of this.shadowOnlyMaterials.values()) m.dispose();
+    for (const m of this.colourIdMaterials.values()) m.dispose();
     this.claySubjectMaterials.clear();
     this.clayBackdropMaterials.clear();
     this.toonMaterials.clear();
     this.silhouetteMaterials.clear();
     this.normalMaterials.clear();
+    this.holdoutMaterials.clear();
+    this.lightingMaterials.clear();
+    this.shadowOnlyMaterials.clear();
+    this.colourIdMaterials.clear();
     this.toonGradient.dispose();
   }
 }
@@ -169,17 +274,51 @@ export interface LookOverrideOptions {
   hideBackdrops?: boolean;
   forceNormalPass?: boolean;
   overrideBackground?: THREE.Color | null | undefined;
+  isolateObjectId?: string | null;
+  isolation?: 'occluded' | 'full';
+  exportPass?: 'shadows' | 'lighting' | 'colour-id' | null;
+  colourIdMap?: Map<string, string>;
 }
 
 function resolveOverrideMaterial(
   origMat: THREE.Material,
   role: LookRole,
+  exportRole: string | null,
+  sceneId: string | null,
   look: LookState,
   cache: LookMaterialCache,
   forceNormalPass: boolean,
+  isOccluder: boolean,
+  exportPass: 'shadows' | 'lighting' | 'colour-id' | null,
+  colourIdMap: Map<string, string> | undefined,
 ): THREE.Material {
+  if (isOccluder) {
+    return cache.getHoldoutMaterial(origMat);
+  }
   if (forceNormalPass || look.style === 'normals') {
     return cache.getNormalMaterial(origMat);
+  }
+  if (exportPass === 'shadows') {
+    if (role === 'subject' || role === 'backdrop' || exportRole === 'shadowCatcher') {
+      return cache.getShadowOnlyMaterial(origMat);
+    }
+    return origMat;
+  }
+  if (exportPass === 'lighting') {
+    if (role === 'subject' || role === 'backdrop') {
+      return cache.getLightingMaterial(origMat);
+    }
+    return origMat;
+  }
+  if (exportPass === 'colour-id') {
+    if (role === 'subject') {
+      const hex = (sceneId && colourIdMap?.get(sceneId)) ?? '#000000';
+      return cache.getColourIdMaterial(hex, origMat);
+    }
+    if (role === 'backdrop') {
+      return cache.getColourIdMaterial('#1a1a1a', origMat);
+    }
+    return origMat;
   }
   if (look.style === 'clay') {
     return cache.getClayMaterial(look.clayColor, role === 'backdrop', origMat);
@@ -201,6 +340,11 @@ export function withLookOverrides<T>(
   fn: () => T,
 ): T {
   const forceNormalPass = Boolean(opts.forceNormalPass);
+  const isolateObjectId = opts.isolateObjectId ?? null;
+  const isolation = opts.isolation ?? 'full';
+  const exportPass = opts.exportPass ?? null;
+  const colourIdMap = opts.colourIdMap;
+
   const hideHelpers = Boolean(
     opts.hideHelpers ||
       forceNormalPass ||
@@ -212,6 +356,8 @@ export function withLookOverrides<T>(
   const hideBackdrops = Boolean(opts.hideBackdrops || look.style === 'silhouette');
   const shouldSwapMaterial =
     forceNormalPass ||
+    exportPass !== null ||
+    (isolateObjectId !== null && isolation === 'occluded') ||
     look.style === 'normals' ||
     look.style === 'clay' ||
     look.style === 'toon' ||
@@ -219,12 +365,20 @@ export function withLookOverrides<T>(
 
   const savedVisibility: Array<{ obj: THREE.Object3D; visible: boolean }> = [];
   const savedMaterials: Array<{ mesh: THREE.Mesh; material: THREE.Material | THREE.Material[] }> = [];
+  const savedRenderOrders: Array<{ obj: THREE.Object3D; renderOrder: number }> = [];
   const hasBgOverride = opts.overrideBackground !== undefined;
   const prevBackground = scene.background;
 
   scene.traverse((obj) => {
     const role = getObjectLookRole(obj);
-    if ((role === 'helper' && hideHelpers) || (role === 'backdrop' && hideBackdrops)) {
+    const exportRole = getObjectExportRole(obj);
+
+    if (exportPass === 'shadows' && exportRole === 'shadowCatcher') {
+      if (!obj.visible) {
+        savedVisibility.push({ obj, visible: obj.visible });
+        obj.visible = true;
+      }
+    } else if ((role === 'helper' && hideHelpers) || (role === 'backdrop' && hideBackdrops)) {
       if (obj.visible) {
         savedVisibility.push({ obj, visible: obj.visible });
         obj.visible = false;
@@ -232,15 +386,67 @@ export function withLookOverrides<T>(
       return;
     }
 
+    const sceneId = role === 'subject' ? getObjectSceneId(obj) : null;
+    // Only objects tagged with a real, different sceneObjectId count as "other subjects".
+    // Untagged objects (the scene root itself, plain groups) must never be hidden or
+    // swapped to holdout — getObjectLookRole defaults to 'subject' for them.
+    const isOtherSubject = Boolean(
+      isolateObjectId && role === 'subject' && sceneId !== null && sceneId !== isolateObjectId,
+    );
+
+    if (isOtherSubject && isolation === 'full') {
+      if (obj.visible) {
+        savedVisibility.push({ obj, visible: obj.visible });
+        obj.visible = false;
+      }
+      return;
+    }
+
+    const isOccluder = isOtherSubject && isolation === 'occluded';
+
     if (shouldSwapMaterial && obj.visible && (obj as THREE.Mesh).isMesh) {
       const mesh = obj as THREE.Mesh;
+      if (isOccluder) {
+        savedRenderOrders.push({ obj: mesh, renderOrder: mesh.renderOrder });
+        mesh.renderOrder = -1;
+      }
       const orig = mesh.material;
       if (Array.isArray(orig)) {
-        savedMaterials.push({ mesh, material: orig });
-        mesh.material = orig.map((m) => resolveOverrideMaterial(m, role, look, cache, forceNormalPass));
+        const next = orig.map((m) =>
+          resolveOverrideMaterial(
+            m,
+            role,
+            exportRole,
+            sceneId,
+            look,
+            cache,
+            forceNormalPass,
+            isOccluder,
+            exportPass,
+            colourIdMap,
+          ),
+        );
+        if (next.some((m, idx) => m !== orig[idx])) {
+          savedMaterials.push({ mesh, material: orig });
+          mesh.material = next;
+        }
       } else if (orig) {
-        savedMaterials.push({ mesh, material: orig });
-        mesh.material = resolveOverrideMaterial(orig, role, look, cache, forceNormalPass);
+        const next = resolveOverrideMaterial(
+          orig,
+          role,
+          exportRole,
+          sceneId,
+          look,
+          cache,
+          forceNormalPass,
+          isOccluder,
+          exportPass,
+          colourIdMap,
+        );
+        if (next !== orig) {
+          savedMaterials.push({ mesh, material: orig });
+          mesh.material = next;
+        }
       }
     }
   });
@@ -254,6 +460,10 @@ export function withLookOverrides<T>(
   } finally {
     if (hasBgOverride) {
       scene.background = prevBackground;
+    }
+    for (let i = savedRenderOrders.length - 1; i >= 0; i -= 1) {
+      const entry = savedRenderOrders[i]!;
+      entry.obj.renderOrder = entry.renderOrder;
     }
     for (let i = savedMaterials.length - 1; i >= 0; i -= 1) {
       const entry = savedMaterials[i]!;

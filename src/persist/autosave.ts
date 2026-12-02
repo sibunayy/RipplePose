@@ -46,17 +46,22 @@ export function loadAutosaveWithTimeout(ms = LOAD_TIMEOUT_MS) {
   return withTimeout(loadAutosave(), ms, 'Loading your saved work');
 }
 
-export async function loadAutosave(): Promise<{ doc: SceneDoc; notice?: string }> {
+export async function loadAutosave(): Promise<{ doc: SceneDoc; notice?: string; fromAutosave?: boolean }> {
   const raw = await get(AUTOSAVE_KEY);
   if (raw === undefined) return { doc: createDefaultDoc() };
   const parsed = parseSceneDoc(raw);
-  if (parsed.ok) return { doc: parsed.doc };
+  if (parsed.ok) return { doc: parsed.doc, fromAutosave: true };
   try {
     await set(`${CORRUPT_PREFIX}${Date.now()}`, raw);
   } catch {
     // Backup is best-effort; still start fresh.
   }
   return { doc: createDefaultDoc(), notice: CORRUPT_NOTICE };
+}
+
+export async function saveAutosave(doc: SceneDoc): Promise<void> {
+  await withTimeout(set(AUTOSAVE_KEY, doc), WRITE_TIMEOUT_MS, 'Saving');
+  requestPersistOnce();
 }
 
 let persistRequested = false;
@@ -75,7 +80,11 @@ function requestPersistOnce(): void {
   }
 }
 
-export function startAutosave(store: AutosaveStore): { flush(): Promise<void>; stop(): void } {
+export interface StartAutosaveOptions {
+  onSaved?: (doc: SceneDoc) => void;
+}
+
+export function startAutosave(store: AutosaveStore, opts?: StartAutosaveOptions): { flush(): Promise<void>; stop(): void } {
   let savedRevision = store.getState().revision;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let chain: Promise<void> = Promise.resolve();
@@ -87,12 +96,16 @@ export function startAutosave(store: AutosaveStore): { flush(): Promise<void>; s
     if (revision === savedRevision) return chain;
     savedRevision = revision;
     chain = chain
-      .then(() => withTimeout(set(AUTOSAVE_KEY, doc), WRITE_TIMEOUT_MS, 'Saving'))
+      .then(() => saveAutosave(doc))
       .then(() => {
-        requestPersistOnce();
         if (failed) {
           failed = false;
           if (useNotice.getState().message === SAVE_FAILED_NOTICE) useNotice.getState().dismiss();
+        }
+        try {
+          opts?.onSaved?.(doc);
+        } catch (err) {
+          console.warn('Autosave onSaved callback failed', err);
         }
       })
       .catch((e) => {

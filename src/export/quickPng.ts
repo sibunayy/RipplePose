@@ -1,4 +1,4 @@
-import { isMobileUA } from '../platform/quality';
+import { shareOrDownloadFile } from './shareFile';
 
 export interface PixelCropRect {
   x: number;
@@ -116,11 +116,6 @@ export function makePngFilename(date: Date = new Date()): string {
   return `ripplepose-${yyyy}${mm}${dd}-${hh}${mi}${ss}.png`;
 }
 
-function isMobileSharePreferred(): boolean {
-  if (typeof navigator === 'undefined') return false;
-  return isMobileUA(navigator.userAgent ?? '', navigator.maxTouchPoints ?? 0);
-}
-
 /**
  * Shares a PNG on touch/mobile devices via the native Share Sheet when supported,
  * or falls back to a standard `<a download>` trigger on desktop or unsupported browsers.
@@ -129,48 +124,5 @@ export async function shareOrDownloadPng(
   blob: Blob,
   filename: string = makePngFilename(),
 ): Promise<'shared' | 'cancelled' | 'downloaded'> {
-  if (
-    isMobileSharePreferred() &&
-    typeof navigator !== 'undefined' &&
-    typeof navigator.share === 'function' &&
-    typeof navigator.canShare === 'function' &&
-    typeof File === 'function'
-  ) {
-    const file = new File([blob], filename, { type: 'image/png' });
-    let canShare = false;
-    try {
-      canShare = navigator.canShare({ files: [file] });
-    } catch {
-      canShare = false;
-    }
-
-    if (canShare) {
-      try {
-        await navigator.share({ files: [file], title: 'RipplePose' });
-        return 'shared';
-      } catch (err) {
-        if (err && typeof err === 'object' && 'name' in err && (err as { name: unknown }).name === 'AbortError') {
-          return 'cancelled';
-        }
-        // Any other share failure falls back cleanly to download.
-      }
-    }
-  }
-
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement('a');
-  anchor.href = url;
-  anchor.download = filename;
-  anchor.rel = 'noopener';
-  anchor.style.display = 'none';
-  document.body?.appendChild(anchor);
-  try {
-    anchor.click();
-  } finally {
-    anchor.remove();
-    setTimeout(() => {
-      URL.revokeObjectURL(url);
-    }, 1000);
-  }
-  return 'downloaded';
+  return shareOrDownloadFile(blob, filename, 'image/png');
 }

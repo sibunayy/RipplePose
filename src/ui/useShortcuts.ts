@@ -68,6 +68,10 @@ export function useShortcuts(): void {
         } else if (key === 'v' && (e.shiftKey || !hasTextSelection())) {
           e.preventDefault();
           pasteCharacterPose();
+        } else if (key === 'e' && !e.shiftKey) {
+          e.preventDefault();
+          const ui = useUi.getState();
+          ui.setExportModalOpen(!ui.exportModalOpen);
         }
         return;
       }
@@ -121,6 +125,14 @@ export function useShortcuts(): void {
           break;
         case 'escape': {
           const ui = useUi.getState();
+          if (ui.exportModalOpen && !ui.exportJob) {
+            ui.setExportModalOpen(false);
+            return;
+          }
+          if (ui.projectsModalOpen) {
+            ui.setProjectsModalOpen(false);
+            return;
+          }
           if (ui.canvasTool !== 'pose') {
             ui.setCanvasTool('pose');
             return;

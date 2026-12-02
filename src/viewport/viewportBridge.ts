@@ -1,4 +1,5 @@
 import type * as THREE from 'three';
+import type { ExportCallbacks, ExportOptions, ExportResult } from '../export/types';
 import { useQuality, type Level } from '../platform/quality';
 import type { HitTarget, PointerSample } from '../input/gestureArbiter';
 import type { HumanBone } from '../rig/humanBones';
@@ -55,6 +56,8 @@ export interface ViewportBridge {
   captureThumbnail(width?: number, height?: number): string | null;
   /** Captures the active viewfinder region as a PNG blob (with optional transparent background). */
   capturePng?: (opts?: CapturePngOptions) => Promise<CapturePngResult | null>;
+  /** Renders a complete still image, layered PSD, or PNG-layer ZIP from the Shot Camera. */
+  runExport?: (options: ExportOptions, callbacks?: ExportCallbacks) => Promise<ExportResult>;
   /** Reports which Look post-processing passes are currently active. */
   getLookPipelineState?: () => LookPipelineState;
 }

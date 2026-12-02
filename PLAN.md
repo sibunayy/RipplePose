@@ -2,7 +2,7 @@
 
 This is the roadmap for building RipplePose from `SPEC.md`. It is written for you, not for programmers: each phase says what you'll be able to try, and each decision says why in one line. The step-by-step build instructions for the current phase live in `docs/superpowers/plans/`.
 
-**Status:** Phases 1 to 4 (Foundation, Posing, Scene, and Light & Camera) are built and live. Phase 5 (Look + Quick Save PNG) is built and ready for your iPad check at https://sibunayy.github.io/RipplePose/ once CI publishes it. Phase 6 (Export & Save) comes next, after your check. Older saves upgrade automatically when you open them — Phase 3 saves to Phase 4, and Phase 4 saves to Phase 5.
+**Status:** Phases 1 to 5 (Foundation, Posing, Scene, Light & Camera, and Look + Quick Save PNG) are built and live. Phase 6 (Export & Save) is built and waiting for your iPad check at https://sibunayy.github.io/RipplePose/ once CI publishes it. Phase 7 (Custom Assets) comes next. Older saves upgrade automatically when you open them — each earlier phase upgrades itself to the next.
 
 **Test link (after each phase):** https://sibunayy.github.io/RipplePose/
 Open it in Safari on your iPad, then *Share → Add to Home Screen* to use it like an app. The home-screen version keeps your work much more safely than a Safari tab (see "Your work is safe" below).

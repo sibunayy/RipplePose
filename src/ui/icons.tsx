@@ -538,3 +538,50 @@ export const CheckIcon = () => (
     <path d="m4.6 10.4 3.4 3.4 7.4-7.6" />
   </Glyph>
 );
+
+/* ---------- Phase 6 Save & Export: projects, layers, transfers ---------- */
+
+/** Folder holding a small 2×2 grid: the Projects browser. */
+export const ProjectsIcon = () => (
+  <Glyph>
+    <path d="M3.2 6.1a1.5 1.5 0 0 1 1.5-1.5h3l1.4 1.7h6.2a1.5 1.5 0 0 1 1.5 1.5v6.6a1.5 1.5 0 0 1-1.5 1.5H4.7a1.5 1.5 0 0 1-1.5-1.5z" />
+    <rect x="6.2" y="9.4" width="3" height="3" rx=".7" />
+    <rect x="10.8" y="9.4" width="3" height="3" rx=".7" />
+  </Glyph>
+);
+
+/** Stacked layers with an upward share arrow: open the layered Export dialog. */
+export const ExportLayersIcon = () => (
+  <Glyph>
+    <path d="m10 3.1 5.8 3-5.8 3-5.8-3z" />
+    <path d="m4.2 9.1 5.8 3 5.8-3" />
+    <path d="M10 13.2v4.6" />
+    <path d="m7.8 15.4 2.2-2.2 2.2 2.2" />
+  </Glyph>
+);
+
+/** Downward arrow into a tray: download a file. */
+export const DownloadIcon = () => (
+  <Glyph>
+    <path d="M10 3.4v8.2" />
+    <path d="m6.9 8.5 3.1 3.1 3.1-3.1" />
+    <path d="M3.6 13.4v1.9a1.4 1.4 0 0 0 1.4 1.4h10a1.4 1.4 0 0 0 1.4-1.4v-1.9" />
+  </Glyph>
+);
+
+/** Upward arrow from a tray: upload a file. */
+export const UploadIcon = () => (
+  <Glyph>
+    <path d="M10 11.6V3.4" />
+    <path d="m6.9 6.5 3.1-3.1 3.1 3.1" />
+    <path d="M3.6 13.4v1.9a1.4 1.4 0 0 0 1.4 1.4h10a1.4 1.4 0 0 0 1.4-1.4v-1.9" />
+  </Glyph>
+);
+
+/** Crisp × : dismiss a dialog or panel. */
+export const CloseIcon = () => (
+  <Glyph>
+    <path d="m5.4 5.4 9.2 9.2" />
+    <path d="m14.6 5.4-9.2 9.2" />
+  </Glyph>
+);

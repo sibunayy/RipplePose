@@ -31,7 +31,7 @@ export function EnvironmentBackdrop() {
     <>
       {env && <ambientLight color={env.meta.ambientTint} intensity={env.meta.ambientIntensity * moodScale} />}
       {env && env.group.children.length > 0 && <primitive object={env.group} />}
-      <mesh rotation-x={-Math.PI / 2} receiveShadow userData={{ lookRole: 'helper' }}>
+      <mesh rotation-x={-Math.PI / 2} receiveShadow userData={{ lookRole: 'helper', exportRole: 'shadowCatcher' }}>
         <planeGeometry args={[30, 30]} />
         <shadowMaterial transparent opacity={0.28} />
       </mesh>

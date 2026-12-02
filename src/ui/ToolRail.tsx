@@ -11,6 +11,7 @@ import {
   undo,
 } from './actions';
 import {
+  ExportLayersIcon,
   ExportPngIcon,
   FkIcon,
   IconAddFigure,
@@ -154,6 +155,14 @@ function ToolGroups({ compact = false }: { compact?: boolean }) {
           onClick={() => void saveQuickPngAction()}
         >
           <ExportPngIcon />
+        </IconButton>
+        <IconButton
+          label="Export PSD, ZIP & Layers"
+          tip="Export PSD, ZIP & Layers"
+          testId="btn-export"
+          onClick={() => useUi.getState().setExportModalOpen(true)}
+        >
+          <ExportLayersIcon />
         </IconButton>
       </div>
     </>

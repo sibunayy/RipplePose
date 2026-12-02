@@ -223,6 +223,8 @@ export function PropMesh({ objectId }: { objectId: string }) {
 
   useLayoutEffect(() => {
     if (!built || hidden) return;
+    built.group.userData.sceneObjectId = objectId;
+    built.group.userData.lookRole = 'subject';
     const doc = useScene.getState().doc;
     const obj = doc.objects[objectId];
     if (!obj || obj.kind !== 'prop') return;

@@ -35,7 +35,7 @@ import {
   updateLookAction,
   updatePostEffectsAction,
 } from './actions';
-import { ExportPngIcon, LookIcon, ResetIcon, TrashIcon } from './icons';
+import { ExportLayersIcon, ExportPngIcon, LookIcon, ResetIcon, TrashIcon } from './icons';
 import { notify } from './notify';
 import { useUi } from './uiStore';
 
@@ -239,6 +239,15 @@ export function LookPanel() {
           />
         </label>
         <p className="look-transparent-hint">Crops to your active viewfinder frame</p>
+        <button
+          type="button"
+          className="btn look-open-export-btn"
+          data-testid="look-open-export"
+          onClick={() => useUi.getState().setExportModalOpen(true)}
+        >
+          <ExportLayersIcon />
+          <span>Export PSD, ZIP &amp; Passes…</span>
+        </button>
       </div>
 
       {/* Built-in Look Presets */}

@@ -1,5 +1,42 @@
 # Changelog
 
+## Phase 6 — Export & Save
+
+### What's new
+
+- **A proper Export sheet.** A new **Export** button sits on the toolbar (⌘E on a Mac, Ctrl+E on Windows) and again as **"Export PSD, ZIP & Passes…"** in Studio → Look. It replaces the old one-tap Save PNG and gives you three choices: **Single Image** (PNG or JPG, with a **JPG quality** slider), **Layered PSD**, and **PNG Layers ZIP**. Every option renders at exactly your Viewfinder canvas size, so what you framed is what comes out.
+- **Bigger prints without blur.** Under **Scale & Resolution**, tap **1×**, **2×** or **4×**. The app re-renders the whole scene at the bigger size rather than stretching the picture, so a 4× export stays crisp and sharp.
+- **Transparent background** is there for all three formats, not just the old PNG save — handy for dropping artwork onto your own background in Procreate or Photoshop.
+- **One layer per object, lined up perfectly.** Turn on **Object Layers** and choose **Occluded** (each part hides behind the ones in front, exactly like the normal picture) or **Full** (each part shows completely, even the bits that would be hidden — great for painting over later). Layers arrive in order, front to back, and your **Outliner** groups become **folders** inside the PSD, with the **Backdrop** sitting neatly at the bottom.
+- **All 7 Extra Passes.** Tick **Line Art**, **Shadows Only**, **Ambient Occlusion**, **Lighting Only**, **Depth**, **Normals** or **Flat Colour-ID**. In a PSD, **Line Art**, **Shadows Only** and **Ambient Occlusion** arrive already set to **Multiply**, so you just paint or colour underneath and the lines and shading stay put. The other four (**Lighting Only**, **Depth**, **Normals**, **Flat Colour-ID**) are tucked away **hidden inside an "Extra Passes" folder** in the PSD, so your artwork still opens looking clean — turn them on from the Layers panel when you want them.
+- **Made for iPad memory.** The sheet shows a live estimate of how much memory the export needs before you start. If it's too big for your iPad, tap **Fit to iPad Safe Size** once and it resizes everything to something safe. A progress bar shows how far along it is, and **Cancel** stops it cleanly at any point.
+- **Straight to Procreate.** On iPad the finished file opens the **Share Sheet**, so you can tap **Procreate**, **Save Image** into Photos, or **Save to Files**. On a desktop browser it simply downloads.
+- **A real Projects gallery.** A new **Projects** button in the top bar shows the name of the scene you're working on and opens a tidy gallery of **thumbnail cards**, with the one you're in marked **Current**. From there you can start a **New Scene**, **Rename** a project right on its card, **Duplicate** it to try a variation, or delete it with a safe **2-tap Delete** (the button turns into **Confirm Delete** so you can't lose work by accident).
+- **Portable project files.** **Save .ripplepose** writes the whole scene — pose, props, lights, camera and Look — into a single file you can keep in Files, email to yourself, or open on another device with **Open .ripplepose**.
+- **Smooth upgrade:** everything you already saved quietly carries over. Your existing scene appears as your **first project** the first time you load Phase 6, with nothing lost.
+
+### Not done yet
+
+Coming in **Phase 7 — Custom Assets**: importing your own 3D models (VRM, GLB and Mixamo characters) and community pose and model libraries, so you're no longer limited to the built-in mannequin, animals and props. After that, **Phase 8** is the final polish pass.
+
+Known limits for now:
+
+- Very large **4×** exports with many object layers can be heavy on older iPads. If the memory estimate turns red, tap **Fit to iPad Safe Size** or drop to **2×**.
+- **PNG Layers ZIP** gives you one plain PNG per object, plus a folder for any Extra Passes you ticked. It carries no layer order, grouping or Multiply settings — those are PSD-only, so use **Layered PSD** for Procreate and Photoshop work.
+- **Flat Colour-ID** is meant for masking and selecting, so the colours are deliberately flat and unrelated to your Look.
+- Export renders at your Viewfinder size. Switch the Viewfinder to a bigger preset if you need a larger picture.
+
+### Try this on your iPad
+
+1. Open https://sibunayy.github.io/RipplePose/ on your iPad. Your old scene should already be waiting as your first project — tap **Projects** in the top bar to see its thumbnail card.
+2. Tap **Export** on the toolbar, then choose **Single Image**, pick **JPG** and drag **JPG quality** to taste. Tap **Scale & Resolution → 2×**, then export. The Share Sheet should appear — pick **Procreate** or **Save Image**.
+3. Go back into **Export**, choose **Layered PSD**, turn on **Object Layers** and pick **Full**, then tick **Line Art**, **Shadows Only** and **Ambient Occlusion**. Export and open it in Procreate — you should see a layer per object, your Outliner groups as folders, the Backdrop at the bottom, and the three passes already set to Multiply.
+4. Export the same thing again as **PNG Layers ZIP**, then unzip it in Files — you should get one PNG per object plus a folder of the Extra Passes you ticked.
+5. Tick **Lighting Only**, **Depth**, **Normals** and **Flat Colour-ID**, export a PSD, and open it — those four should be **hidden** inside an **Extra Passes** folder until you switch them on.
+6. Flip on **Transparent background** and export a **Single Image** PNG. It should open with no background at all.
+7. Tap **Fit to iPad Safe Size** at 4× to watch it snap back to a safe size, then start a big export and tap **Cancel** partway — it should stop straight away with no half-finished file saved.
+8. Go to **Projects**, tap **New Scene** to start fresh, then **Rename** it, **Duplicate** it, and try the 2-tap **Delete**. Finally tap **Save .ripplepose**, keep the file in Files, and open it again with **Open .ripplepose** — your scene should come back exactly as you left it.
+
 ## Phase 5 — Look (+ Quick Save PNG)
 
 ### What's new

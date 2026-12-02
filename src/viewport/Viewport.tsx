@@ -38,6 +38,7 @@ import { useUi } from '../ui/uiStore';
 import { createCameraRig, type CameraRig, type RigCamera } from './cameraRig';
 import { computeViewfinderRect, focalLengthToFovDeg } from './cameraMath';
 import { EnvironmentBackdrop } from './EnvironmentBackdrop';
+import { renderSceneExport } from './exportRenderer';
 import { gizmoRingDistance, hitGizmo } from './gizmoMath';
 import { HdriEnvironment } from './HdriEnvironment';
 import { beginIkHandleDrag, getActivePoleScreenPoint, getIkHandleScreenPoints, ikUi } from './ikDrag';
@@ -859,6 +860,18 @@ function Controller({ lookRenderHookRef }: { lookRenderHookRef: MutableRefObject
           height: crop.height,
           hasTransparentPixels: hasAnyTransparentPixel(pixels),
         };
+      },
+      runExport: (options, callbacks) => {
+        const { gl, scene, size: curSize } = get();
+        return renderSceneExport({
+          gl,
+          scene,
+          doc: useScene.getState().doc,
+          level: useQuality.getState().level,
+          viewportCss: { width: curSize.width, height: curSize.height },
+          options,
+          callbacks,
+        });
       },
     });
     return () => setViewportBridge(null);

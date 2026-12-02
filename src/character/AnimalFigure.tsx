@@ -140,6 +140,8 @@ export function AnimalFigure({ objectId }: { objectId: string }) {
     if (!inst || !species || hidden) return;
     const grp = groupRef.current;
     if (grp) {
+      grp.userData.sceneObjectId = objectId;
+      grp.userData.lookRole = 'subject';
       const m = worldMatrix(useScene.getState().doc, objectId, tmpMat);
       if (m) {
         m.decompose(tmpPos, tmpQuat, tmpScale);

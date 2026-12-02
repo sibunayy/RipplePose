@@ -158,6 +158,8 @@ export function Mannequin({ objectId }: { objectId: string }) {
   useLayoutEffect(() => {
     const grp = groupRef.current;
     if (!inst || !grp) return;
+    grp.userData.sceneObjectId = objectId;
+    grp.userData.lookRole = 'subject';
     const m = worldMatrix(useScene.getState().doc, objectId, tmpMat);
     if (m) {
       m.decompose(tmpPos, tmpQuat, tmpScale);

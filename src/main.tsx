@@ -2,7 +2,8 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { createDefaultDoc } from './doc/defaults';
-import { loadAutosaveWithTimeout, startAutosave } from './persist/autosave';
+import { startAutosave } from './persist/autosave';
+import { bootProjects, syncActiveProject } from './persist/projects';
 import { useScene } from './store/sceneStore';
 import { registerPwa } from './platform/pwa';
 import { installTestHooks } from './testHooks';
@@ -13,9 +14,9 @@ async function boot() {
   let notice: string | undefined;
   let canSave = true;
   try {
-    const loaded = await loadAutosaveWithTimeout();
+    const loaded = await bootProjects();
     useScene.getState().replaceDoc(loaded.doc);
-    notice = loaded.notice;
+    notice = loaded.notice ?? undefined;
   } catch {
     useScene.getState().replaceDoc(createDefaultDoc());
     canSave = false;
@@ -32,7 +33,13 @@ async function boot() {
     </StrictMode>,
   );
 
-  if (canSave) startAutosave(useScene);
+  if (canSave) {
+    startAutosave(useScene, {
+      onSaved: (savedDoc) => {
+        void syncActiveProject(savedDoc);
+      },
+    });
+  }
   registerPwa();
 }
 

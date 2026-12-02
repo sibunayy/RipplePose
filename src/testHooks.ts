@@ -1,3 +1,4 @@
+import { get } from 'idb-keyval';
 import type {
   AnimalSpecies,
   CameraProjection,
@@ -21,7 +22,19 @@ import type {
   Vec3,
   ViewportStyle,
 } from './doc/types';
+import { parseSceneDoc } from './doc/schema';
 import { characterIn } from './doc/types';
+import { makeExportFilename } from './export/shareFile';
+import type { ColourIdLegendEntry, ExportOptions } from './export/types';
+import { packProjectFile, unpackProjectFile } from './persist/projectFile';
+import {
+  createProject,
+  importProject,
+  projectDocKey,
+  switchProject,
+  useProjects,
+  type ProjectMeta,
+} from './persist/projects';
 import {
   addAnimal,
   addProp,
@@ -46,6 +59,7 @@ import {
   setSceneEnvironment,
 } from './ui/actions';
 import { useUi, type CameraMode, type CanvasTool } from './ui/uiStore';
+import { flushActiveProjectWithThumbnail } from './ui/projectActions';
 import type { HumanBone } from './rig/humanBones';
 import { useScene, type PoseMode, type Selection } from './store/sceneStore';
 import { getAnimalJointScreenPoints } from './character/AnimalFigure';
@@ -149,6 +163,22 @@ export interface RippleHooks {
     hasTransparentPixels: boolean;
     headerHex: string;
   } | null>;
+  runExportData(options: ExportOptions): Promise<{
+    width: number;
+    height: number;
+    layerCount: number;
+    byteLength: number;
+    filename: string;
+    mimeType: string;
+    bytes: number[];
+    colourIdLegend?: ColourIdLegendEntry[];
+  } | null>;
+  listProjects(): ProjectMeta[];
+  getActiveProjectId(): string | null;
+  createProject(name?: string): Promise<ProjectMeta>;
+  switchProject(id: string): Promise<boolean>;
+  exportProjectFileBytes(id?: string): Promise<{ filename: string; bytes: number[] } | null>;
+  importProjectFileBytes(bytes: number[]): Promise<{ ok: boolean; reason?: string; projectId?: string }>;
 }
 
 declare global {
@@ -348,6 +378,85 @@ export function installTestHooks(): void {
         hasTransparentPixels: res.hasTransparentPixels,
         headerHex,
       };
+    },
+    runExportData: async (options) => {
+      const res = await getViewportBridge()?.runExport?.(options);
+      if (!res) return null;
+      const buf = await res.blob.arrayBuffer();
+      const u8 = new Uint8Array(buf);
+      return {
+        width: res.width,
+        height: res.height,
+        layerCount: res.layerCount,
+        byteLength: u8.byteLength,
+        filename: res.filename,
+        mimeType: res.mimeType,
+        bytes: Array.from(u8),
+        colourIdLegend: res.colourIdLegend,
+      };
+    },
+    listProjects: () => useProjects.getState().projects,
+    getActiveProjectId: () => useProjects.getState().activeId,
+    createProject: async (name) => {
+      await flushActiveProjectWithThumbnail();
+      const { meta, doc } = await createProject(name);
+      useScene.getState().replaceDoc(doc);
+      return meta;
+    },
+    switchProject: async (id) => {
+      if (id === useProjects.getState().activeId) return true;
+      await flushActiveProjectWithThumbnail();
+      const doc = await switchProject(id);
+      if (!doc) return false;
+      useScene.getState().replaceDoc(doc);
+      return true;
+    },
+    exportProjectFileBytes: async (id) => {
+      const { activeId, projects } = useProjects.getState();
+      const targetId = id ?? activeId;
+      if (!targetId) return null;
+      const isActive = targetId === activeId;
+      if (isActive) {
+        await flushActiveProjectWithThumbnail();
+      }
+      const meta = projects.find((p) => p.id === targetId);
+      let doc = isActive ? useScene.getState().doc : null;
+      if (!doc) {
+        try {
+          const raw = await get<unknown>(projectDocKey(targetId));
+          const parsed = raw !== undefined ? parseSceneDoc(raw) : null;
+          if (parsed && parsed.ok) doc = parsed.doc;
+        } catch {
+          doc = null;
+        }
+      }
+      if (!doc) return null;
+      const blob = await packProjectFile({
+        doc,
+        projectName: meta?.name ?? 'Untitled Scene',
+        thumbnailDataUrl: meta?.thumbnail ?? null,
+        createdAt: meta?.createdAt,
+        updatedAt: meta?.updatedAt,
+      });
+      const buf = await blob.arrayBuffer();
+      return {
+        filename: makeExportFilename('ripplepose', meta?.name),
+        bytes: Array.from(new Uint8Array(buf)),
+      };
+    },
+    importProjectFileBytes: async (bytes) => {
+      const result = await unpackProjectFile(new Uint8Array(bytes));
+      if (!result.ok) {
+        return { ok: false, reason: result.reason };
+      }
+      await flushActiveProjectWithThumbnail();
+      const { meta, doc } = await importProject({
+        doc: result.doc,
+        name: result.manifest.projectName,
+        thumbnail: result.thumbnailDataUrl,
+      });
+      useScene.getState().replaceDoc(doc);
+      return { ok: true, projectId: meta.id };
     },
   };
 }
