@@ -89,10 +89,10 @@ test('portrait drawer, Work/Preview toggle and Settings camera smoothing', async
   expect(errors).toEqual([]);
 });
 
-test('Body sex, bust and glutes, clothing presets, and the six cat poses', async ({ page }) => {
+test('Body sex, breast, gut and glutes, clothing presets, and the six cat poses', async ({ page }) => {
   const errors = await boot(page);
 
-  // #7: Figure type + Bust / Glutes.
+  // #7: Figure type + Breast / Gut / Glutes.
   await openTab(page, 'body');
   await page.getByTestId('body-sex-female').click();
   await expect.poll(() => page.evaluate(() => window.__ripple!.getCharacter('char-1')!.body.sex)).toBe(0);
@@ -101,19 +101,22 @@ test('Body sex, bust and glutes, clothing presets, and the six cat poses', async
   await page.getByTestId('body-sex-female').click();
   await expect.poll(() => page.evaluate(() => window.__ripple!.getCharacter('char-1')!.body.sex)).toBe(0);
 
-  await page.getByTestId('slider-body-bust').scrollIntoViewIfNeeded();
-  await page.getByTestId('slider-body-bust').fill('0.8');
-  await expect.poll(() => page.evaluate(() => window.__ripple!.getCharacter('char-1')!.body.bust)).toBeCloseTo(0.8, 2);
+  await page.getByTestId('slider-body-breast').scrollIntoViewIfNeeded();
+  await page.getByTestId('slider-body-breast').fill('0.8');
+  await expect.poll(() => page.evaluate(() => window.__ripple!.getCharacter('char-1')!.body.breast)).toBeCloseTo(0.8, 2);
+  await page.getByTestId('slider-body-gut').scrollIntoViewIfNeeded();
+  await page.getByTestId('slider-body-gut').fill('0.7');
+  await expect.poll(() => page.evaluate(() => window.__ripple!.getCharacter('char-1')!.body.gut)).toBeCloseTo(0.7, 2);
   await page.getByTestId('slider-body-glutes').scrollIntoViewIfNeeded();
   await page.getByTestId('slider-body-glutes').fill('0.2');
   await expect.poll(() => page.evaluate(() => window.__ripple!.getCharacter('char-1')!.body.glutes)).toBeCloseTo(0.2, 2);
 
-  // QOL-6: outfit preset + swatch inside the collapsible Clothing section.
+  // QOL-6 / QOL-10: outfit preset + swatch inside the collapsible Clothing section.
   await expandSection(page, 'section-clothing');
-  const preset = page.getByTestId('clothing-preset-streetwear');
+  const preset = page.getByTestId('clothing-preset-sweater');
   await preset.scrollIntoViewIfNeeded();
   await preset.click();
-  await expect.poll(() => page.evaluate(() => window.__ripple!.getCharacter('char-1')!.clothing?.top)).toBe('hoodie');
+  await expect.poll(() => page.evaluate(() => window.__ripple!.getCharacter('char-1')!.clothing?.top)).toBe('sweater');
   const swatchIdx = 4;
   const swatch = page.getByTestId(`clothing-color-${swatchIdx}`);
   await swatch.scrollIntoViewIfNeeded();
@@ -122,8 +125,8 @@ test('Body sex, bust and glutes, clothing presets, and the six cat poses', async
     .poll(() => page.evaluate(() => window.__ripple!.getCharacter('char-1')!.clothing?.color.toLowerCase()))
     .toBe(CLOTHING_SWATCHES[swatchIdx]!.color.toLowerCase());
   const clothed = await page.evaluate(() => window.__ripple!.getCharacter('char-1')!.clothing);
-  expect(clothed?.top).toBe('hoodie');
-  expect(clothed?.bottom).toBe('shorts');
+  expect(clothed?.top).toBe('sweater');
+  expect(clothed?.bottom).toBe('pants');
 
   // #29: all six cat poses are offered, and the new ones really move the cat.
   await openTab(page, 'scene');

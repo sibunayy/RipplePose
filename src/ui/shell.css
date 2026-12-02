@@ -93,7 +93,7 @@ h2 {
     top: 0;
     left: 0;
     width: 100%;
-    height: max(env(safe-area-inset-top, 0px), 6px);
+    height: max(env(safe-area-inset-top, 0px), 28px);
     background-color: var(--stage-bg);
     pointer-events: none;
     z-index: 95;
@@ -104,7 +104,7 @@ h2 {
 
 .stage-topbar {
   position: absolute;
-  top: 0;
+  top: calc(var(--safe-t) + 10px);
   left: 0;
   right: 0;
   z-index: 12;
@@ -113,8 +113,7 @@ h2 {
   justify-content: space-between;
   gap: var(--space-2);
   box-sizing: border-box;
-  padding: max(var(--space-2), var(--safe-t)) max(var(--space-3), var(--safe-r)) 0
-    max(var(--space-3), var(--safe-l));
+  padding: 0 max(var(--space-3), var(--safe-r)) 0 max(var(--space-3), var(--safe-l));
   /* The middle stays open for the canvas: only the buttons take touches. */
   pointer-events: none;
 }
@@ -388,7 +387,7 @@ h2 {
 }
 .inspector-head {
   flex: none;
-  padding: var(--space-2) var(--space-2) 0;
+  padding: max(6px, var(--safe-t)) var(--space-2) 0;
 }
 .inspector-name {
   margin: 0 var(--space-1) var(--space-2);
@@ -401,7 +400,7 @@ h2 {
   text-overflow: ellipsis;
 }
 
-@media (max-width: 840px) {
+@media (max-width: 840px), (orientation: portrait) {
   .inspector-drawer {
     position: fixed;
     top: calc(var(--safe-t) + var(--topbar-h));
@@ -420,6 +419,10 @@ h2 {
       transform var(--dur) var(--ease),
       opacity var(--dur) var(--ease),
       visibility 0s linear 0s;
+  }
+  /* The floating portrait drawer already starts below the top bar, so its head needs no safe-area inset. */
+  .inspector-head {
+    padding-top: 6px;
   }
   .inspector-drawer[data-open='false'] {
     transform: translateX(calc(100% + 16px));
@@ -2117,12 +2120,16 @@ h2 {
   top: calc(var(--safe-t) + var(--topbar-h));
 }
 @media (max-width: 520px) {
-  .attach-banner {
+  .attach-banner,
+  .free-cam-banner {
+    left: 56px;
+    right: 12px;
+    transform: none;
+    max-width: none;
     flex-wrap: wrap;
     justify-content: center;
     border-radius: var(--radius-l);
     padding: 6px 10px;
-    max-width: calc(100vw - 24px);
   }
 }
 
@@ -2146,6 +2153,9 @@ h2 {
 
 .segmented-2 {
   grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.segmented-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 .studio-subtabs {
   margin-top: 0;
@@ -3148,5 +3158,40 @@ h2 {
 @media (prefers-reduced-motion: reduce) {
   .stage-drop-overlay {
     animation: none;
+  }
+}
+
+/* ---------- iPadOS 27 top status-bar clearance (standalone PWA) ----------
+   The .pwa-statusbar-guard strip (28px min) sits under the status-bar blur, so every floating
+   control clears it: the top bar sits 8px below, and the docked inspector / tool rail sit below
+   the top bar. Outside standalone there is no status-bar overlay, so only --safe-t applies. */
+
+@media (display-mode: standalone) {
+  .stage-topbar {
+    top: calc(max(env(safe-area-inset-top, 0px), 28px) + 8px);
+  }
+  .tool-rail {
+    top: calc(max(env(safe-area-inset-top, 0px), 28px) + 64px);
+    max-height: calc(100% - max(env(safe-area-inset-top, 0px), 28px) - 64px - var(--safe-b) - var(--space-3));
+  }
+  /* Portrait drawer: sits just under the top bar, clear of the status-bar guard. In landscape the
+     drawer is a static grid item, so `top` has no effect and the rule is harmless. */
+  .inspector-drawer {
+    top: calc(max(env(safe-area-inset-top, 0px), 28px) + 64px);
+  }
+  .app-shell:not([data-focus]) .attach-banner {
+    top: calc(max(env(safe-area-inset-top, 0px), 28px) + 64px);
+  }
+  .icon-btn.focus-exit {
+    top: calc(max(env(safe-area-inset-top, 0px), 28px) + 8px);
+  }
+}
+
+/* The docked (wide/landscape) inspector spans the full height, so only its head needs the extra
+   clearance. In portrait the drawer is already positioned below the top bar, so it keeps the
+   crisp 6px padding. */
+@media (display-mode: standalone) and (min-width: 841px) and (orientation: landscape) {
+  .inspector-head {
+    padding-top: calc(max(env(safe-area-inset-top, 0px), 28px) + 6px);
   }
 }

@@ -1,15 +1,29 @@
 import { useEffect, useId, useRef, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
-import { CLOTHING_PRESETS, CLOTHING_SWATCHES, DEFAULT_BODY, DEFAULT_CLOTHING } from '../doc/defaults';
+import {
+  CLOTHING_PRESETS,
+  CLOTHING_SWATCHES,
+  DEFAULT_BODY,
+  DEFAULT_CLOTHING,
+  DEFAULT_WEARABLES,
+  HAIR_SWATCHES,
+  defaultHairForSex,
+} from '../doc/defaults';
 import type {
   BodyParams,
   BodyStyle,
   ClothingBottom,
   ClothingOuter,
   ClothingTop,
+  HairStyle,
 } from '../doc/types';
 import { characterIn } from '../doc/types';
 import { useScene } from '../store/sceneStore';
-import { applyClothingPresetAction, setClothingAction } from './actions';
+import {
+  applyClothingPresetAction,
+  setClothingAction,
+  setHairAction,
+  setWearablesAction,
+} from './actions';
 import { IconPanelClose, WeightBrushIcon } from './icons';
 import { enterWeightPaintAction } from './importActions';
 import { Section } from './Section';
@@ -36,11 +50,12 @@ const FIGURE_TYPES: { id: 'female' | 'neutral' | 'male'; label: string; sex: num
 ];
 
 const SLIDERS: SliderSpec[] = [
-  { key: 'age', label: 'Age', min: 0, max: 1, ends: ['Child', 'Elderly'] },
+  { key: 'age', label: 'Age', min: 0, max: 1, testId: 'slider-body-age', ends: ['Young', 'Mature'] },
   { key: 'weight', label: 'Weight', min: -1, max: 1 },
   { key: 'muscle', label: 'Muscle', min: -1, max: 1 },
-  { key: 'bust', label: 'Bust size', min: 0, max: 1, fallback: 0.5, testId: 'slider-body-bust', ends: ['Smaller', 'Larger'] },
-  { key: 'glutes', label: 'Glute size', min: 0, max: 1, fallback: 0.5, testId: 'slider-body-glutes', ends: ['Smaller', 'Larger'] },
+  { key: 'breast', label: 'Breast', min: 0, max: 1, fallback: 0.5, testId: 'slider-body-breast', ends: ['Small', 'Full'] },
+  { key: 'gut', label: 'Gut', min: 0, max: 1, fallback: 0.5, testId: 'slider-body-gut', ends: ['Flat', 'Full'] },
+  { key: 'glutes', label: 'Glutes', min: 0, max: 1, fallback: 0.5, testId: 'slider-body-glutes', ends: ['Slim', 'Full'] },
   { key: 'height', label: 'Height', min: -1, max: 1 },
   { key: 'headSize', label: 'Head size', min: -1, max: 1 },
 ];
@@ -204,7 +219,7 @@ function FigureTypeControl({ id }: { id: string }) {
         </span>
       </div>
       <div
-        className="segmented"
+        className="segmented segmented-3"
         role="radiogroup"
         aria-labelledby={labelId}
         onKeyDown={(e) => {
@@ -298,7 +313,7 @@ const HEIGHT_SLIDER = SLIDERS.find((s) => s.key === 'height')!;
 const CLOTHING_TOP_OPTIONS: { value: ClothingTop; label: string }[] = [
   { value: 'none', label: 'None' },
   { value: 'tee', label: 'Tee' },
-  { value: 'hoodie', label: 'Hoodie' },
+  { value: 'sweater', label: 'Sweater' },
   { value: 'jacket', label: 'Jacket' },
 ];
 const CLOTHING_BOTTOM_OPTIONS: { value: ClothingBottom; label: string }[] = [
@@ -312,8 +327,107 @@ const CLOTHING_OUTER_OPTIONS: { value: ClothingOuter; label: string }[] = [
   { value: 'cape', label: 'Cape' },
 ];
 
+const HAIR_STYLE_OPTIONS: { value: HairStyle; label: string; title: string }[] = [
+  { value: 'none', label: 'Bald', title: 'Bald / No hair' },
+  { value: 'short-clean', label: 'Short', title: 'Short Clean' },
+  { value: 'short-messy', label: 'Short Messy', title: 'Short Messy' },
+  { value: 'medium-clean', label: 'Medium', title: 'Medium Clean (shoulder length)' },
+  { value: 'medium-messy', label: 'Med Messy', title: 'Medium Messy (shoulder length)' },
+  { value: 'long-clean', label: 'Long', title: 'Long Clean (shoulder blades)' },
+  { value: 'long-messy', label: 'Long Messy', title: 'Long Messy' },
+  { value: 'ponytail-short', label: 'Ponytail S', title: 'Short Ponytail' },
+  { value: 'ponytail-long', label: 'Ponytail L', title: 'Long Braid / Ponytail' },
+];
+
 /** "Casual (Tee + Pants)" → "Casual": the chip stays short, the full name lives in its tooltip. */
 const shortPresetLabel = (label: string) => label.replace(/\s*\(.*\)\s*$/, '');
+
+function HairControls({ id }: { id: string }) {
+  const storedHair = useScene((s) => characterIn(s.doc, id)?.hair);
+  const sex = useScene((s) => characterIn(s.doc, id)?.body.sex ?? DEFAULT_BODY.sex);
+  const hair = storedHair ?? defaultHairForSex(sex);
+  const colorLabelId = useId();
+  const activeColor = hair.color.toLowerCase();
+
+  return (
+    <div className="hair-controls" style={{ display: 'grid', gap: 'var(--space-2)' }}>
+      <div className="pose-chips" role="group" aria-label="Hair style">
+        {HAIR_STYLE_OPTIONS.map((opt) => {
+          const active = hair.style === opt.value;
+          return (
+            <button
+              key={opt.value}
+              type="button"
+              className="pose-chip"
+              aria-pressed={active}
+              aria-label={opt.title}
+              title={opt.title}
+              data-testid={`hair-style-${opt.value}`}
+              onClick={() => setHairAction({ style: opt.value }, id)}
+              style={{ minWidth: 'var(--hit)', minHeight: 44 }}
+            >
+              {opt.label}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="slider-row">
+        <div className="slider-head">
+          <span id={colorLabelId} className="slider-label">
+            Hair colour
+          </span>
+        </div>
+        <div
+          role="radiogroup"
+          aria-labelledby={colorLabelId}
+          style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}
+        >
+          {HAIR_SWATCHES.map((swatch, idx) => {
+            const active = activeColor === swatch.color.toLowerCase();
+            return (
+              <button
+                key={swatch.id}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                aria-label={swatch.label}
+                title={swatch.label}
+                data-testid={`hair-color-${idx}`}
+                onClick={() => setHairAction({ color: swatch.color }, id)}
+                style={{
+                  width: 44,
+                  height: 44,
+                  display: 'grid',
+                  placeItems: 'center',
+                  padding: 0,
+                  border: 0,
+                  background: 'transparent',
+                  cursor: 'pointer',
+                  touchAction: 'manipulation',
+                  WebkitTapHighlightColor: 'transparent',
+                }}
+              >
+                <span
+                  aria-hidden="true"
+                  style={{
+                    width: 28,
+                    height: 28,
+                    borderRadius: '50%',
+                    background: swatch.color,
+                    boxShadow: active
+                      ? '0 0 0 2px var(--surface, #1c1e24), 0 0 0 4px var(--accent, #4f8cff)'
+                      : 'inset 0 0 0 1px rgba(255,255,255,0.22)',
+                  }}
+                />
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+}
 
 function ClothingSegment<T extends string>({
   label,
@@ -336,7 +450,17 @@ function ClothingSegment<T extends string>({
           {label}
         </span>
       </div>
-      <div className="segmented" role="radiogroup" aria-labelledby={labelId}>
+      <div
+        className={
+          options.length === 2
+            ? 'segmented segmented-2'
+            : options.length === 3
+              ? 'segmented segmented-3'
+              : 'segmented'
+        }
+        role="radiogroup"
+        aria-labelledby={labelId}
+      >
         {options.map((opt) => (
           <button
             key={opt.value}
@@ -357,8 +481,11 @@ function ClothingSegment<T extends string>({
 
 function ClothingControls({ id }: { id: string }) {
   const stored = useScene((s) => characterIn(s.doc, id)?.clothing);
+  const storedWearables = useScene((s) => characterIn(s.doc, id)?.wearables);
   const clothing = stored ?? DEFAULT_CLOTHING;
+  const wearables = storedWearables ?? DEFAULT_WEARABLES;
   const colorLabelId = useId();
+  const wearablesLabelId = useId();
   const activeColor = clothing.color.toLowerCase();
 
   return (
@@ -379,14 +506,17 @@ function ClothingControls({ id }: { id: string }) {
               title={preset.label}
               data-testid={`clothing-preset-${preset.id}`}
               onClick={() =>
-                applyClothingPresetAction({
-                  top: preset.config.top,
-                  bottom: preset.config.bottom,
-                  outer: preset.config.outer,
-                  color: preset.config.color ?? clothing.color,
-                })
+                applyClothingPresetAction(
+                  {
+                    top: preset.config.top,
+                    bottom: preset.config.bottom,
+                    outer: preset.config.outer,
+                    color: preset.config.color ?? clothing.color,
+                  },
+                  id,
+                )
               }
-              style={{ minWidth: 'var(--hit)' }}
+              style={{ minWidth: 'var(--hit)', minHeight: 44 }}
             >
               {shortPresetLabel(preset.label)}
             </button>
@@ -419,7 +549,7 @@ function ClothingControls({ id }: { id: string }) {
       <div className="slider-row">
         <div className="slider-head">
           <span id={colorLabelId} className="slider-label">
-            Colour
+            Outfit colour
           </span>
         </div>
         <div
@@ -467,6 +597,36 @@ function ClothingControls({ id }: { id: string }) {
               </button>
             );
           })}
+        </div>
+      </div>
+
+      <div className="slider-row">
+        <div className="slider-head">
+          <span id={wearablesLabelId} className="slider-label">
+            Wearables
+          </span>
+        </div>
+        <div className="pose-chips" role="group" aria-labelledby={wearablesLabelId}>
+          <button
+            type="button"
+            className="pose-chip"
+            aria-pressed={wearables.glasses}
+            data-testid="wearable-glasses"
+            onClick={() => setWearablesAction({ glasses: !wearables.glasses }, id)}
+            style={{ minWidth: 'var(--hit)', minHeight: 44 }}
+          >
+            Glasses
+          </button>
+          <button
+            type="button"
+            className="pose-chip"
+            aria-pressed={wearables.hat}
+            data-testid="wearable-hat"
+            onClick={() => setWearablesAction({ hat: !wearables.hat }, id)}
+            style={{ minWidth: 'var(--hit)', minHeight: 44 }}
+          >
+            Hat
+          </button>
         </div>
       </div>
     </div>
@@ -517,7 +677,11 @@ export function BodyControls() {
         ))}
       </Section>
 
-      <Section title="Clothing" defaultOpen={false} testId="section-clothing">
+      <Section title="Hair" defaultOpen={true} testId="section-hair">
+        <HairControls id={id} />
+      </Section>
+
+      <Section title="Clothing & Wearables" defaultOpen={false} testId="section-clothing">
         <ClothingControls id={id} />
       </Section>
 

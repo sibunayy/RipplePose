@@ -26,15 +26,24 @@ function countTriangles(group: THREE.Group): number {
 }
 
 describe('PROP_LIBRARY & buildPropGroup', () => {
-  it('defines all 22 PROP_KINDS with matching ids and valid categories', () => {
-    expect(PROP_LIST).toHaveLength(PROP_KINDS.length);
+  it('defines all 22 PROP_KINDS in PROP_LIBRARY while moving hat & glasses out of the Props picker', () => {
+    // Legacy hat & glasses moved to Body → Clothing & Wearables (QOL-10), leaving 20 picker props.
+    expect(PROP_LIST).toHaveLength(PROP_KINDS.length - 2);
+    const pickerIds = new Set(PROP_LIST.map((p) => p.id));
+    expect(pickerIds.has('hat')).toBe(false);
+    expect(pickerIds.has('glasses')).toBe(false);
+
     const categoryIds = new Set(PROP_CATEGORIES.map((c) => c.id));
+    expect(categoryIds.has('wearable')).toBe(false);
+    for (const spec of PROP_LIST) {
+      expect(categoryIds.has(spec.category)).toBe(true);
+    }
+
     for (const kind of PROP_KINDS) {
       const spec = PROP_LIBRARY[kind];
       expect(spec, `missing prop ${kind}`).toBeDefined();
       expect(spec.id).toBe(kind);
       expect(spec.label.length).toBeGreaterThan(0);
-      expect(categoryIds.has(spec.category)).toBe(true);
       expect(spec.defaultPosition[1]).toBe(0);
       expect(spec.defaultScale).toEqual([1, 1, 1]);
     }

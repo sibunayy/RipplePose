@@ -2,7 +2,7 @@
 
 This is the roadmap for building RipplePose from `SPEC.md`. It is written for you, not for programmers: each phase says what you'll be able to try, and each decision says why in one line. The step-by-step build instructions for the current phase live in `docs/superpowers/plans/`.
 
-**Status:** All 8 roadmap phases — Foundation, Posing, Scene, Light & Camera, Look & PNG, Export & Save, Import & Auto-Rig, and Polish — are now built and live at https://sibunayy.github.io/RipplePose/. **Phase 9 — iPad QA Fixes & Procreate-Style UI Polish** is also built and ready for your follow-up iPad check once CI publishes it: it delivers the Procreate-inspired studio redesign, slide-out Properties in portrait, real 3D cutout thumbnails, character clothing, body and posing upgrades, camera/lighting/depth-of-field/export fixes, better importing and rigging, and the fixes for the issues your iPad testing turned up. Older saves upgrade automatically when you open them — each earlier phase upgrades itself to the next.
+**Status:** All 8 roadmap phases — Foundation, Posing, Scene, Light & Camera, Look & PNG, Export & Save, Import & Auto-Rig, and Polish — plus Phase 9 are live at https://sibunayy.github.io/RipplePose/. **Phase 10 — Draped CC0 Clothing, Default Hair, Wearables, 3D Prop Gizmo, Animal IK & iPad Pro Portrait Polish** is now built and ready for your iPad check once CI publishes it. Older saves upgrade automatically when you open them — each earlier phase upgrades itself to the next.
 
 **Test link (after each phase):** https://sibunayy.github.io/RipplePose/
 Open it in Safari on your iPad, then *Share → Add to Home Screen* to use it like an app. The home-screen version keeps your work much more safely than a Safari tab (see "Your work is safe" below).

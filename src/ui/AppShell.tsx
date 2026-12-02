@@ -33,7 +33,7 @@ import './tokens.css';
 import './shell.css';
 import './controls.css';
 
-const PORTRAIT_QUERY = `(max-width: ${PORTRAIT_MAX_WIDTH}px)`;
+const PORTRAIT_QUERY = `(max-width: ${PORTRAIT_MAX_WIDTH}px), (orientation: portrait)`;
 
 function subscribePortrait(cb: () => void) {
   const mq = window.matchMedia(PORTRAIT_QUERY);

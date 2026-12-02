@@ -8,7 +8,6 @@ export type PropCategory = 'weapon' | 'holdable' | 'wearable' | 'furniture' | 'p
 export const PROP_CATEGORIES: readonly { id: PropCategory; label: string }[] = [
   { id: 'weapon', label: 'Weapons' },
   { id: 'holdable', label: 'Holdables' },
-  { id: 'wearable', label: 'Wearables' },
   { id: 'furniture', label: 'Furniture' },
   { id: 'primitive', label: 'Primitives' },
 ];
@@ -26,6 +25,8 @@ export interface PropSpec {
   defaultPosition: Vec3;
   defaultScale: Vec3;
   grip?: PropGrip;
+  /** Legacy props moved into Body → Wearables stay constructible for older saves without cluttering the Props picker. */
+  hiddenFromPicker?: boolean;
   build(): THREE.Group;
 }
 
@@ -302,11 +303,12 @@ const SPECS: readonly PropSpec[] = [
       ]),
   },
 
-  // ── Wearables ─────────────────────────────────────────────────────────────────────────────────
+  // ── Legacy Wearables (moved to Body → Clothing & Wearables; kept for legacy saved scenes) ─────
   {
     id: 'hat',
     label: 'Hat',
     category: 'wearable',
+    hiddenFromPicker: true,
     defaultPosition: [0, 0, 0],
     defaultScale: [1, 1, 1],
     grip: {
@@ -328,6 +330,7 @@ const SPECS: readonly PropSpec[] = [
     id: 'glasses',
     label: 'Glasses',
     category: 'wearable',
+    hiddenFromPicker: true,
     defaultPosition: [0, 0, 0],
     defaultScale: [1, 1, 1],
     grip: {
@@ -491,7 +494,8 @@ const SPECS: readonly PropSpec[] = [
   },
 ];
 
-export const PROP_LIST: readonly PropSpec[] = SPECS;
+/** Picker-visible props (excludes legacy wearable props moved to Body → Wearables). */
+export const PROP_LIST: readonly PropSpec[] = SPECS.filter((spec) => !spec.hiddenFromPicker);
 
 export const PROP_LIBRARY = Object.fromEntries(
   SPECS.map((spec) => [spec.id, spec]),

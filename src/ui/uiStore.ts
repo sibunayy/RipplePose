@@ -21,6 +21,16 @@ export type PoseSubTab = 'controls' | 'library' | 'hands';
 /** At or below this width (portrait iPad, phones) the inspector is a slide-in drawer. */
 export const PORTRAIT_MAX_WIDTH = 840;
 
+/**
+ * Orientation-aware portrait detection: narrow widths OR any portrait aspect. iPad Pro 12.9"/13"
+ * (1024×1366) portrait is wider than 840px, so the width check alone would wrongly keep it in
+ * wide docked mode underneath iPadOS 27's top status-bar blur.
+ */
+export function isPortraitViewport(): boolean {
+  if (typeof window === 'undefined') return false;
+  return window.innerWidth <= PORTRAIT_MAX_WIDTH || window.innerHeight > window.innerWidth;
+}
+
 export type StudioSubTab = 'light' | 'camera' | 'look';
 export type CanvasTool = 'pose' | 'dragLight' | 'tapFocus' | 'autorig-markers' | 'weight-paint';
 export type CameraMode = 'shot' | 'free';
@@ -152,7 +162,7 @@ interface UiState {
 }
 
 /** Open and docked in landscape; collapsed in portrait so a closed drawer never covers the model. */
-const INITIAL_INSPECTOR_OPEN = typeof window !== 'undefined' ? window.innerWidth > PORTRAIT_MAX_WIDTH : true;
+const INITIAL_INSPECTOR_OPEN = typeof window !== 'undefined' ? !isPortraitViewport() : true;
 
 /** View-only UI state: never saved, never in undo history. */
 export const useUi = create<UiState>((set, get) => ({

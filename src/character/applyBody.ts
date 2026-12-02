@@ -313,8 +313,103 @@ const tmpBoneB = new THREE.Vector3();
 const tmpBoneC = new THREE.Vector3();
 const tmpBoneD = new THREE.Vector3();
 
+/** Clamps to [0,1]. */
+const clamp01 = (v: number): number => (v <= 0 ? 0 : v >= 1 ? 1 : v);
+
 /**
- * Smooth, symmetric procedural vertex deformations (bust, glutes, spherical chibi head)
+ * Anchor positions (mesh space, metres) the breast + gut sculpts key off. `gutY` is the abdominal
+ * dome centre; the rest delimit the anterior chest band. Pure and unit-testable.
+ */
+export interface BodySculptAnchors {
+  chestZ: number;
+  gutY: number;
+  upperChestY: number;
+  upperChestZ: number;
+  neckY: number;
+  /** Optional proportional scale factor (defaults to 1 in mannequin bind space). */
+  scale?: number;
+}
+
+/**
+ * Displacement of one mesh-space vertex under the breast sculpt; `amount` is −1 (flat) … 1 (full).
+ * Bilateral mounds centred at x = ±0.092·scale, y = upperChest + 0.365·(neck − upperChest), gated
+ * strictly to the anterior upper chest so it never touches the belly or the back.
+ */
+export function breastDisplacement(
+  vx: number,
+  vy: number,
+  vz: number,
+  a: BodySculptAnchors,
+  amount: number,
+): [number, number, number] {
+  if (amount === 0) return [0, 0, 0];
+  const scale = a.scale ?? 1;
+  const minY = a.upperChestY + 0.055 * scale;
+  const maxY = a.neckY - 0.1 * scale;
+  // Strict gates: anterior upper chest only — never the belly (below upperChest + 0.055) or the back.
+  if (vz <= a.upperChestZ + 0.045 * scale) return [0, 0, 0];
+  if (vy <= minY || vy >= maxY) return [0, 0, 0];
+
+  const breastY = a.upperChestY + 0.365 * (a.neckY - a.upperChestY);
+  const breastX = 0.092 * scale;
+  const sigmaX = 0.056 * scale;
+  const sigmaY = 0.052 * scale;
+  const gxL = Math.exp(-((vx + breastX) * (vx + breastX)) / (2 * sigmaX * sigmaX));
+  const gxR = Math.exp(-((vx - breastX) * (vx - breastX)) / (2 * sigmaX * sigmaX));
+  const gx = Math.max(gxL, gxR);
+  const dy = vy - breastY;
+  const edgeY =
+    smoothstep(minY, minY + 0.025 * scale, vy) * smoothstep(maxY, maxY - 0.025 * scale, vy);
+  const gy = Math.exp(-(dy * dy) / (2 * sigmaY * sigmaY)) * edgeY;
+  const gz = smoothstep(a.upperChestZ + 0.045 * scale, a.upperChestZ + 0.14 * scale, vz);
+  const w = gx * gy * gz;
+  if (w < 1e-4) return [0, 0, 0];
+  const push = w * amount * 0.045 * scale;
+  const side = vx >= 0 ? 1 : -1;
+  // Push forward (+Z), slightly outward (±X) and subtly rounded downward (−Y) at larger sizes.
+  const droop = amount > 0 ? -push * 0.18 : 0;
+  return [side * push * 0.14, droop, push];
+}
+
+/**
+ * Displacement of one mesh-space vertex under the gut sculpt; `amount` is −1 (flat) … 1 (full).
+ * A single smooth anterior abdominal dome centred at (0, gutY), gated to the anterior skin and a
+ * vertical belly band, pushing forward with a slight downward droop at larger sizes.
+ */
+export function gutDisplacement(
+  vx: number,
+  vy: number,
+  vz: number,
+  a: BodySculptAnchors,
+  amount: number,
+): [number, number, number] {
+  if (amount === 0) return [0, 0, 0];
+  const scale = a.scale ?? 1;
+  const minY = a.gutY - 0.115 * scale;
+  const maxY = a.gutY + 0.102 * scale;
+  // Strict gates: anterior skin only, plus a vertical band so it never reaches the chest or hips.
+  if (vz <= a.chestZ + 0.035 * scale) return [0, 0, 0];
+  if (vy <= minY || vy >= maxY) return [0, 0, 0];
+
+  const sigmaX = 0.115 * scale;
+  const sigmaY = 0.095 * scale;
+  const dx = vx;
+  const dy = vy - a.gutY;
+  const gx = Math.exp(-(dx * dx) / (2 * sigmaX * sigmaX));
+  const edgeY =
+    smoothstep(minY, minY + 0.03 * scale, vy) * smoothstep(maxY, maxY - 0.03 * scale, vy);
+  const gy = Math.exp(-(dy * dy) / (2 * sigmaY * sigmaY)) * edgeY;
+  const gz = smoothstep(a.chestZ + 0.035 * scale, a.chestZ + 0.13 * scale, vz);
+  const w = gx * gy * gz;
+  if (w < 1e-4) return [0, 0, 0];
+  const push = w * amount * 0.05 * scale;
+  // Push forward (+Z); at larger sizes it droops slightly downward; negative amount tucks inward.
+  const droop = amount > 0 ? -0.12 * push : 0;
+  return [0, droop, push];
+}
+
+/**
+ * Smooth, symmetric procedural vertex deformations (breast, gut, glutes, spherical chibi head)
  * applied in proportioned mesh space, followed by vertex normal recomputation.
  */
 function applySculptDeformations(
@@ -323,8 +418,12 @@ function applySculptDeformations(
   st: BodyState,
   sculpt: SculptParams,
   headScale: number,
+  breast: number,
+  gut: number,
 ): void {
-  if (sculpt.bust === 0 && sculpt.glutes === 0 && sculpt.chibiHead <= 0) return;
+  const breastAmount = (breast - 0.5) * 2;
+  const gutAmount = (gut - 0.5) * 2;
+  if (breastAmount === 0 && gutAmount === 0 && sculpt.glutes === 0 && sculpt.chibiHead <= 0) return;
 
   const posAttr = mb.mesh.geometry.getAttribute('position') as THREE.BufferAttribute;
   const out = posAttr.array as Float32Array;
@@ -339,40 +438,46 @@ function applySculptDeformations(
     return true;
   };
 
-  // 1. Bust size (anterior upper chest bilateral Gaussian)
-  if (sculpt.bust !== 0 && boneMeshPos('chest', tmpBoneA)) {
-    const hasUpper = boneMeshPos('upperChest', tmpBoneB);
-    const chestX = tmpBoneA.x;
-    const chestZ = tmpBoneA.z;
-    const torsoH = hasUpper ? Math.max(0.06, tmpBoneB.y - tmpBoneA.y) : 0.1;
-    const bustY = hasUpper ? tmpBoneA.y + (tmpBoneB.y - tmpBoneA.y) * 0.55 : tmpBoneA.y + 0.055;
-    let halfSpanX = 0.16;
-    if (boneMeshPos('leftShoulder', tmpBoneC) && boneMeshPos('rightShoulder', tmpBoneD)) {
-      halfSpanX = Math.max(0.08, Math.abs(tmpBoneC.x - tmpBoneD.x) * 0.5);
-    }
-    const pectoralX = halfSpanX * 0.48;
-    const sigmaX = halfSpanX * 0.36;
-    const sigmaY = torsoH * 0.6;
-    const inv2sx2 = 1 / (2 * sigmaX * sigmaX);
-    const inv2sy2 = 1 / (2 * sigmaY * sigmaY);
-    const amount = sculpt.bust * 0.042;
+  if (breastAmount !== 0 || gutAmount !== 0) {
+    // Shared anchors (mesh space) with sane fallbacks for rigs that omit the optional `upperChest`.
+    const hasSpine = boneMeshPos('spine', tmpBoneA);
+    const hasChest = boneMeshPos('chest', tmpBoneB);
+    const hasUpper = boneMeshPos('upperChest', tmpBoneC);
+    const hasNeck = boneMeshPos('neck', tmpBoneD);
+    const spineY = hasSpine ? tmpBoneA.y : hasChest ? tmpBoneB.y - 0.14 : 0;
+    const chestY = hasChest ? tmpBoneB.y : spineY;
+    const chestZ = hasChest ? tmpBoneB.z : 0;
+    const upperChestY = hasUpper ? tmpBoneC.y : chestY + 0.1;
+    const upperChestZ = hasUpper ? tmpBoneC.z : chestZ;
+    const neckY = hasNeck ? tmpBoneD.y : upperChestY + 0.3;
+    const anchors: BodySculptAnchors = {
+      chestZ,
+      gutY: hasUpper ? spineY + 0.45 * (upperChestY - spineY) : chestY,
+      upperChestY,
+      upperChestZ,
+      neckY,
+    };
 
-    for (let v = 0, o = 0; v < count; v++, o += 3) {
-      const vx = out[o]!;
-      const vy = out[o + 1]!;
-      const vz = out[o + 2]!;
-      const dz = vz - chestZ;
-      if (dz <= 0.005) continue;
-      const dxAbs = Math.abs(vx - chestX) - pectoralX;
-      const dy = vy - bustY;
-      const gx = Math.exp(-(dxAbs * dxAbs) * inv2sx2);
-      const gy = Math.exp(-(dy * dy) * inv2sy2);
-      const gz = smoothstep(0.005, 0.055, dz);
-      const w = gx * gy * gz;
-      if (w < 1e-4) continue;
-      const dispZ = Math.max(-dz * 0.65, w * amount);
-      out[o + 2] = vz + dispZ;
-      if (amount > 0) out[o + 1] = vy - w * amount * 0.15;
+    // 1. Gut (single smooth anterior abdominal dome, centred mid-torso).
+    if (gutAmount !== 0) {
+      for (let v = 0, o = 0; v < count; v++, o += 3) {
+        const d = gutDisplacement(out[o]!, out[o + 1]!, out[o + 2]!, anchors, gutAmount);
+        if (d[0] === 0 && d[1] === 0 && d[2] === 0) continue;
+        out[o] += d[0];
+        out[o + 1] += d[1];
+        out[o + 2] += d[2];
+      }
+    }
+
+    // 2. Breast (bilateral anatomical mounds, above the stomach, below the clavicles).
+    if (breastAmount !== 0) {
+      for (let v = 0, o = 0; v < count; v++, o += 3) {
+        const d = breastDisplacement(out[o]!, out[o + 1]!, out[o + 2]!, anchors, breastAmount);
+        if (d[0] === 0 && d[1] === 0 && d[2] === 0) continue;
+        out[o] += d[0];
+        out[o + 1] += d[1];
+        out[o + 2] += d[2];
+      }
     }
   }
 
@@ -502,6 +607,8 @@ function bake(
   torso: number,
   head: number,
   sculpt: SculptParams,
+  breast: number,
+  gut: number,
 ): void {
   const { restModel, parentIndex, order } = bind;
   const { delta, joint, prop, scaleOf } = st;
@@ -599,7 +706,7 @@ function bake(
       st.normal[i]!.getNormalMatrix(k);
     }
     bakeMesh(mb, st, weights);
-    applySculptDeformations(mb, skel, st, sculpt, head);
+    applySculptDeformations(mb, skel, st, sculpt, head, breast, gut);
   }
 
   // Bones at the proportioned joints, rest orientation, unit scale.
@@ -666,9 +773,13 @@ export function applyBody(
   const weights = bodyToMorphWeights(b);
   const p = bodyToProportions(b);
   const sculpt = bodyToSculptParams(b);
-  const key = bodyMorphKey(b);
+  const breast = clamp01(b.breast ?? 0.5);
+  const gut = clamp01(b.gut ?? b.bust ?? 0.5);
+  // `bodyMorphKey` covers morphs, proportions, glutes and chibi; breast and gut are appended so a
+  // change to either still re-bakes (and `bodyToSculptParams`'s deprecated `bust` stays neutral).
+  const key = `${bodyMorphKey(b)}|breast:${breast}|gut:${gut}`;
   if (key !== st.key) {
-    bake(skel, bind, st, weights, p.limbLength, p.torsoLength, p.headScale, sculpt);
+    bake(skel, bind, st, weights, p.limbLength, p.torsoLength, p.headScale, sculpt, breast, gut);
     st.key = key;
   } else {
     skel.bones.forEach((bone, i) => bone.position.copy(st.rebound[i]!));

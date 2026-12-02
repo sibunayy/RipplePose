@@ -27,8 +27,9 @@ export default defineConfig({
         ],
       },
       workbox: {
-        // App shell (html, js, css, icons) plus the mannequin and its rig manifest.
-        globPatterns: ['**/*.{html,js,css,svg,png,webmanifest}', 'models/*.glb', 'models/*.json', 'hdri/*.hdr'],
+        // App shell (html, js, css, icons) plus the mannequin, animals and wardrobe (models/clothing,
+        // models/hair) GLBs and their manifests, so every built-in works offline.
+        globPatterns: ['**/*.{html,js,css,svg,png,webmanifest}', 'models/**/*.glb', 'models/**/*.json', 'hdri/*.hdr'],
         maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
         // The first visit's worker takes control at once; later versions wait for Reload (prompt).
         clientsClaim: true,

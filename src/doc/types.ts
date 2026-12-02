@@ -6,7 +6,7 @@ export type Quat = [number, number, number, number];
 
 export type BodyStyle = 'realistic' | 'anime' | 'chibi' | 'heroic';
 
-export const CLOTHING_TOPS = ['none', 'tee', 'hoodie', 'jacket'] as const;
+export const CLOTHING_TOPS = ['none', 'tee', 'sweater', 'jacket'] as const;
 export type ClothingTop = (typeof CLOTHING_TOPS)[number];
 
 export const CLOTHING_BOTTOMS = ['none', 'shorts', 'pants', 'skirt'] as const;
@@ -20,6 +20,31 @@ export interface ClothingConfig {
   bottom: ClothingBottom;
   outer: ClothingOuter;
   color: string;
+}
+
+export const HAIR_STYLES = [
+  'none',
+  'short-clean',
+  'short-messy',
+  'medium-clean',
+  'medium-messy',
+  'long-clean',
+  'long-messy',
+  'ponytail-short',
+  'ponytail-long',
+] as const;
+export type HairStyle = (typeof HAIR_STYLES)[number];
+
+export interface HairConfig {
+  style: HairStyle;
+  color: string;
+}
+
+export interface WearablesConfig {
+  glasses: boolean;
+  hat: boolean;
+  hatColor?: string;
+  glassesColor?: string;
 }
 
 export interface BodyParams {
@@ -38,10 +63,14 @@ export interface BodyParams {
   style: BodyStyle;
   /** 0…1 */
   styleAmount: number;
-  /** 0…1 (0.5 neutral). Optional in JSON for backwards compatibility with v6 scenes. */
-  bust?: number;
+  /** 0…1 (0.5 neutral). True upper-chest breast mounds. Optional in JSON for backwards compatibility. */
+  breast?: number;
+  /** 0…1 (0.5 neutral). Anterior abdominal (gut) dome. Optional in JSON for backwards compatibility. */
+  gut?: number;
   /** 0…1 (0.5 neutral). Optional in JSON for backwards compatibility with v6 scenes. */
   glutes?: number;
+  /** @deprecated Migrated to `gut` when `gut` is missing. Kept optional so old v6 saves never crash. */
+  bust?: number;
 }
 
 export type PinEffector = 'leftHand' | 'rightHand' | 'leftFoot' | 'rightFoot';
@@ -364,8 +393,12 @@ export interface CharacterObject extends SceneObjectBase {
   ikPoles: Partial<Record<LimbId, Vec3>>;
   /** Present when this character uses an imported custom model instead of the built-in mannequin. */
   customAsset?: CustomCharacterAssetRef;
-  /** Optional procedural clothing worn by the mannequin. */
+  /** Optional draped clothing worn by the mannequin. */
   clothing?: ClothingConfig;
+  /** Optional sculpted hair worn by the mannequin (defaults to defaultHairForSex when omitted). */
+  hair?: HairConfig;
+  /** Optional wearables (glasses, hat) worn by the mannequin. */
+  wearables?: WearablesConfig;
 }
 
 export interface PropObject extends SceneObjectBase {

@@ -79,7 +79,10 @@ async function openExportModal(page: Page) {
 
 test('single PNG 2x tiled upscale & 1x JPG export with zero GL leaks', async ({ page }) => {
   const errors = await boot(page);
-  await waitFrames(page, 2);
+  // Let Character 1's default hair GLB finish fetching, binding, and uploading its geometry
+  // before taking the baseline GPU resource snapshot.
+  await page.waitForLoadState('networkidle');
+  await waitFrames(page, 6);
 
   const beforeInfo = await page.evaluate(() => window.__ripple!.getRendererInfo());
 

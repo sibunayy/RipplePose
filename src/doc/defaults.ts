@@ -1,4 +1,17 @@
-import type { BodyParams, CameraState, ClothingConfig, LightingState, LookState, PosingSettings, Quat, SceneDoc, Vec3 } from './types';
+import type {
+  BodyParams,
+  CameraState,
+  CharacterObject,
+  ClothingConfig,
+  HairConfig,
+  LightingState,
+  LookState,
+  PosingSettings,
+  Quat,
+  SceneDoc,
+  Vec3,
+  WearablesConfig,
+} from './types';
 import type { HumanBone } from '../rig/humanBones';
 
 export const DEFAULT_CLOTHING: ClothingConfig = {
@@ -6,6 +19,31 @@ export const DEFAULT_CLOTHING: ClothingConfig = {
   bottom: 'none',
   outer: 'none',
   color: '#4d5563',
+};
+
+export const DEFAULT_HAIR_COLOR = '#3a3430';
+
+export const HAIR_SWATCHES = [
+  { id: 'jet-black', label: 'Jet Black', color: '#262428' },
+  { id: 'espresso', label: 'Espresso', color: '#4a372b' },
+  { id: 'chestnut', label: 'Chestnut', color: '#7c583c' },
+  { id: 'blonde', label: 'Blonde', color: '#c6a46d' },
+  { id: 'auburn', label: 'Auburn', color: '#a34f36' },
+  { id: 'silver', label: 'Silver / Clay', color: '#c9cdd4' },
+] as const;
+
+export function defaultHairForSex(sex: number): HairConfig {
+  return {
+    style: sex < 0.4 ? 'medium-clean' : 'short-clean',
+    color: DEFAULT_HAIR_COLOR,
+  };
+}
+
+export const DEFAULT_WEARABLES: WearablesConfig = {
+  glasses: false,
+  hat: false,
+  hatColor: '#363940',
+  glassesColor: '#1f2228',
 };
 
 export const CLOTHING_SWATCHES = [
@@ -26,9 +64,10 @@ export interface ClothingPreset {
 export const CLOTHING_PRESETS: readonly ClothingPreset[] = [
   { id: 'none', label: 'None', config: { top: 'none', bottom: 'none', outer: 'none' } },
   { id: 'casual', label: 'Casual (Tee + Pants)', config: { top: 'tee', bottom: 'pants', outer: 'none', color: '#4d5563' } },
-  { id: 'streetwear', label: 'Streetwear (Hoodie + Shorts)', config: { top: 'hoodie', bottom: 'shorts', outer: 'none', color: '#272a30' } },
-  { id: 'tailored', label: 'Tailored (Jacket + Pants)', config: { top: 'jacket', bottom: 'pants', outer: 'none', color: '#2e3d59' } },
-  { id: 'skirt-tee', label: 'Skirt & Tee', config: { top: 'tee', bottom: 'skirt', outer: 'none', color: '#9c5642' } },
+  { id: 'sweater', label: 'Sweater (Sweater + Pants)', config: { top: 'sweater', bottom: 'pants', outer: 'none', color: '#556352' } },
+  { id: 'jacket', label: 'Jacket (Jacket + Pants)', config: { top: 'jacket', bottom: 'pants', outer: 'none', color: '#2e3d59' } },
+  { id: 'shorts', label: 'Shorts (Tee + Shorts)', config: { top: 'tee', bottom: 'shorts', outer: 'none', color: '#4d5563' } },
+  { id: 'skirt', label: 'Skirt (Tee + Skirt)', config: { top: 'tee', bottom: 'skirt', outer: 'none', color: '#9c5642' } },
   { id: 'hero-cape', label: 'Hero Cape', config: { top: 'tee', bottom: 'pants', outer: 'cape', color: '#9c5642' } },
 ];
 
@@ -50,6 +89,8 @@ export const DEFAULT_BODY: BodyParams = {
   headSize: 0,
   style: 'realistic',
   styleAmount: 0,
+  breast: 0.5,
+  gut: 0.5,
 };
 
 /**
@@ -202,25 +243,35 @@ export function createDefaultLook(): LookState {
   };
 }
 
+export function createDefaultCharacter(
+  id = 'char-1',
+  name = 'Character 1',
+  body: BodyParams = DEFAULT_BODY,
+): CharacterObject {
+  const nextBody = { ...body };
+  return {
+    kind: 'character',
+    id,
+    name,
+    position: [0, 0, 0],
+    rotation: [...IDENTITY_ROTATION],
+    scale: [...UNIT_SCALE],
+    visible: true,
+    locked: false,
+    body: nextBody,
+    pose: { ...RELAXED_POSE },
+    poseRootOffset: [0, 0, 0],
+    pins: {},
+    ikPoles: {},
+    hair: defaultHairForSex(nextBody.sex),
+  };
+}
+
 export function createDefaultDoc(): SceneDoc {
   return {
     schemaVersion: 6,
     objects: {
-      'char-1': {
-        kind: 'character',
-        id: 'char-1',
-        name: 'Character 1',
-        position: [0, 0, 0],
-        rotation: [...IDENTITY_ROTATION],
-        scale: [...UNIT_SCALE],
-        visible: true,
-        locked: false,
-        body: { ...DEFAULT_BODY },
-        pose: { ...RELAXED_POSE },
-        poseRootOffset: [0, 0, 0],
-        pins: {},
-        ikPoles: {},
-      },
+      'char-1': createDefaultCharacter('char-1', 'Character 1'),
     },
     order: ['char-1'],
     camera: createDefaultCamera(),

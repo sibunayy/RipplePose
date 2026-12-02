@@ -46,10 +46,16 @@ export type PointerSample = {
   isPrimary?: boolean;
 };
 
+/** A handle of the 3D prop manipulation gizmo (QOL-7). */
+export type PropGizmoHandle = 'free' | 'axis-x' | 'axis-y' | 'axis-z' | 'rot-x' | 'rot-y' | 'rot-z';
+
 export type HitTarget =
   | { kind: 'joint'; bone: HumanBone; objectId: string }
   | { kind: 'animalJoint'; bone: string; objectId: string }
+  /** An IK handle of an animal (hips root, paws/feet/hooves, wing tips, head, chest, tail tip). */
+  | { kind: 'animalIk'; bone: string; objectId: string }
   | { kind: 'gizmo'; axis: 'x' | 'y' | 'z' | 'view' | 'free' }
+  | { kind: 'propGizmo'; handle: PropGizmoHandle }
   | {
       kind: 'ikHandle';
       effector: 'leftHand' | 'rightHand' | 'leftFoot' | 'rightFoot' | 'hips' | 'head' | 'chest';
@@ -195,15 +201,15 @@ export function createGestureArbiter(hitTest: HitTestFn): GestureArbiter {
         startPanZoom(others[0]![0], s.id, false);
         return out;
       }
-      if (mode.k === 'handle' && mode.target.kind === 'dragLight') {
-        // A second finger while aiming a light hands over to pinch/pan: end the light drag
-        // cleanly rather than leaving it stuck under the first finger.
+      if (mode.k === 'handle' && (mode.target.kind === 'dragLight' || mode.target.kind === 'propGizmo')) {
+        // A second finger while aiming a light or dragging a prop gizmo cancels the active drag
+        // cleanly (emitting handleDragCancel → cancelEdit) and hands over to pinch/pan.
         const first = mode.id;
         ptrs.set(s.id, p);
         if (taps) taps.valid = false;
         const cancelled = abandon();
         startPanZoom(first, s.id, false);
-        return cancelled;
+        return [...out, ...cancelled];
       }
       if (mode.k === 'handle' && mode.target.kind === 'weightPaint') {
         // A second finger during finger-paint ends the stroke cleanly and hands over
@@ -273,7 +279,10 @@ export function createGestureArbiter(hitTest: HitTestFn): GestureArbiter {
     if (target) {
       const penLongPressTarget =
         s.type === 'pen' &&
-        (target.kind === 'joint' || target.kind === 'ikHandle' || (target.kind === 'gizmo' && target.axis === 'free'));
+        (target.kind === 'joint' ||
+          target.kind === 'ikHandle' ||
+          target.kind === 'animalIk' ||
+          (target.kind === 'gizmo' && target.axis === 'free'));
       if (penLongPressTarget) {
         // Apple Pencil on a joint/IK/free-disc waits inside a 5px slop so long-press can open the menu,
         // while any drag > 5px transitions to handleDragStart + handleDrag immediately.
@@ -423,8 +432,10 @@ export function createGestureArbiter(hitTest: HitTestFn): GestureArbiter {
   function tick(t: number): Intent[] {
     if (mode.k !== 'pending') return [];
     // A finger resting on a gizmo ring or pole handle is lining up a drag, not asking for a menu.
-    // The free disc (over the selected joint), joints, and IK effector handles still long-press.
+    // The free disc (over the selected joint), joints, and IK effector handles (human and animal)
+    // still long-press.
     if (mode.target?.kind === 'gizmo' && mode.target.axis !== 'free') return [];
+    if (mode.target?.kind === 'propGizmo') return [];
     if (mode.target?.kind === 'poleHandle') return [];
     if (mode.target?.kind === 'object' || mode.target?.kind === 'animalJoint') return [];
     // A finger held on a light, auto-rig marker, or weight-paint surface never opens a menu.

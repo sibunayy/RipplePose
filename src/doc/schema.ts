@@ -5,6 +5,8 @@ import {
   DEFAULT_BODY,
   DEFAULT_CLOTHING,
   DEFAULT_POSING,
+  DEFAULT_WEARABLES,
+  defaultHairForSex,
   IDENTITY_ROTATION,
   UNIT_SCALE,
 } from './defaults';
@@ -29,6 +31,8 @@ import type {
   FramePresetId,
   FrameSpec,
   GroupObject,
+  HairConfig,
+  HairStyle,
   HdriId,
   HdriState,
   ImportedModelFormat,
@@ -54,6 +58,7 @@ import type {
   ToneMappingMode,
   Vec3,
   ViewportStyle,
+  WearablesConfig,
 } from './types';
 import {
   ANIMAL_SPECIES,
@@ -63,6 +68,7 @@ import {
   CLOTHING_TOPS,
   ENVIRONMENT_IDS,
   FRAME_PRESET_IDS,
+  HAIR_STYLES,
   HDRI_IDS,
   IMPORTED_MODEL_FORMATS,
   LIGHT_KINDS,
@@ -217,6 +223,7 @@ const RIG_SOURCE_SET = new Set<string>(RIG_SOURCE_KINDS);
 const CLOTHING_TOP_SET = new Set<string>(CLOTHING_TOPS);
 const CLOTHING_BOTTOM_SET = new Set<string>(CLOTHING_BOTTOMS);
 const CLOTHING_OUTER_SET = new Set<string>(CLOTHING_OUTERS);
+const HAIR_STYLE_SET = new Set<string>(HAIR_STYLES);
 const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 
 function isSafeAssetId(v: unknown): v is string {
@@ -362,7 +369,10 @@ function parseBody(raw: unknown): BodyParams {
     style: STYLES.includes(b.style as BodyStyle) ? (b.style as BodyStyle) : d.style,
     styleAmount: clamp(b.styleAmount, 0, 1, d.styleAmount),
   };
-  if (b.bust !== undefined) out.bust = clamp(b.bust, 0, 1, 0.5);
+  // Legacy `bust` deformed the mid-torso/belly, so an old v6 save's `bust` maps cleanly onto
+  // `gut` if `gut` is missing, while `breast` starts neutral (0.5) on the true upper chest.
+  out.breast = clamp(b.breast, 0, 1, 0.5);
+  out.gut = clamp(b.gut !== undefined ? b.gut : b.bust, 0, 1, 0.5);
   if (b.glutes !== undefined) out.glutes = clamp(b.glutes, 0, 1, 0.5);
   return out;
 }
@@ -572,8 +582,10 @@ function parseHexColor(raw: unknown, fallback: string): string {
 
 function parseClothing(raw: unknown): ClothingConfig {
   const c = isObj(raw) ? raw : {};
+  // Map legacy Phase 9 'hoodie' cleanly onto the CC0 sculpted 'sweater'.
+  const rawTop = c.top === 'hoodie' ? 'sweater' : c.top;
   return {
-    top: typeof c.top === 'string' && CLOTHING_TOP_SET.has(c.top) ? (c.top as ClothingTop) : DEFAULT_CLOTHING.top,
+    top: typeof rawTop === 'string' && CLOTHING_TOP_SET.has(rawTop) ? (rawTop as ClothingTop) : DEFAULT_CLOTHING.top,
     bottom:
       typeof c.bottom === 'string' && CLOTHING_BOTTOM_SET.has(c.bottom)
         ? (c.bottom as ClothingBottom)
@@ -584,6 +596,30 @@ function parseClothing(raw: unknown): ClothingConfig {
         : DEFAULT_CLOTHING.outer,
     color: parseHexColor(c.color, DEFAULT_CLOTHING.color),
   };
+}
+
+function parseHair(raw: unknown, sex: number): HairConfig {
+  const fallback = defaultHairForSex(sex);
+  const h = isObj(raw) ? raw : {};
+  return {
+    style: typeof h.style === 'string' && HAIR_STYLE_SET.has(h.style) ? (h.style as HairStyle) : fallback.style,
+    color: parseHexColor(h.color, fallback.color),
+  };
+}
+
+function parseWearables(raw: unknown): WearablesConfig {
+  const w = isObj(raw) ? raw : {};
+  const out: WearablesConfig = {
+    glasses: typeof w.glasses === 'boolean' ? w.glasses : DEFAULT_WEARABLES.glasses,
+    hat: typeof w.hat === 'boolean' ? w.hat : DEFAULT_WEARABLES.hat,
+  };
+  if (w.hatColor !== undefined) {
+    out.hatColor = parseHexColor(w.hatColor, DEFAULT_WEARABLES.hatColor!);
+  }
+  if (w.glassesColor !== undefined) {
+    out.glassesColor = parseHexColor(w.glassesColor, DEFAULT_WEARABLES.glassesColor!);
+  }
+  return out;
 }
 
 export function parseLook(raw: unknown): LookState {
@@ -700,6 +736,14 @@ function parseObject(key: string, o: Record<string, unknown>): SceneObject | nul
       }
       if (o.clothing !== undefined) {
         character.clothing = parseClothing(o.clothing);
+      }
+      if (o.hair !== undefined) {
+        character.hair = parseHair(o.hair, character.body.sex);
+      } else if (!character.customAsset) {
+        character.hair = defaultHairForSex(character.body.sex);
+      }
+      if (o.wearables !== undefined) {
+        character.wearables = parseWearables(o.wearables);
       }
       return character;
     }

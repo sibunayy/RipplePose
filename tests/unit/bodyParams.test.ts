@@ -6,7 +6,10 @@ import {
   bodyToProportions,
   bodyToSculptParams,
 } from '../../src/character/bodyParams';
-import { DEFAULT_BODY } from '../../src/doc/defaults';
+import { breastDisplacement, gutDisplacement, type BodySculptAnchors } from '../../src/character/applyBody';
+import { createDefaultDoc, DEFAULT_BODY } from '../../src/doc/defaults';
+import { parseSceneDoc } from '../../src/doc/schema';
+import { characterIn } from '../../src/doc/types';
 import type { BodyParams, BodyStyle } from '../../src/doc/types';
 
 describe('bodyToMorphWeights', () => {
@@ -141,5 +144,102 @@ describe('bodyToSculptParams & bodyMorphKey', () => {
     expect(bodyMorphKey({ ...DEFAULT_BODY, bust: 0.8 })).not.toBe(base);
     expect(bodyMorphKey({ ...DEFAULT_BODY, glutes: 0.2 })).not.toBe(base);
     expect(bodyMorphKey({ ...DEFAULT_BODY, style: 'chibi', styleAmount: 0.5 })).not.toBe(base);
+  });
+});
+
+describe('breast & gut sculpt displacements', () => {
+  // Verified mannequin bone Y/Z (metres): spine_01 0.9535, chest 1.0198, upperChest 1.0948, neck 1.4137.
+  const ANCHORS: BodySculptAnchors = {
+    chestZ: 0,
+    gutY: 0.9535 + 0.45 * (1.0948 - 0.9535), // ≈ 1.017
+    upperChestY: 1.0948,
+    upperChestZ: 0,
+    neckY: 1.4137,
+  };
+
+  it('breast only moves anterior upper-chest vertices (y ∈ [1.15, 1.31]), never belly or back', () => {
+    // On the mound centre: pushes forward (+Z), slightly outward (+X) and rounded down (−Y).
+    const [dx, dy, dz] = breastDisplacement(0.092, 1.211, 0.146, ANCHORS, 1);
+    expect(dz).toBeGreaterThan(0);
+    expect(dx).toBeGreaterThan(0);
+    expect(dy).toBeLessThan(0);
+    // Symmetric left breast mound mirrors X while keeping Y and Z identical.
+    const [dxL, dyL, dzL] = breastDisplacement(-0.092, 1.211, 0.146, ANCHORS, 1);
+    expect(dxL).toBeCloseTo(-dx, 10);
+    expect(dyL).toBeCloseTo(dy, 10);
+    expect(dzL).toBeCloseTo(dz, 10);
+    // Belly (y < 1.08), lower chest, upper clavicle (y >= 1.32), and the back (z < 0) are untouched.
+    expect(breastDisplacement(0.092, 1.08, 0.146, ANCHORS, 1)).toEqual([0, 0, 0]);
+    expect(breastDisplacement(0.092, 1.05, 0.146, ANCHORS, 1)).toEqual([0, 0, 0]);
+    expect(breastDisplacement(0.092, 0.9, 0.146, ANCHORS, 1)).toEqual([0, 0, 0]);
+    expect(breastDisplacement(0.092, 1.32, 0.146, ANCHORS, 1)).toEqual([0, 0, 0]);
+    expect(breastDisplacement(0.092, 1.21, -0.1, ANCHORS, 1)).toEqual([0, 0, 0]);
+    // Neutral (0.5) is a no-op.
+    expect(breastDisplacement(0.092, 1.211, 0.146, ANCHORS, 0)).toEqual([0, 0, 0]);
+  });
+
+  it('gut only moves anterior belly vertices (y ∈ [0.90, 1.12]), never chest, lower belly or back', () => {
+    const [dx, dy, dz] = gutDisplacement(0, 1.01, 0.134, ANCHORS, 1);
+    expect(dz).toBeGreaterThan(0);
+    expect(dx).toBe(0);
+    expect(dy).toBeLessThan(0); // slight downward droop at full
+    // Flat (< 0.5) tucks smoothly inward without drooping.
+    const [dxTuck, dyTuck, dzTuck] = gutDisplacement(0, 1.01, 0.134, ANCHORS, -1);
+    expect(dxTuck).toBe(0);
+    expect(dyTuck).toBe(0);
+    expect(dzTuck).toBeLessThan(0);
+    // Chest (y >= 1.13), lower belly (y <= 0.89) and the back (z < 0) are untouched.
+    expect(gutDisplacement(0, 1.13, 0.134, ANCHORS, 1)).toEqual([0, 0, 0]);
+    expect(gutDisplacement(0, 1.25, 0.134, ANCHORS, 1)).toEqual([0, 0, 0]);
+    expect(gutDisplacement(0, 0.89, 0.134, ANCHORS, 1)).toEqual([0, 0, 0]);
+    expect(gutDisplacement(0, 0.8, 0.134, ANCHORS, 1)).toEqual([0, 0, 0]);
+    expect(gutDisplacement(0, 1.01, -0.1, ANCHORS, 1)).toEqual([0, 0, 0]);
+    // Neutral (0.5) is a no-op.
+    expect(gutDisplacement(0, 1.01, 0.134, ANCHORS, 0)).toEqual([0, 0, 0]);
+  });
+
+  it('legacy `bust` migrates cleanly onto `gut` and `breast` defaults to neutral', () => {
+    const doc = createDefaultDoc();
+    const char = characterIn(doc, 'char-1')!;
+    // An old v6 save: `bust` present, no `breast`/`gut`.
+    char.body = {
+      sex: 0.5,
+      age: 0.4,
+      weight: 0,
+      muscle: 0,
+      height: 0,
+      headSize: 0,
+      style: 'realistic',
+      styleAmount: 0,
+      bust: 0.8,
+    };
+    const r = parseSceneDoc(JSON.parse(JSON.stringify(doc)));
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const b = characterIn(r.doc, 'char-1')!.body;
+    expect(b.gut).toBe(0.8);
+    expect(b.breast).toBe(0.5); // default when missing
+    expect(b.bust).toBeUndefined(); // deprecated field is not written back
+  });
+
+  it('an explicit `gut` wins over a legacy `bust`', () => {
+    const doc = createDefaultDoc();
+    const char = characterIn(doc, 'char-1')!;
+    char.body = {
+      sex: 0.5,
+      age: 0.4,
+      weight: 0,
+      muscle: 0,
+      height: 0,
+      headSize: 0,
+      style: 'realistic',
+      styleAmount: 0,
+      gut: 0.3,
+      bust: 0.9,
+    };
+    const r = parseSceneDoc(JSON.parse(JSON.stringify(doc)));
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(characterIn(r.doc, 'char-1')!.body.gut).toBe(0.3);
   });
 });

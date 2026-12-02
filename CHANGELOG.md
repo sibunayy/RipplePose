@@ -1,5 +1,26 @@
 # Changelog
 
+## Phase 10 — Real Draped Clothing, Hair, 3D Prop Gizmo & Animal IK
+
+### What's new
+
+- **Real Draped CC0 3D Clothing (Folds & Ripples).** The old painted-on clothing shells have been replaced with real artist-sculpted CC0 1.0 MakeHuman 3D garments — **T-Shirt**, **Sweater**, **Blazer Jacket**, **Shorts**, **Pants**, **Pleated Skirt**, plus the optional **Cape**. They carry natural fabric folds and follow your figure's poses and body sliders.
+- **Default Human Hairstyles.** Human characters now start with sculpted CC0 3D hair turned on by default. Under **Body → Hair** you can pick from **9 styles** (**Bald**, **Short Clean**, **Short Messy**, **Medium Shoulder-Length Clean**, **Medium Messy**, **Long Clean**, **Long Messy**, **Short Ponytail**, **Long Ponytail**) and **6 hair colour swatches**.
+- **Wearables Alongside Clothing.** **Glasses** and the sculpted CC0 **Hat (Fedora)** have moved out of the Props picker into one-tap **Wearables** toggles right beside Clothing under **Body**.
+- **3D Prop Manipulation Gizmo.** Selecting an unlocked prop now shows a 3D gizmo right on the prop: drag the centre node to move it freely, drag the **Red / Green / Blue** arrows to slide cleanly along a single axis, or drag the **360° rotation rings** to spin it into place. Every drag records as a single Undo step.
+- **Reactive Animal IK & Paw Pinning.** **Cat**, **Dog**, **Bird**, and **Horse** now use the same click-and-drag IK handles and pinning as human figures. Drag paws, wings, head, tail, or the gold hips dot, and tap **Pin All Paws** (or **Pin Both Feet**) to plant their feet while you crouch or shift their body.
+- **iPad Portrait Top-Blur & Body Slider Fixes.** Fixed iPad Pro portrait falling into the docked landscape panel under iPadOS 27's top status-bar blur — all portrait iPads now cleanly use the top-right slide-out drawer with solid status-bar clearance in both orientations. Also renamed the lower belly slider to **Gut**, added a properly placed upper-chest **Breast** slider, and updated the **Age** slider labels to **Young / Mature**.
+
+### Try this on your iPad
+
+1. Open https://sibunayy.github.io/RipplePose/ in **portrait** on iPad and confirm the top status bar stays crisp and Properties slides out cleanly from the top-right without colliding with the top bar.
+2. Check that your human character loads with sculpted **3D hair** already on, then open **Body → Hair** to try a few of the **9 hairstyles** and **6 colour swatches**.
+3. Open **Body → Clothing** and try the new draped **T-Shirt**, **Sweater**, **Blazer Jacket**, **Shorts**, **Pants**, **Pleated Skirt** or **Cape**, then pose the figure to see the natural folds follow along.
+4. Right beside Clothing, toggle **Glasses** and **Hat (Fedora)** under **Wearables** with one tap.
+5. In **Body**, try the updated **Gut**, **Breast**, and **Age (Young / Mature)** sliders to see the upper chest and lower belly adjust cleanly.
+6. Add any **prop** from **Scene** and select it — drag the **centre node**, the **Red / Green / Blue arrows**, and the **360° rotation rings** on the 3D gizmo, then tap **Undo** once to confirm it reverts in a single step.
+7. Switch to the **Cat**, **Dog**, **Bird**, or **Horse**, drag a paw, wing, head, tail, or the gold hips dot, and tap **Pin All Paws** (or **Pin Both Feet**) to plant their feet while you move the body.
+
 ## Phase 9 — iPad QA Fixes & Studio UI Polish
 
 ### What's new

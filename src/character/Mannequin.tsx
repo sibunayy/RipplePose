@@ -5,10 +5,19 @@ import { useScene } from '../store/sceneStore';
 import type { HumanBone } from '../rig/humanBones';
 import type { SkeletonRetarget } from '../rig/skeletonRetarget';
 import { characterIn, type SceneObject } from '../doc/types';
-import { DEFAULT_CLOTHING } from '../doc/defaults';
+import { DEFAULT_CLOTHING, DEFAULT_HAIR_COLOR, DEFAULT_WEARABLES, defaultHairForSex } from '../doc/defaults';
 import { applyBody, type BindData } from './applyBody';
 import { bodyMorphKey } from './bodyParams';
-import { buildClothingMeshes, disposeClothingMeshes } from './clothing';
+import {
+  buildWardrobeInstance,
+  disposeWardrobeGroup,
+  hasAnyWardrobeItems,
+  refitWardrobeInstance,
+  updateWardrobeColors,
+  type WardrobeColors,
+  type WardrobeInstance,
+  type WardrobeSelection,
+} from './wardrobe';
 import { createMannequinInstance, loadMannequinGltf, loadRigManifest, type MannequinInstance } from './mannequinAsset';
 
 export interface CharacterRig {
@@ -166,15 +175,28 @@ export function Mannequin({ objectId }: { objectId: string }) {
     };
   }, [gltf.scene, manifest]);
   const rigMetricsRef = useRef({ rootScale: 1, footSoleOffset: 0 });
-  const clothingMeshesRef = useRef<THREE.SkinnedMesh[]>([]);
+  const wardrobeRef = useRef<WardrobeInstance | null>(null);
+  const lastFittedBodyKeyRef = useRef('');
   const groupRef = useRef<THREE.Group>(null);
   const obj = useScene((s) => characterIn(s.doc, objectId));
   const body = obj?.body;
   const pose = obj?.pose;
   const poseRootOffset = obj?.poseRootOffset;
   const clothing = obj?.clothing ?? DEFAULT_CLOTHING;
-  const bodyKey = body ? bodyMorphKey(body) : '';
-  const clothingKey = `${clothing.top}|${clothing.bottom}|${clothing.outer}|${clothing.color}`;
+  const hair = obj?.hair ?? defaultHairForSex(body?.sex ?? 0.5);
+  const wearables = obj?.wearables ?? DEFAULT_WEARABLES;
+  const fullBodyKey = body
+    ? `${bodyMorphKey(body)}|breast:${body.breast ?? 0.5}|gut:${body.gut ?? body.bust ?? 0.5}`
+    : '';
+  const wardrobeSlotsKey = `${clothing.top}|${clothing.bottom}|${clothing.outer}|${hair.style}|${wearables.hat ? 1 : 0}|${wearables.glasses ? 1 : 0}`;
+  const wardrobeColors: WardrobeColors = {
+    clothing: clothing.color,
+    hair: hair.color || DEFAULT_HAIR_COLOR,
+    hat: wearables.hatColor ?? DEFAULT_WEARABLES.hatColor ?? '#363940',
+    glasses: wearables.glassesColor ?? DEFAULT_WEARABLES.glassesColor ?? '#1f2228',
+  };
+  const wardrobeColorsRef = useRef<WardrobeColors>(wardrobeColors);
+  wardrobeColorsRef.current = wardrobeColors;
   const parentChainKey = useScene((s) => {
     const parts: string[] = [];
     let cur: SceneObject | undefined = s.doc.objects[objectId];
@@ -205,6 +227,10 @@ export function Mannequin({ objectId }: { objectId: string }) {
     if (inst && body && pose) {
       const metrics = applyBody(inst.skeleton, inst.bind, manifest, body, pose, poseRootOffset);
       rigMetricsRef.current = metrics;
+      if (fullBodyKey !== lastFittedBodyKeyRef.current) {
+        lastFittedBodyKeyRef.current = fullBodyKey;
+        refitWardrobeInstance(wardrobeRef.current, inst.mesh, inst.bind.bakes[0]?.src.basePos);
+      }
       const entry = registry.get(objectId);
       if (entry && entry.skeleton === inst.skeleton) {
         entry.rootScale = metrics.rootScale;
@@ -212,39 +238,95 @@ export function Mannequin({ objectId }: { objectId: string }) {
       }
       skeletonVersion++;
     }
-  }, [objectId, inst, manifest, body, pose, poseRootOffset]);
+  }, [objectId, inst, manifest, body, pose, poseRootOffset, fullBodyKey]);
 
-  useLayoutEffect(() => {
+  useEffect(() => {
+    return () => {
+      const prev = wardrobeRef.current;
+      if (prev) {
+        prev.group.removeFromParent();
+        disposeWardrobeGroup(prev.group);
+        wardrobeRef.current = null;
+      }
+    };
+  }, [objectId, inst]);
+
+  useEffect(() => {
     if (!inst) return;
-    if (clothing.top === 'none' && clothing.bottom === 'none' && clothing.outer === 'none') {
-      clothingMeshesRef.current = [];
+    const selection: WardrobeSelection = {
+      top: clothing.top,
+      bottom: clothing.bottom,
+      outer: clothing.outer,
+      hair: hair.style,
+      hat: wearables.hat,
+      glasses: wearables.glasses,
+    };
+
+    if (!hasAnyWardrobeItems(selection)) {
+      const prev = wardrobeRef.current;
+      if (prev) {
+        prev.group.removeFromParent();
+        disposeWardrobeGroup(prev.group);
+        wardrobeRef.current = null;
+      }
       const entry = registry.get(objectId);
       if (entry && entry.skeleton === inst.skeleton) {
         entry.meshes = [inst.mesh];
       }
+      skeletonVersion++;
       return;
     }
 
-    const meshes = buildClothingMeshes(inst.mesh, clothing);
-    const parent = inst.mesh.parent ?? inst.root;
-    for (const m of meshes) parent.add(m);
-    clothingMeshesRef.current = meshes;
-    const entry = registry.get(objectId);
-    if (entry && entry.skeleton === inst.skeleton) {
-      entry.meshes = [inst.mesh, ...meshes];
-    }
+    let cancelled = false;
+    const basePos = inst.bind.bakes[0]?.src.basePos;
+
+    void buildWardrobeInstance(
+      inst.mesh,
+      selection,
+      wardrobeColorsRef.current,
+      objectId,
+      basePos,
+    )
+      .then((built) => {
+        if (cancelled) {
+          disposeWardrobeGroup(built.group);
+          return;
+        }
+        try {
+          updateWardrobeColors(built, wardrobeColorsRef.current);
+          refitWardrobeInstance(built, inst.mesh, basePos);
+        } catch {
+          disposeWardrobeGroup(built.group);
+          return;
+        }
+        const prev = wardrobeRef.current;
+        if (prev) {
+          prev.group.removeFromParent();
+          disposeWardrobeGroup(prev.group);
+        }
+        const parent = inst.mesh.parent ?? inst.root;
+        parent.add(built.group);
+        wardrobeRef.current = built;
+        const entry = registry.get(objectId);
+        if (entry && entry.skeleton === inst.skeleton) {
+          entry.meshes = [inst.mesh, ...built.meshes];
+        }
+        skeletonVersion++;
+      })
+      .catch(() => {
+        /* swallow load failure cleanly */
+      });
 
     return () => {
-      for (const m of meshes) m.removeFromParent();
-      disposeClothingMeshes(meshes);
-      clothingMeshesRef.current = [];
-      const curEntry = registry.get(objectId);
-      if (curEntry && curEntry.skeleton === inst.skeleton) {
-        curEntry.meshes = [inst.mesh];
-      }
+      cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [objectId, inst, bodyKey, clothingKey]);
+  }, [objectId, inst, wardrobeSlotsKey]);
+
+  useLayoutEffect(() => {
+    if (!inst) return;
+    updateWardrobeColors(wardrobeRef.current, wardrobeColorsRef.current);
+  }, [inst, wardrobeColors.clothing, wardrobeColors.hair, wardrobeColors.hat, wardrobeColors.glasses]);
 
   useEffect(() => {
     if (!inst) return;
@@ -257,7 +339,7 @@ export function Mannequin({ objectId }: { objectId: string }) {
       bind: inst.bind,
       rootScale: rigMetricsRef.current.rootScale,
       footSoleOffset: rigMetricsRef.current.footSoleOffset,
-      meshes: [inst.mesh, ...clothingMeshesRef.current],
+      meshes: [inst.mesh, ...(wardrobeRef.current?.meshes ?? [])],
     });
     return () => {
       unregisterCharacterRig(objectId, inst.root);

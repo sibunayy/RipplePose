@@ -2,7 +2,14 @@ import { Component, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, 
 import * as THREE from 'three';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { ContactShadows } from '@react-three/drei';
-import { getAnimalJointScreenPoints, getAnimalVersion } from '../character/AnimalFigure';
+import {
+  dragAnimalHandle,
+  getAnimalJointObject,
+  getAnimalJointScreenPoints,
+  getAnimalVersion,
+  toggleAnimalPin,
+  useAnimalPins,
+} from '../character/AnimalFigure';
 import { CharacterFigure } from '../character/CharacterFigure';
 import { getJointObject, getJointScreenPoints, getSkeletonVersion } from '../character/Mannequin';
 import { computeExportCropRect, hasAnyTransparentPixel, rgbaPixelsToPngBlob } from '../export/quickPng';
@@ -30,7 +37,7 @@ import {
   worldPosition,
 } from '../doc/objectOps';
 import type { AutoRigMarkerId, CameraState, SceneDoc, Vec3 } from '../doc/types';
-import { isCharacter } from '../doc/types';
+import { isAnimal, isCharacter } from '../doc/types';
 import { aimLightFromHit, updateLight } from '../lighting/lightOps';
 import {
   AUTO_RIG_MARKER_META,
@@ -40,6 +47,7 @@ import {
   resolveMirroredMarkerPlacement,
 } from '../rig/autoRig';
 import type { HumanBone } from '../rig/humanBones';
+import { getAnimalIkConfig } from '../rig/animalIk';
 import { getActiveWeightPaintSession } from '../rig/weightPaintSession';
 import { useScene } from '../store/sceneStore';
 import { beginLightDragInteraction, endLightDragInteraction } from '../ui/actions';
@@ -49,7 +57,8 @@ import { createCameraRig, type CameraRig, type RigCamera } from './cameraRig';
 import { computeViewfinderRect, focalLengthToFovDeg } from './cameraMath';
 import { EnvironmentBackdrop } from './EnvironmentBackdrop';
 import { renderSceneExport } from './exportRenderer';
-import { gizmoRingDistance, hitGizmo } from './gizmoMath';
+import { AnimalHandles } from './AnimalHandles';
+import { DRAG_GATE_PX, gizmoRingDistance, hitGizmo } from './gizmoMath';
 import { HdriEnvironment } from './HdriEnvironment';
 import { beginIkHandleDrag, getActivePoleScreenPoint, getIkHandleScreenPoints, ikUi } from './ikDrag';
 import { JointHandles } from './JointHandles';
@@ -63,6 +72,14 @@ import {
 import { LookMaterialCache } from './lookMaterials';
 import { pickAnimalJoint, pickIkHandle, pickJoint, pickPoleHandle, resolveHit, TIE_PX, type IkHitInfo } from './pickJoint';
 import { RotateGizmo, beginGizmoDrag, computeGizmoLayout, gizmoUi, type GizmoDrag } from './RotateGizmo';
+import {
+  PropGizmo,
+  beginPropGizmoDrag,
+  computePropGizmoLayout,
+  hitPropGizmo,
+  propGizmoUi,
+  type PropGizmoDrag,
+} from './PropGizmo';
 import { SceneLights } from './SceneLights';
 import {
   SceneObjects,
@@ -146,6 +163,40 @@ function pickJointNear(
 function pickJointAt(camera: THREE.Camera, size: Size, x: number, y: number, type: PointerSample['type']): JointTarget | null {
   const hit = pickJointNear(camera, size, x, y, type);
   return hit?.target.kind === 'joint' ? hit.target : null;
+}
+
+type AnimalIkTarget = Extract<HitTarget, { kind: 'animalIk' }>;
+
+/** The active animal's IK handle (hips root, paws, wing tips, head, chest, tail tip) under (x, y). */
+function pickAnimalIkNear(
+  camera: THREE.Camera,
+  size: Size,
+  x: number,
+  y: number,
+  type: PointerSample['type'],
+): { target: AnimalIkTarget; d: number } | null {
+  const { doc, selection, activeObjectId } = useScene.getState();
+  const activeId = selection?.objectId ?? activeObjectId ?? doc.order[0];
+  if (!activeId || isEffectivelyHidden(doc, activeId) || isEffectivelyLocked(doc, activeId)) return null;
+  const obj = doc.objects[activeId];
+  if (!obj || !isAnimal(obj)) return null;
+  const config = getAnimalIkConfig(obj.species);
+  const handleSet = new Set<string>([config.root, ...Object.keys(config.limbs), ...Object.keys(config.aims)]);
+  // Aim handles are keyed by name but act on their `handle` bone (e.g. tailTip → tail4).
+  for (const aim of Object.values(config.aims)) handleSet.add(aim.handle);
+  const points = getAnimalJointScreenPoints(activeId, camera, size).filter((p) => handleSet.has(p.bone));
+  const bone = pickAnimalJoint(points, x, y, HIT_RADIUS[type]);
+  if (!bone) return null;
+  const p = points.find((q) => q.bone === bone)!;
+  return { target: { kind: 'animalIk', bone, objectId: activeId }, d: Math.hypot(p.x - x, p.y - y) };
+}
+
+/** Maps an IK handle bone (e.g. the tail's last bone) to the key `dragAnimalHandle` solves with. */
+function animalDragKey(species: Parameters<typeof getAnimalIkConfig>[0], bone: string): string {
+  const config = getAnimalIkConfig(species);
+  if (bone === config.root || config.limbs[bone] || config.aims[bone]) return bone;
+  for (const [key, aim] of Object.entries(config.aims)) if (aim.handle === bone) return key;
+  return bone;
 }
 
 function pickIkNear(
@@ -297,6 +348,11 @@ function hitTestAt(
 
   const layout = computeGizmoLayout(camera, size);
   const gizmo = layout ? hitGizmo(layout, x, y) : null;
+  if (!ui.attachingPropId) {
+    const propLayout = computePropGizmoLayout(camera, size);
+    const propHit = propLayout ? hitPropGizmo(propLayout, x, y) : null;
+    if (propHit) return { kind: 'propGizmo', handle: propHit };
+  }
   const joint = pickJointNear(camera, size, x, y, type);
   const ik = poseMode === 'ik' ? pickIkNear(camera, size, x, y, type) : undefined;
   const near =
@@ -305,6 +361,26 @@ function hitTestAt(
       : joint
         ? { ringPx: Infinity, jointPx: joint.d }
         : undefined;
+
+  // Drag IK on the active animal: its handle dots win like a human's effector badges do, except a
+  // different joint that is strictly nearer the pointer, or a gizmo ring nearer than the handle.
+  const animalIk = poseMode === 'ik' && !ui.attachingPropId ? pickAnimalIkNear(camera, size, x, y, type) : null;
+  if (animalIk) {
+    const isSelectedHandle =
+      selection?.objectId === animalIk.target.objectId && selection.bone === animalIk.target.bone;
+    const jointBeats =
+      joint?.target.kind === 'animalJoint' &&
+      joint.target.bone !== animalIk.target.bone &&
+      joint.d < animalIk.d;
+    if (isSelectedHandle && !jointBeats) return animalIk.target;
+    const ringPx = near?.ringPx ?? Infinity;
+    if (gizmo && gizmo !== 'free' && animalIk.d >= ringPx) {
+      if (joint && jointBeats && joint.d < ringPx) return joint.target;
+      return { kind: 'gizmo', axis: gizmo };
+    }
+    if (jointBeats && joint) return joint.target;
+    return animalIk.target;
+  }
 
   const handleHit = resolveHit(gizmo, joint?.target ?? null, selection, near, ik);
   if (handleHit) return handleHit;
@@ -348,6 +424,7 @@ function sameCamera(
 
 type ActiveDrag =
   | { kind: 'gizmo'; drag: GizmoDrag }
+  | { kind: 'propGizmo'; drag: PropGizmoDrag }
   | { kind: 'ik'; move(px: [number, number]): void; label: string }
   | { kind: 'object'; move(x: number, y: number): void; label: string }
   | { kind: 'dragLight'; lightId: string }
@@ -410,6 +487,7 @@ function Controller({ lookRenderHookRef }: { lookRenderHookRef: MutableRefObject
       pendingLightAimRef.current = null;
       gizmoUi.active = null;
       ikUi.active = null;
+      propGizmoUi.active = null;
       if (wasDragLight) endLightDragInteraction();
       useScene.getState().cancelEdit();
     },
@@ -641,6 +719,7 @@ function Controller({ lookRenderHookRef }: { lookRenderHookRef: MutableRefObject
     drag.current = null;
     gizmoUi.active = null;
     ikUi.active = null;
+    propGizmoUi.active = null;
   };
   const startDrag: IntentHandlers['handleDragStart'] = (i) => {
     emitViewportMotion(true);
@@ -648,6 +727,72 @@ function Controller({ lookRenderHookRef }: { lookRenderHookRef: MutableRefObject
     if (i.target.kind === 'joint' || i.target.kind === 'animalJoint') {
       // Grabbing a joint selects it (and brings up its gizmo); it doesn't rotate anything itself.
       s.select({ objectId: i.target.objectId, bone: i.target.bone });
+      return;
+    }
+    if (i.target.kind === 'animalIk') {
+      const { objectId, bone } = i.target;
+      const animal = s.doc.objects[objectId];
+      if (!animal || !isAnimal(animal) || isEffectivelyLocked(s.doc, objectId)) return;
+      s.select({ objectId, bone });
+      const joint = getAnimalJointObject(objectId, bone);
+      if (!joint) return;
+      const { camera, size } = get();
+      if (size.width <= 0 || size.height <= 0) return;
+      const species = animal.species;
+      const config = getAnimalIkConfig(species);
+      const dragKey = animalDragKey(species, bone);
+      const isFloorEffector = config.floorEffectors.includes(bone);
+
+      camera.updateMatrixWorld();
+      const startWorld = joint.getWorldPosition(new THREE.Vector3());
+      const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(
+        camera.getWorldDirection(new THREE.Vector3()),
+        startWorld,
+      );
+      const floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+      const startHit = new THREE.Vector3();
+      if (!intersectGroundPlane(i.x, i.y, plane, camera, size, startHit)) return;
+      const curHit = new THREE.Vector3();
+      const floorHit = new THREE.Vector3();
+      const target = new THREE.Vector3();
+      const startPx: [number, number] = [i.x, i.y];
+      let open = false;
+
+      drag.current = {
+        kind: 'ik',
+        label: `Move ${bone}`,
+        move: ([px, py]) => {
+          if (!open) {
+            if (Math.hypot(px - startPx[0], py - startPx[1]) <= DRAG_GATE_PX) return;
+            open = true;
+          }
+          const cur = get();
+          if (!intersectGroundPlane(px, py, plane, cur.camera, cur.size, curHit)) return;
+          target.copy(startWorld).add(curHit).sub(startHit);
+          const posing = useScene.getState().doc.posing;
+          // A paw dragged below the floor slides along it instead: the pointer ray meets y = 0 exactly
+          // where the camera-plane target crosses it, so the hand-over is seamless.
+          if (isFloorEffector && posing.groundContact && target.y < 0) {
+            if (intersectGroundPlane(px, py, floorPlane, cur.camera, cur.size, floorHit)) {
+              target.copy(floorHit);
+            }
+          }
+          dragAnimalHandle(objectId, dragKey, [target.x, target.y, target.z], {
+            groundContact: posing.groundContact,
+            jointLimits: posing.jointLimits,
+          });
+          // A pinned paw follows the drag: its lock moves to where it was dropped.
+          if (useAnimalPins.getState().pins[objectId]?.[bone]) {
+            const live = getAnimalJointObject(objectId, bone);
+            if (live) {
+              const p = live.getWorldPosition(tmpHit);
+              useAnimalPins.getState().pin(objectId, bone, [p.x, p.y, p.z]);
+            }
+          }
+        },
+      };
+      // An empty transaction records nothing, so a zero-movement drag leaves no history.
+      s.beginEdit();
       return;
     }
     if (i.target.kind === 'object') {
@@ -732,6 +877,15 @@ function Controller({ lookRenderHookRef }: { lookRenderHookRef: MutableRefObject
       });
       return;
     }
+    if (i.target.kind === 'propGizmo') {
+      const d = beginPropGizmoDrag(i.target.handle, i.x, i.y, get().camera, get().size);
+      if (!d) return;
+      drag.current = { kind: 'propGizmo', drag: d };
+      propGizmoUi.active = i.target.handle;
+      // An empty transaction records nothing, so a zero-movement drag leaves no history.
+      s.beginEdit();
+      return;
+    }
     const d = beginGizmoDrag(i.target.axis, i.x, i.y, get().camera, get().size);
     if (!d) return;
     drag.current = { kind: 'gizmo', drag: d };
@@ -810,7 +964,7 @@ function Controller({ lookRenderHookRef }: { lookRenderHookRef: MutableRefObject
           return;
         }
       }
-      if (hit?.kind === 'joint' || hit?.kind === 'animalJoint') {
+      if (hit?.kind === 'joint' || hit?.kind === 'animalJoint' || hit?.kind === 'animalIk') {
         useScene.getState().select({ objectId: hit.objectId, bone: hit.bone });
       } else if (hit?.kind === 'ikHandle') {
         useScene.getState().select({ objectId: hit.objectId, bone: hit.effector });
@@ -847,6 +1001,15 @@ function Controller({ lookRenderHookRef }: { lookRenderHookRef: MutableRefObject
       }
       if (d.kind === 'ik') {
         d.move([i.x, i.y]);
+        emitViewportMotion(true);
+        return;
+      }
+      if (d.kind === 'propGizmo') {
+        const patch = d.drag.update(i.x, i.y);
+        if (!patch) return;
+        useScene.getState().edit((doc) => {
+          setObjectTransform(doc, d.drag.objectId, patch);
+        });
         emitViewportMotion(true);
         return;
       }
@@ -893,9 +1056,13 @@ function Controller({ lookRenderHookRef }: { lookRenderHookRef: MutableRefObject
       const label =
         d.kind === 'ik' || d.kind === 'object'
           ? d.label
-          : d.kind === 'dragLight'
-            ? 'Drag to light'
-            : `Rotate ${d.drag.bone}`;
+          : d.kind === 'propGizmo'
+            ? d.drag.handle.startsWith('rot-')
+              ? 'Rotate prop'
+              : 'Move prop'
+            : d.kind === 'dragLight'
+              ? 'Drag to light'
+              : `Rotate ${d.drag.bone}`;
       useScene.getState().commitEdit(label);
     },
     handleDragCancel: () => {
@@ -953,7 +1120,22 @@ function Controller({ lookRenderHookRef }: { lookRenderHookRef: MutableRefObject
       useScene.getState().redo();
     },
     // The UI resolves the joint and opens the menu (AppShell).
-    contextMenu: (i) => emitViewportContextMenu({ x: i.x, y: i.y, type: i.type }),
+    contextMenu: (i) => {
+      // Long-press / right-click on an animal paw, foot or hoof pins or unpins it (no menu there).
+      const { camera, size, scene } = get();
+      const hit = hitTestAt(camera, size, scene, i.x, i.y, i.type);
+      if (hit?.kind === 'animalIk' || hit?.kind === 'animalJoint') {
+        const animal = useScene.getState().doc.objects[hit.objectId];
+        if (animal && isAnimal(animal) && getAnimalIkConfig(animal.species).pinEffectors.includes(hit.bone)) {
+          useScene.getState().select({ objectId: hit.objectId, bone: hit.bone });
+          toggleAnimalPin(hit.objectId, hit.bone);
+          const pinned = Boolean(useAnimalPins.getState().pins[hit.objectId]?.[hit.bone]);
+          notify(pinned ? `Pinned ${hit.bone}` : `Unpinned ${hit.bone}`);
+          return;
+        }
+      }
+      emitViewportContextMenu({ x: i.x, y: i.y, type: i.type });
+    },
     gestureEnd: () => {
       saveCamera();
       emitViewportMotion(false);
@@ -974,6 +1156,7 @@ function Controller({ lookRenderHookRef }: { lookRenderHookRef: MutableRefObject
       if (useUi.getState().canvasTool === 'weight-paint') {
         gizmoUi.hover = null;
         ikUi.hover = null;
+        propGizmoUi.hover = null;
         const session = getActiveWeightPaintSession();
         if (session && size.width > 0 && size.height > 0) {
           camera.updateMatrixWorld();
@@ -998,10 +1181,12 @@ function Controller({ lookRenderHookRef }: { lookRenderHookRef: MutableRefObject
       const hit = hitTestAt(camera, size, scene, x, y, pType);
       gizmoUi.hover = hit?.kind === 'gizmo' ? hit.axis : null;
       ikUi.hover = hit?.kind === 'ikHandle' || hit?.kind === 'poleHandle' ? hit : null;
+      propGizmoUi.hover = hit?.kind === 'propGizmo' ? hit.handle : null;
     };
     const onLeave = () => {
       gizmoUi.hover = null;
       ikUi.hover = null;
+      propGizmoUi.hover = null;
       weightPaintCursor.visible = false;
     };
     canvas.addEventListener('pointermove', onHover);
@@ -1011,6 +1196,7 @@ function Controller({ lookRenderHookRef }: { lookRenderHookRef: MutableRefObject
       canvas.removeEventListener('pointerleave', onLeave);
       gizmoUi.hover = null;
       ikUi.hover = null;
+      propGizmoUi.hover = null;
       weightPaintCursor.visible = false;
     };
   }, [canvas, get]);
@@ -1411,6 +1597,12 @@ export function Viewport() {
   const cameraMode = useUi((s) => s.cameraMode);
   const canvasTool = useUi((s) => s.canvasTool);
   const autoRigActive = useUi((s) => s.autoRigUi !== null);
+  // IK handle dots only exist while the active object is an unlocked animal.
+  const animalHandlesActive = useScene((s) => {
+    const id = s.selection?.objectId ?? s.activeObjectId ?? s.doc.order[0];
+    const o = id ? s.doc.objects[id] : undefined;
+    return !!id && !!o && isAnimal(o) && !isEffectivelyLocked(s.doc, id);
+  });
   const composerActive = needsComposer(look, dof, projection, level);
   const lookRenderHookRef = useRef<LookRenderHook | null>(null);
   const registerLookHook = useCallback((hook: LookRenderHook | null) => {
@@ -1460,7 +1652,9 @@ export function Viewport() {
         {canvasTool !== 'autorig-markers' && canvasTool !== 'weight-paint' && (
           <>
             <JointHandles />
+            {animalHandlesActive && <AnimalHandles />}
             <RotateGizmo />
+            <PropGizmo />
           </>
         )}
         <AutoRigMarkerOverlay />

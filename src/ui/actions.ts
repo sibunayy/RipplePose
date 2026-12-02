@@ -6,6 +6,7 @@ import type {
   DofState,
   EnvironmentId,
   FramePresetId,
+  HairConfig,
   HdriState,
   LightKind,
   LightSpec,
@@ -22,9 +23,10 @@ import type {
   SceneDoc,
   Vec3,
   ViewportStyle,
+  WearablesConfig,
 } from '../doc/types';
 import { characterIn } from '../doc/types';
-import { DEFAULT_CLOTHING } from '../doc/defaults';
+import { DEFAULT_CLOTHING, DEFAULT_WEARABLES, defaultHairForSex } from '../doc/defaults';
 import { shareOrDownloadPng } from '../export/quickPng';
 import {
   MAX_LIGHTS,
@@ -336,6 +338,29 @@ export function applyClothingPresetAction(clothing: ClothingConfig, objectId?: s
       outer: clothing.outer,
       color: clothing.color ?? o.clothing?.color ?? DEFAULT_CLOTHING.color,
     };
+  });
+}
+
+/** Patches the figure's sculpted hair (style / colour) in a single undo step. */
+export function setHairAction(patch: Partial<HairConfig>, objectId?: string): void {
+  const id = resolveCharacterId(objectId);
+  if (!id) return;
+  useScene.getState().edit((d) => {
+    const o = characterIn(d, id);
+    if (!o) return;
+    const base = o.hair ?? defaultHairForSex(o.body.sex);
+    o.hair = { ...base, ...patch };
+  });
+}
+
+/** Patches the figure's wearables (glasses / hat / colours) in a single undo step. */
+export function setWearablesAction(patch: Partial<WearablesConfig>, objectId?: string): void {
+  const id = resolveCharacterId(objectId);
+  if (!id) return;
+  useScene.getState().edit((d) => {
+    const o = characterIn(d, id);
+    if (!o) return;
+    o.wearables = { ...DEFAULT_WEARABLES, ...(o.wearables ?? {}), ...patch };
   });
 }
 
