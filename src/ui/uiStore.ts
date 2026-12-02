@@ -1,7 +1,9 @@
 import { create } from 'zustand';
-import type { Quat, Vec3 } from '../doc/types';
+import type { AutoRigMarkerId, AutoRigMarkers, ImportedModelFormat, Quat, Vec3 } from '../doc/types';
 import type { ExportProgress } from '../export/types';
+import type { ImportAnalysis } from '../import/types';
 import type { HumanBone } from '../rig/humanBones';
+import type { WeightBrushMode } from '../rig/weightBrush';
 
 export type SheetSnap = 'closed' | 'peek' | 'full';
 /** Sheet heights as a share of the space above the bottom toolbar. */
@@ -14,8 +16,41 @@ export type JointMenu = { x: number; y: number; objectId: string; bone: HumanBon
 export type InspectorTab = 'scene' | 'pose' | 'hands' | 'library' | 'body' | 'studio';
 
 export type StudioSubTab = 'light' | 'camera' | 'look';
-export type CanvasTool = 'pose' | 'dragLight' | 'tapFocus';
+export type CanvasTool = 'pose' | 'dragLight' | 'tapFocus' | 'autorig-markers' | 'weight-paint';
 export type CameraMode = 'shot' | 'free';
+
+export interface ImportDraft {
+  analysis: ImportAnalysis;
+  assetId: string;
+  rawBytes: Uint8Array;
+  defaultName: string;
+}
+
+export interface AutoRigUiState {
+  assetId: string;
+  format: ImportedModelFormat;
+  originalFilename: string;
+  stepIndex: number;
+  activeMarker: AutoRigMarkerId;
+  mirrorX: boolean;
+  markers: AutoRigMarkers;
+  placed: Partial<Record<AutoRigMarkerId, boolean>>;
+  building: boolean;
+}
+
+export interface WeightPaintUiState {
+  objectId: string;
+  activeBone: HumanBone;
+  availableBones: HumanBone[];
+  mode: WeightBrushMode;
+  radius: number;
+  strength: number;
+  mirrorX: boolean;
+  fingerPaint: boolean;
+  testBendDeg: number;
+  canUndo: boolean;
+  canRedo: boolean;
+}
 
 export interface FreeCameraState {
   position: Vec3;
@@ -64,6 +99,12 @@ interface UiState {
   projectsModalOpen: boolean;
   /** Live progress of a running Phase 6 export; null when idle. Ephemeral, never saved. */
   exportJob: ExportProgress | null;
+  /** Phase 7 import dialog draft awaiting user choice; null when closed. Ephemeral, never saved. */
+  importDraft: ImportDraft | null;
+  /** Phase 7 auto-rig marker placement wizard state; null when inactive. Ephemeral, never saved. */
+  autoRigUi: AutoRigUiState | null;
+  /** Phase 7 weight painting brush/HUD state; null when inactive. Ephemeral, never saved. */
+  weightPaintUi: WeightPaintUiState | null;
   setFocusMode: (on: boolean) => void;
   setPanelOpen: (open: boolean) => void;
   setSheet: (s: SheetSnap) => void;
@@ -84,6 +125,11 @@ interface UiState {
   setExportModalOpen: (open: boolean) => void;
   setProjectsModalOpen: (open: boolean) => void;
   setExportJob: (job: ExportProgress | null) => void;
+  setImportDraft: (draft: ImportDraft | null) => void;
+  setAutoRigUi: (ui: AutoRigUiState | null) => void;
+  updateAutoRigUi: (patch: Partial<AutoRigUiState>) => void;
+  setWeightPaintUi: (ui: WeightPaintUiState | null) => void;
+  updateWeightPaintUi: (patch: Partial<WeightPaintUiState>) => void;
 }
 
 /** View-only UI state: never saved, never in undo history. */
@@ -106,6 +152,9 @@ export const useUi = create<UiState>((set) => ({
   exportModalOpen: false,
   projectsModalOpen: false,
   exportJob: null,
+  importDraft: null,
+  autoRigUi: null,
+  weightPaintUi: null,
   setFocusMode: (focusMode) => set({ focusMode, menu: null }),
   setPanelOpen: (panelOpen) => set({ panelOpen }),
   setSheet: (sheet) => set({ sheet }),
@@ -131,6 +180,9 @@ export const useUi = create<UiState>((set) => ({
     set((s) => ({
       canvasTool,
       attachingPropId: canvasTool !== 'pose' ? null : s.attachingPropId,
+      menu: canvasTool !== 'pose' ? null : s.menu,
+      autoRigUi: canvasTool === 'weight-paint' ? null : s.autoRigUi,
+      weightPaintUi: canvasTool === 'autorig-markers' ? null : s.weightPaintUi,
     })),
   setCameraMode: (cameraMode) => set({ cameraMode }),
   setFreeCamera: (freeCamera) => set({ freeCamera }),
@@ -141,4 +193,11 @@ export const useUi = create<UiState>((set) => ({
   setProjectsModalOpen: (projectsModalOpen) =>
     set(projectsModalOpen ? { projectsModalOpen, exportModalOpen: false } : { projectsModalOpen }),
   setExportJob: (exportJob) => set({ exportJob }),
+  setImportDraft: (importDraft) => set({ importDraft }),
+  setAutoRigUi: (autoRigUi) => set({ autoRigUi }),
+  updateAutoRigUi: (patch) =>
+    set((s) => (s.autoRigUi ? { autoRigUi: { ...s.autoRigUi, ...patch } } : s)),
+  setWeightPaintUi: (weightPaintUi) => set({ weightPaintUi }),
+  updateWeightPaintUi: (patch) =>
+    set((s) => (s.weightPaintUi ? { weightPaintUi: { ...s.weightPaintUi, ...patch } } : s)),
 }));

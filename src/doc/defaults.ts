@@ -173,7 +173,7 @@ export function createDefaultLook(): LookState {
 
 export function createDefaultDoc(): SceneDoc {
   return {
-    schemaVersion: 5,
+    schemaVersion: 6,
     objects: {
       'char-1': {
         kind: 'character',

@@ -8,6 +8,7 @@ import type { PropKind, SceneDoc } from '../doc/types';
 import { resolveAttachedWorldMatrix } from '../scene/attachment';
 import { buildPropGroup } from '../scene/props';
 import { useScene } from '../store/sceneStore';
+import { CustomPropMesh } from './CustomPropMesh';
 
 /** Mounted visible props by object id; set on mount/show, cleared on unmount/hide. */
 export const propRegistry = new Map<string, THREE.Group>();
@@ -15,6 +16,9 @@ export const propRegistry = new Map<string, THREE.Group>();
 /** Bumps whenever a prop is mounted, unmounted, hidden, transformed, or moved while attached. */
 let sceneObjectsVersion = 0;
 export const getSceneObjectsVersion = (): number => sceneObjectsVersion;
+export function bumpSceneObjectsVersion(): void {
+  sceneObjectsVersion++;
+}
 
 const _mat = new THREE.Matrix4();
 const _pos = new THREE.Vector3();
@@ -176,7 +180,7 @@ function matricesDiffer(a: Float32Array | number[], b: THREE.Matrix4, eps = 1e-6
 export function PropMesh({ objectId }: { objectId: string }) {
   const propKind = useScene((s): PropKind | null => {
     const o = s.doc.objects[objectId];
-    return o?.kind === 'prop' ? o.prop : null;
+    return o?.kind === 'prop' && o.prop !== 'custom' ? o.prop : null;
   });
   const variant = useScene((s) => {
     const o = s.doc.objects[objectId];
@@ -325,20 +329,28 @@ export function SceneObjects() {
       .map((id) => {
         const o = s.doc.objects[id];
         if (!o) return null;
-        if (o.kind === 'prop') return `${id}:prop`;
+        if (o.kind === 'prop') {
+          return o.prop === 'custom' && o.customAsset ? `${id}:customProp` : `${id}:prop`;
+        }
         if (o.kind === 'animal') return `${id}:animal`;
         return null;
       })
       .filter(Boolean)
       .join('|'),
   );
-  const list = entries ? entries.split('|').map((e) => e.split(':') as [string, 'prop' | 'animal']) : [];
+  const list = entries ? entries.split('|').map((e) => e.split(':') as [string, 'prop' | 'customProp' | 'animal']) : [];
 
   return (
     <>
       {list.map(([id, kind]) => (
         <SceneObjectBoundary key={id}>
-          {kind === 'prop' ? <PropMesh objectId={id} /> : <AnimalFigure objectId={id} />}
+          {kind === 'customProp' ? (
+            <CustomPropMesh objectId={id} />
+          ) : kind === 'prop' ? (
+            <PropMesh objectId={id} />
+          ) : (
+            <AnimalFigure objectId={id} />
+          )}
         </SceneObjectBoundary>
       ))}
     </>

@@ -3,7 +3,8 @@ import { DEFAULT_BODY } from '../doc/defaults';
 import type { BodyParams, BodyStyle } from '../doc/types';
 import { characterIn } from '../doc/types';
 import { useScene } from '../store/sceneStore';
-import { IconPanelClose } from './icons';
+import { IconPanelClose, WeightBrushIcon } from './icons';
+import { enterWeightPaintAction } from './importActions';
 import { IconButton } from './ToolRail';
 import { useUi } from './uiStore';
 
@@ -217,10 +218,38 @@ function StyleControl({ id }: { id: string }) {
   );
 }
 
+const HEIGHT_SLIDER = SLIDERS.find((s) => s.key === 'height')!;
+
 /** Body shape controls, shared by the landscape panel and the bottom sheet. */
 export function BodyControls() {
   const id = useTargetId();
-  if (!id) return <p className="panel-empty">No character in the scene.</p>;
+  const obj = useScene((s) => (id ? characterIn(s.doc, id) : undefined));
+  if (!id || !obj) return <p className="panel-empty">No character in the scene.</p>;
+
+  if (obj.customAsset) {
+    return (
+      <div className="body-controls">
+        <section className="control-section" aria-label="Height">
+          <BodySlider id={id} spec={HEIGHT_SLIDER} />
+        </section>
+        <div className="body-custom-card" data-testid="body-custom-card">
+          Body shape sliders apply to the built-in studio figure. You can still adjust Height and
+          pose every joint on this custom model.
+        </div>
+        <button
+          type="button"
+          className="btn btn-accent body-edit-weights-btn"
+          data-testid="btn-edit-weights"
+          onClick={() => enterWeightPaintAction(obj.id)}
+        >
+          <WeightBrushIcon />
+          <span>Edit Skin Weights (Brush)</span>
+        </button>
+        <p className="panel-hint">Double-tap a label to reset it.</p>
+      </div>
+    );
+  }
+
   return (
     <div className="body-controls">
       <section className="control-section" aria-label="Proportions">

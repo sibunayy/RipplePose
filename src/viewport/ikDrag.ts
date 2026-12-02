@@ -3,7 +3,9 @@ import { getCharacterRig, type CharacterRig } from '../character/Mannequin';
 import type { CharacterObject, LimbId, PinEffector, PinTarget, Quat, Vec3 } from '../doc/types';
 import { characterIn } from '../doc/types';
 import type { HitTarget } from '../input/gestureArbiter';
+import { getCanonicalRestWorldQuat } from '../rig/canonicalRest';
 import { HUMAN_BONES, HUMAN_PARENT, type HumanBone } from '../rig/humanBones';
+import type { BoneRetargetEntry, SkeletonRetarget } from '../rig/skeletonRetarget';
 import {
   EFFECTOR_TO_LIMB,
   IK_LIMB_CHAINS,
@@ -100,6 +102,101 @@ function getCharMatrixWorld(rig: CharacterRig, obj: CharacterObject, out: THREE.
   return out.compose(tmpPos, tmpCharQuat, tmpScale);
 }
 
+function buildRetargetedIkRigData(
+  rig: CharacterRig,
+  retarget: SkeletonRetarget,
+  obj: CharacterObject,
+): IkRigData {
+  const scale = rig.rootScale || 1;
+  const entryByNode = new Map<THREE.Object3D, BoneRetargetEntry>();
+  for (const entry of Object.values(retarget.entries) as (BoneRetargetEntry | undefined)[]) {
+    if (entry) entryByNode.set(entry.node, entry);
+  }
+
+  const hipsBone = rig.boneByHuman.hips;
+  const hasRootOffset =
+    obj.poseRootOffset[0] !== 0 || obj.poseRootOffset[1] !== 0 || obj.poseRootOffset[2] !== 0;
+
+  const alignedWorldPos: Partial<Record<HumanBone, THREE.Vector3>> = {};
+  const rootPos = new THREE.Vector3(0, 0, 0);
+  const rootQuat = new THREE.Quaternion(0, 0, 0, 1);
+  const rootScl = new THREE.Vector3(scale, scale, scale);
+
+  const visit = (
+    node: THREE.Object3D,
+    pPos: THREE.Vector3,
+    pQuat: THREE.Quaternion,
+    pScale: THREE.Vector3,
+  ) => {
+    for (const child of node.children) {
+      const localPos = child.position.clone();
+      if (child === hipsBone && hasRootOffset) {
+        const invParentQuat = pQuat.clone().invert();
+        const delta = new THREE.Vector3(
+          obj.poseRootOffset[0] / (pScale.x || 1),
+          obj.poseRootOffset[1] / (pScale.y || 1),
+          obj.poseRootOffset[2] / (pScale.z || 1),
+        ).applyQuaternion(invParentQuat);
+        localPos.sub(delta);
+      }
+
+      const scaledLocal = localPos.multiply(pScale).applyQuaternion(pQuat);
+      const cPos = pPos.clone().add(scaledLocal);
+
+      const entry = entryByNode.get(child);
+      const localQuat = (child as THREE.Bone).isBone
+        ? (entry?.alignedRestLocal ?? retarget.unmappedRestLocal.get(child as THREE.Bone) ?? child.quaternion)
+        : child.quaternion;
+      const cQuat = pQuat.clone().multiply(localQuat).normalize();
+      const cScale = pScale.clone().multiply(child.scale);
+
+      if (entry) {
+        alignedWorldPos[entry.bone] = cPos;
+      }
+
+      visit(child, cPos, cQuat, cScale);
+    }
+  };
+
+  visit(retarget.rootRef, rootPos, rootQuat, rootScl);
+
+  const bones: Partial<Record<HumanBone, IkBoneRest>> = {};
+  for (const bone of HUMAN_BONES) {
+    const pos = alignedWorldPos[bone];
+    if (!pos) continue;
+
+    let parentHuman: HumanBone | null = HUMAN_PARENT[bone];
+    while (parentHuman !== null && !alignedWorldPos[parentHuman]) {
+      parentHuman = HUMAN_PARENT[parentHuman];
+    }
+
+    const M_b = getCanonicalRestWorldQuat(bone);
+    if (parentHuman === null) {
+      bones[bone] = {
+        parent: null,
+        restPosition: [pos.x, pos.y, pos.z],
+        restQuat: [M_b.x, M_b.y, M_b.z, M_b.w],
+      };
+    } else {
+      const parentPos = alignedWorldPos[parentHuman]!;
+      const M_parentInv = getCanonicalRestWorldQuat(parentHuman).invert();
+      const restLocal = M_parentInv.clone().multiply(M_b).normalize();
+      const relPos = pos.clone().sub(parentPos).applyQuaternion(M_parentInv);
+      bones[bone] = {
+        parent: parentHuman,
+        restPosition: [relPos.x, relPos.y, relPos.z],
+        restQuat: [restLocal.x, restLocal.y, restLocal.z, restLocal.w],
+      };
+    }
+  }
+
+  return {
+    bones,
+    rootScale: rig.rootScale,
+    footSoleOffset: rig.footSoleOffset,
+  };
+}
+
 /**
  * Builds an `IkRigData` snapshot in character-root space from the live mounted mannequin rig,
  * reading each bone's rebound local position (with `poseRootOffset` backed out of `hips`) and
@@ -109,6 +206,11 @@ export function buildIkRigData(objectId: string): IkRigData | null {
   const rig = getCharacterRig(objectId);
   const obj = characterIn(useScene.getState().doc, objectId);
   if (!rig || !obj) return null;
+
+  if (rig.retarget) {
+    return buildRetargetedIkRigData(rig, rig.retarget, obj);
+  }
+  if (!rig.bind) return null;
 
   const charRoot = rig.root.parent ?? rig.root;
   charRoot.updateWorldMatrix(true, true);
@@ -326,6 +428,10 @@ export function togglePinEffector(objectId: string, effector: PinEffector): void
 
       bone.getWorldQuaternion(tmpQuat);
       tmpCharQuat.invert().multiply(tmpQuat).normalize();
+      const retargetEntry = rig.retarget?.entries[effector];
+      if (retargetEntry) {
+        tmpCharQuat.multiply(retargetEntry.basisConvInv).normalize();
+      }
       rotation = [tmpCharQuat.x, tmpCharQuat.y, tmpCharQuat.z, tmpCharQuat.w];
     }
   }

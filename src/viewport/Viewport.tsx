@@ -3,7 +3,8 @@ import * as THREE from 'three';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { ContactShadows } from '@react-three/drei';
 import { getAnimalJointScreenPoints, getAnimalVersion } from '../character/AnimalFigure';
-import { Mannequin, getJointObject, getJointScreenPoints, getSkeletonVersion } from '../character/Mannequin';
+import { CharacterFigure } from '../character/CharacterFigure';
+import { getJointObject, getJointScreenPoints, getSkeletonVersion } from '../character/Mannequin';
 import { computeExportCropRect, hasAnyTransparentPixel, rgbaPixelsToPngBlob } from '../export/quickPng';
 import { HIT_RADIUS, createGestureArbiter, type HitTarget, type PointerSample } from '../input/gestureArbiter';
 import { useCanvasInput, type IntentHandlers } from '../input/useCanvasInput';
@@ -28,10 +29,18 @@ import {
   worldMatrix,
   worldPosition,
 } from '../doc/objectOps';
-import type { CameraState, SceneDoc, Vec3 } from '../doc/types';
+import type { AutoRigMarkerId, CameraState, SceneDoc, Vec3 } from '../doc/types';
 import { isCharacter } from '../doc/types';
 import { aimLightFromHit, updateLight } from '../lighting/lightOps';
+import {
+  AUTO_RIG_MARKER_META,
+  AUTO_RIG_MIRRORED_STEPS,
+  AUTO_RIG_STEPS,
+  raycastMeshMidpoint,
+  resolveMirroredMarkerPlacement,
+} from '../rig/autoRig';
 import type { HumanBone } from '../rig/humanBones';
+import { getActiveWeightPaintSession } from '../rig/weightPaintSession';
 import { useScene } from '../store/sceneStore';
 import { notify } from '../ui/notify';
 import { useUi } from '../ui/uiStore';
@@ -64,7 +73,9 @@ import {
 } from './SceneObjects';
 import { ShotCameraHelper } from './ShotCameraHelper';
 import { raycastFocusDistance, raycastSceneSurface } from './surfaceRaycast';
+import { AutoRigMarkerOverlay, AutoRigPreviewMesh, pickAutoRigMarkerAt } from './AutoRigOverlay';
 import { ViewfinderOverlay, pulseFocusReticle } from './ViewfinderOverlay';
+import { WeightPaintOverlay, weightPaintCursor } from './WeightPaintOverlay';
 import { emitViewportContextMenu, emitViewportMotion, onViewportMotion, runViewportFrame, setViewportBridge } from './viewportBridge';
 
 /** Stage bounding sphere margin for GroundShadows. */
@@ -195,15 +206,91 @@ function getStageCenter(doc: SceneDoc): Vec3 {
   return [cx, 1, cz];
 }
 
+function getAutoRigPreviewMeshes(scene: THREE.Scene): { root: THREE.Object3D; meshes: THREE.Mesh[] } | null {
+  let root: THREE.Object3D | null = null;
+  scene.traverse((obj) => {
+    if (!root && obj.userData?.autoRigPreviewRoot) {
+      root = obj;
+    }
+  });
+  if (!root) return null;
+  const meshes: THREE.Mesh[] = [];
+  (root as THREE.Object3D).traverse((obj) => {
+    if ((obj as THREE.Mesh).isMesh) meshes.push(obj as THREE.Mesh);
+  });
+  return { root, meshes };
+}
+
+function advanceAutoRigStep(justPlacedId: AutoRigMarkerId): void {
+  const ui = useUi.getState();
+  const autoRigUi = ui.autoRigUi;
+  if (!autoRigUi) return;
+  const steps = autoRigUi.mirrorX ? AUTO_RIG_MIRRORED_STEPS : AUTO_RIG_STEPS;
+  if (justPlacedId !== autoRigUi.activeMarker) return;
+  const curIdx = steps.indexOf(autoRigUi.activeMarker);
+  const startIdx = curIdx >= 0 ? curIdx : autoRigUi.stepIndex;
+  for (let offset = 1; offset <= steps.length; offset++) {
+    const nextIdx = (startIdx + offset) % steps.length;
+    const candidate = steps[nextIdx]!;
+    if (!autoRigUi.placed[candidate]) {
+      ui.updateAutoRigUi({ stepIndex: nextIdx, activeMarker: candidate });
+      return;
+    }
+  }
+  const nextIdx = Math.min(startIdx + 1, steps.length - 1);
+  ui.updateAutoRigUi({ stepIndex: nextIdx, activeMarker: steps[nextIdx]! });
+}
+
 /** What a pointer at (x, y) would act on, in resolveHit's single hit order (taps and drags alike). */
-function hitTestAt(camera: THREE.Camera, size: Size, x: number, y: number, type: PointerSample['type']): HitTarget | null {
+function hitTestAt(
+  camera: THREE.Camera,
+  size: Size,
+  scene: THREE.Scene,
+  x: number,
+  y: number,
+  type: PointerSample['type'],
+): HitTarget | null {
   const { doc, selection, poseMode } = useScene.getState();
-  const canvasTool = useUi.getState().canvasTool;
+  const ui = useUi.getState();
+  const canvasTool = ui.canvasTool;
   if (canvasTool === 'dragLight') {
     const lightId = resolveDragLightId(doc);
     return lightId ? { kind: 'dragLight', lightId } : null;
   }
   if (canvasTool === 'tapFocus') {
+    return null;
+  }
+  if (canvasTool === 'autorig-markers') {
+    const autoRigUi = ui.autoRigUi;
+    if (!autoRigUi || autoRigUi.building) return null;
+    const markerId = pickAutoRigMarkerAt(x, y, camera, size, autoRigUi.markers);
+    if (markerId) return { kind: 'autoRigMarker', markerId };
+    if (size.width > 0 && size.height > 0) {
+      const preview = getAutoRigPreviewMeshes(scene);
+      if (preview && preview.meshes.length > 0) {
+        camera.updateMatrixWorld();
+        tmpNdc.set((x / size.width) * 2 - 1, -(y / size.height) * 2 + 1);
+        tmpRaycaster.setFromCamera(tmpNdc, camera);
+        if (tmpRaycaster.intersectObjects(preview.meshes, false).length > 0) {
+          return { kind: 'autoRigMarker', markerId: autoRigUi.activeMarker };
+        }
+      }
+    }
+    return null;
+  }
+  if (canvasTool === 'weight-paint') {
+    const weightPaintUi = ui.weightPaintUi;
+    const session = getActiveWeightPaintSession();
+    if (!session || !weightPaintUi) return null;
+    const allowPaint = type === 'pen' || type === 'mouse' || Boolean(weightPaintUi.fingerPaint);
+    if (!allowPaint) return null;
+    if (size.width <= 0 || size.height <= 0) return null;
+    camera.updateMatrixWorld();
+    tmpNdc.set((x / size.width) * 2 - 1, -(y / size.height) * 2 + 1);
+    tmpRaycaster.setFromCamera(tmpNdc, camera);
+    if (tmpRaycaster.intersectObject(session.skinnedMesh, false).length > 0) {
+      return { kind: 'weightPaint', objectId: session.objectId };
+    }
     return null;
   }
 
@@ -262,7 +349,9 @@ type ActiveDrag =
   | { kind: 'gizmo'; drag: GizmoDrag }
   | { kind: 'ik'; move(px: [number, number]): void; label: string }
   | { kind: 'object'; move(x: number, y: number): void; label: string }
-  | { kind: 'dragLight'; lightId: string };
+  | { kind: 'dragLight'; lightId: string }
+  | { kind: 'autoRigMarker'; markerId: AutoRigMarkerId; wasPlaced: boolean }
+  | { kind: 'weightPaint'; objectId: string };
 
 /** Owns the camera rig, the gesture arbiter and the canvas input wiring. */
 function Controller({ lookRenderHookRef }: { lookRenderHookRef: MutableRefObject<LookRenderHook | null> }) {
@@ -402,7 +491,7 @@ function Controller({ lookRenderHookRef }: { lookRenderHookRef: MutableRefObject
 
   // Pure state machine: safe to build during render.
   const arbiter = useMemo(
-    () => createGestureArbiter((x, y, type) => hitTestAt(get().camera, get().size, x, y, type)),
+    () => createGestureArbiter((x, y, type) => hitTestAt(get().camera, get().size, get().scene, x, y, type)),
     [get],
   );
 
@@ -439,6 +528,94 @@ function Controller({ lookRenderHookRef }: { lookRenderHookRef: MutableRefObject
       useScene.getState().edit((d) => {
         updateLight(d, lightId, { azimuthDeg, elevationDeg });
       });
+    },
+    [get],
+  );
+
+  const placeAutoRigMarkerAt = useCallback(
+    (markerId: AutoRigMarkerId, x: number, y: number) => {
+      const ui = useUi.getState();
+      const autoRigUi = ui.autoRigUi;
+      if (!autoRigUi) return;
+      const { camera, size: curSize, scene } = get();
+      if (curSize.width <= 0 || curSize.height <= 0) return;
+
+      camera.updateMatrixWorld();
+      tmpNdc.set((x / curSize.width) * 2 - 1, -(y / curSize.height) * 2 + 1);
+      tmpRaycaster.setFromCamera(tmpNdc, camera);
+
+      const preview = getAutoRigPreviewMeshes(scene);
+      let hitPos: Vec3 | null = null;
+      if (preview && preview.meshes.length > 0) {
+        preview.root.updateWorldMatrix(true, true);
+        const rootWorldInv = tmpObjMat.copy(preview.root.matrixWorld).invert();
+        hitPos = raycastMeshMidpoint(
+          tmpRaycaster,
+          preview.meshes,
+          rootWorldInv,
+          AUTO_RIG_MARKER_META[markerId].thicknessCap,
+        );
+      }
+
+      if (!hitPos) {
+        const cur = autoRigUi.markers[markerId];
+        const curVec = new THREE.Vector3(cur[0], cur[1], cur[2]);
+        if (preview) curVec.applyMatrix4(preview.root.matrixWorld);
+        const camDir = new THREE.Vector3();
+        camera.getWorldDirection(camDir);
+        const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(camDir, curVec);
+        const planeHit = new THREE.Vector3();
+        if (tmpRaycaster.ray.intersectPlane(plane, planeHit)) {
+          if (preview) {
+            const rootWorldInv = tmpObjMat.copy(preview.root.matrixWorld).invert();
+            planeHit.applyMatrix4(rootWorldInv);
+          }
+          hitPos = [planeHit.x, planeHit.y, planeHit.z];
+        }
+      }
+
+      if (!hitPos) return;
+      const nextMarkers = resolveMirroredMarkerPlacement(
+        markerId,
+        hitPos,
+        autoRigUi.mirrorX,
+        autoRigUi.markers,
+      );
+      const nextPlaced = { ...autoRigUi.placed, [markerId]: true };
+      const mirrorId = AUTO_RIG_MARKER_META[markerId].mirror;
+      if (autoRigUi.mirrorX && mirrorId) {
+        nextPlaced[mirrorId] = true;
+      }
+      ui.updateAutoRigUi({
+        markers: nextMarkers,
+        placed: nextPlaced,
+        activeMarker: markerId,
+      });
+    },
+    [get],
+  );
+
+  const dabWeightPaintAt = useCallback(
+    (x: number, y: number, pressure: number, pointerType: string) => {
+      const session = getActiveWeightPaintSession();
+      if (!session) return;
+      const { camera, size: curSize } = get();
+      if (curSize.width <= 0 || curSize.height <= 0) return;
+      camera.updateMatrixWorld();
+      tmpNdc.set((x / curSize.width) * 2 - 1, -(y / curSize.height) * 2 + 1);
+      tmpRaycaster.setFromCamera(tmpNdc, camera);
+      const hits = tmpRaycaster.intersectObject(session.skinnedMesh, false);
+      if (hits.length === 0) {
+        weightPaintCursor.visible = false;
+        return;
+      }
+      const hit = hits[0]!;
+      tmpViewVec.copy(hit.point).applyMatrix4(camera.matrixWorldInverse);
+      weightPaintCursor.visible = true;
+      weightPaintCursor.screenX = x;
+      weightPaintCursor.screenY = y;
+      weightPaintCursor.depth = -tmpViewVec.z;
+      session.dab(hit.point, hit.faceIndex ?? undefined, pressure, pointerType);
     },
     [get],
   );
@@ -516,6 +693,26 @@ function Controller({ lookRenderHookRef }: { lookRenderHookRef: MutableRefObject
       aimLightAt(i.target.lightId, i.x, i.y);
       return;
     }
+    if (i.target.kind === 'autoRigMarker') {
+      const markerId = i.target.markerId as AutoRigMarkerId;
+      const wasPlaced = Boolean(useUi.getState().autoRigUi?.placed[markerId]);
+      drag.current = { kind: 'autoRigMarker', markerId, wasPlaced };
+      placeAutoRigMarkerAt(markerId, i.x, i.y);
+      return;
+    }
+    if (i.target.kind === 'weightPaint') {
+      const session = getActiveWeightPaintSession();
+      if (!session) return;
+      drag.current = { kind: 'weightPaint', objectId: i.target.objectId };
+      session.beginStroke();
+      dabWeightPaintAt(i.x, i.y, i.pressure ?? 0.65, i.pointerType ?? 'mouse');
+      const snap = session.getSnapshot();
+      useUi.getState().updateWeightPaintUi({
+        canUndo: snap.canUndo,
+        canRedo: snap.canRedo,
+      });
+      return;
+    }
     const d = beginGizmoDrag(i.target.axis, i.x, i.y, get().camera, get().size);
     if (!d) return;
     drag.current = { kind: 'gizmo', drag: d };
@@ -557,9 +754,25 @@ function Controller({ lookRenderHookRef }: { lookRenderHookRef: MutableRefObject
         return;
       }
 
+      if (ui.canvasTool === 'autorig-markers') {
+        if (i.type === 'touch') {
+          const hit = hitTestAt(camera, size, scene, i.x, i.y, i.type);
+          if (hit?.kind === 'autoRigMarker') {
+            const markerId = hit.markerId as AutoRigMarkerId;
+            const wasPlaced = Boolean(useUi.getState().autoRigUi?.placed[markerId]);
+            placeAutoRigMarkerAt(markerId, i.x, i.y);
+            if (!wasPlaced) advanceAutoRigStep(markerId);
+          }
+        }
+        return;
+      }
+      if (ui.canvasTool === 'weight-paint') {
+        return;
+      }
+
       // Same hit order as drags: a tap on a ring (or the selected joint's disc) keeps the
       // selection, a joint/ikHandle selects it (or completes attach-to-joint mode), empty space clears it.
-      const hit = hitTestAt(camera, size, i.x, i.y, i.type);
+      const hit = hitTestAt(camera, size, scene, i.x, i.y, i.type);
       if (hit?.kind === 'dragLight') {
         aimLightAt(hit.lightId, i.x, i.y);
         return;
@@ -598,6 +811,16 @@ function Controller({ lookRenderHookRef }: { lookRenderHookRef: MutableRefObject
         emitViewportMotion(true);
         return;
       }
+      if (d.kind === 'autoRigMarker') {
+        placeAutoRigMarkerAt(d.markerId, i.x, i.y);
+        emitViewportMotion(true);
+        return;
+      }
+      if (d.kind === 'weightPaint') {
+        dabWeightPaintAt(i.x, i.y, i.pressure ?? 0.65, i.pointerType ?? 'mouse');
+        emitViewportMotion(true);
+        return;
+      }
       if (d.kind === 'object') {
         d.move(i.x, i.y);
         emitViewportMotion(true);
@@ -621,6 +844,25 @@ function Controller({ lookRenderHookRef }: { lookRenderHookRef: MutableRefObject
       const d = drag.current;
       if (!d) return;
       endDrag();
+      if (d.kind === 'autoRigMarker') {
+        if (!d.wasPlaced) {
+          advanceAutoRigStep(d.markerId);
+        }
+        return;
+      }
+      if (d.kind === 'weightPaint') {
+        const session = getActiveWeightPaintSession();
+        if (session) {
+          session.endStroke();
+          const snap = session.getSnapshot();
+          useUi.getState().updateWeightPaintUi({
+            canUndo: snap.canUndo,
+            canRedo: snap.canRedo,
+          });
+        }
+        weightPaintCursor.visible = false;
+        return;
+      }
       const label =
         d.kind === 'ik' || d.kind === 'object'
           ? d.label
@@ -630,12 +872,55 @@ function Controller({ lookRenderHookRef }: { lookRenderHookRef: MutableRefObject
       useScene.getState().commitEdit(label);
     },
     handleDragCancel: () => {
-      if (!drag.current) return;
+      const d = drag.current;
+      if (!d) return;
       endDrag();
+      if (d.kind === 'autoRigMarker') return;
+      if (d.kind === 'weightPaint') {
+        const session = getActiveWeightPaintSession();
+        if (session) {
+          session.endStroke();
+          const snap = session.getSnapshot();
+          useUi.getState().updateWeightPaintUi({
+            canUndo: snap.canUndo,
+            canRedo: snap.canRedo,
+          });
+        }
+        weightPaintCursor.visible = false;
+        return;
+      }
       useScene.getState().cancelEdit();
     },
-    undo: () => useScene.getState().undo(),
-    redo: () => useScene.getState().redo(),
+    undo: () => {
+      if (useUi.getState().canvasTool === 'weight-paint') {
+        const session = getActiveWeightPaintSession();
+        if (session) {
+          session.undo();
+          const snap = session.getSnapshot();
+          useUi.getState().updateWeightPaintUi({
+            canUndo: snap.canUndo,
+            canRedo: snap.canRedo,
+          });
+          return;
+        }
+      }
+      useScene.getState().undo();
+    },
+    redo: () => {
+      if (useUi.getState().canvasTool === 'weight-paint') {
+        const session = getActiveWeightPaintSession();
+        if (session) {
+          session.redo();
+          const snap = session.getSnapshot();
+          useUi.getState().updateWeightPaintUi({
+            canUndo: snap.canUndo,
+            canRedo: snap.canRedo,
+          });
+          return;
+        }
+      }
+      useScene.getState().redo();
+    },
     // The UI resolves the joint and opens the menu (AppShell).
     contextMenu: (i) => emitViewportContextMenu({ x: i.x, y: i.y, type: i.type }),
     gestureEnd: () => {
@@ -654,13 +939,39 @@ function Controller({ lookRenderHookRef }: { lookRenderHookRef: MutableRefObject
       const x = e.clientX - r.left;
       const y = e.clientY - r.top;
       const pType = e.pointerType === 'pen' ? 'pen' : 'mouse';
-      const hit = hitTestAt(get().camera, get().size, x, y, pType);
+      const { camera, size, scene } = get();
+      if (useUi.getState().canvasTool === 'weight-paint') {
+        gizmoUi.hover = null;
+        ikUi.hover = null;
+        const session = getActiveWeightPaintSession();
+        if (session && size.width > 0 && size.height > 0) {
+          camera.updateMatrixWorld();
+          tmpNdc.set((x / size.width) * 2 - 1, -(y / size.height) * 2 + 1);
+          tmpRaycaster.setFromCamera(tmpNdc, camera);
+          const hits = tmpRaycaster.intersectObject(session.skinnedMesh, false);
+          if (hits.length > 0) {
+            tmpViewVec.copy(hits[0]!.point).applyMatrix4(camera.matrixWorldInverse);
+            weightPaintCursor.visible = true;
+            weightPaintCursor.screenX = x;
+            weightPaintCursor.screenY = y;
+            weightPaintCursor.depth = -tmpViewVec.z;
+          } else {
+            weightPaintCursor.visible = false;
+          }
+        } else {
+          weightPaintCursor.visible = false;
+        }
+        return;
+      }
+      weightPaintCursor.visible = false;
+      const hit = hitTestAt(camera, size, scene, x, y, pType);
       gizmoUi.hover = hit?.kind === 'gizmo' ? hit.axis : null;
       ikUi.hover = hit?.kind === 'ikHandle' || hit?.kind === 'poleHandle' ? hit : null;
     };
     const onLeave = () => {
       gizmoUi.hover = null;
       ikUi.hover = null;
+      weightPaintCursor.visible = false;
     };
     canvas.addEventListener('pointermove', onHover);
     canvas.addEventListener('pointerleave', onLeave);
@@ -669,6 +980,7 @@ function Controller({ lookRenderHookRef }: { lookRenderHookRef: MutableRefObject
       canvas.removeEventListener('pointerleave', onLeave);
       gizmoUi.hover = null;
       ikUi.hover = null;
+      weightPaintCursor.visible = false;
     };
   }, [canvas, get]);
 
@@ -1033,19 +1345,21 @@ class CharacterBoundary extends Component<{ children: ReactNode }, { failed: boo
 }
 
 function Characters() {
-  // Only visible characters mount a mannequin; props and animals mount via SceneObjects.
+  const autoRigActive = useUi((s) => s.autoRigUi !== null);
+  // Only visible characters mount a figure; props and animals mount via SceneObjects.
   const ids = useScene((s) =>
     s.doc.order
       .filter((id) => s.doc.objects[id]?.kind === 'character' && !isEffectivelyHidden(s.doc, id))
       .join('|'),
   );
+  if (autoRigActive) return null;
   const list = ids ? ids.split('|') : [];
   return (
     <>
       {list.map((id) => (
         <CharacterBoundary key={id}>
           <Suspense fallback={null}>
-            <Mannequin objectId={id} />
+            <CharacterFigure objectId={id} />
           </Suspense>
         </CharacterBoundary>
       ))}
@@ -1063,6 +1377,8 @@ export function Viewport() {
   const dof = useScene((s) => s.doc.camera.dof);
   const projection = useScene((s) => s.doc.camera.projection);
   const cameraMode = useUi((s) => s.cameraMode);
+  const canvasTool = useUi((s) => s.canvasTool);
+  const autoRigActive = useUi((s) => s.autoRigUi !== null);
   const composerActive = needsComposer(look, dof, projection, level);
   const lookRenderHookRef = useRef<LookRenderHook | null>(null);
   const registerLookHook = useCallback((hook: LookRenderHook | null) => {
@@ -1097,6 +1413,7 @@ export function Viewport() {
         <EnvironmentBackdrop />
         <GroundShadows />
         <Characters />
+        {autoRigActive && <AutoRigPreviewMesh />}
         <SceneObjects />
         {cameraMode === 'free' && <ShotCameraHelper />}
         <Controller lookRenderHookRef={lookRenderHookRef} />
@@ -1108,8 +1425,14 @@ export function Viewport() {
       </Canvas>
       <ViewfinderOverlay />
       <svg className="pose-overlay" aria-hidden="true">
-        <JointHandles />
-        <RotateGizmo />
+        {canvasTool !== 'autorig-markers' && canvasTool !== 'weight-paint' && (
+          <>
+            <JointHandles />
+            <RotateGizmo />
+          </>
+        )}
+        <AutoRigMarkerOverlay />
+        <WeightPaintOverlay />
       </svg>
       {status === 'restoring' && (
         <div role="status" className="view-overlay">

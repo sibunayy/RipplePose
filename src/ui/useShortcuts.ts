@@ -15,6 +15,13 @@ import {
   toggleDragToLightAction,
   undo,
 } from './actions';
+import {
+  cancelAutoRigAction,
+  cancelImportDialogAction,
+  cancelWeightPaintAction,
+  weightPaintRedoAction,
+  weightPaintUndoAction,
+} from './importActions';
 import { useUi } from './uiStore';
 
 const NON_TEXT_INPUTS = new Set(['range', 'checkbox', 'radio', 'button', 'submit', 'reset', 'color']);
@@ -57,11 +64,20 @@ export function useShortcuts(): void {
       if (cmd && !e.altKey) {
         if (key === 'z') {
           e.preventDefault();
-          if (e.shiftKey) redo();
-          else undo();
+          if (useUi.getState().canvasTool === 'weight-paint') {
+            if (e.shiftKey) weightPaintRedoAction();
+            else weightPaintUndoAction();
+          } else {
+            if (e.shiftKey) redo();
+            else undo();
+          }
         } else if (key === 'y' && e.ctrlKey && !e.shiftKey) {
           e.preventDefault();
-          redo();
+          if (useUi.getState().canvasTool === 'weight-paint') {
+            weightPaintRedoAction();
+          } else {
+            redo();
+          }
         } else if (key === 'c' && (e.shiftKey || !hasTextSelection())) {
           e.preventDefault();
           copyCharacterPose();
@@ -125,6 +141,18 @@ export function useShortcuts(): void {
           break;
         case 'escape': {
           const ui = useUi.getState();
+          if (ui.importDraft) {
+            cancelImportDialogAction();
+            return;
+          }
+          if (ui.canvasTool === 'autorig-markers') {
+            cancelAutoRigAction();
+            return;
+          }
+          if (ui.canvasTool === 'weight-paint') {
+            cancelWeightPaintAction();
+            return;
+          }
           if (ui.exportModalOpen && !ui.exportJob) {
             ui.setExportModalOpen(false);
             return;

@@ -1,5 +1,40 @@
 # Changelog
 
+## Phase 7 — Import & Auto-Rig
+
+### What's new
+
+- **Bring in your own models.** A new **Import** tab under **Scene** has a **Choose 3D Model** button, and there's an **Import** button right on the toolbar too. You can also just drag a file straight onto the stage. It accepts **GLB, glTF, VRM, FBX and OBJ** files.
+- **Rigged humans just work.** If you import a human character that already has a skeleton — **VRM 1.0**, **VRM 0.x**, **Mixamo**, **Rigify**, or any rigged GLB/FBX — the app spots it and drops it in as a posable **Character**. That means all **120+ poses**, the **hands**, **IK/FK**, **Look** styles and **Layered PSD / ZIP** export work on it right away, no setup.
+- **A clear Import dialog.** Before a model loads you see its **file size**, **triangle count** and **texture count**, and any big textures are automatically shrunk to **2K max** so iPads don't run out of memory. If a model is genuinely heavy (**over 25 MB** or **over 100k triangles**) an amber **Heavy Model Warning** appears so you can choose **Cancel** or carry on knowingly.
+- **Props or Characters, your call.** For a model with no skeleton you get a simple one-tap choice: **Add as Prop** (place it in the scene or attach it to any bone — a sword in a hand, wings on a back) or **Auto-Rig as Character**. If a rigged model doesn't line up with our poses, you can also pick **Add as Prop Instead**.
+- **The Guided Auto-Rig Wizard.** The gentlest way to turn a statue into a character. It walks you through **8 taps** — **Chin**, **Neck**, **Hips**, **Shoulder**, **Elbow**, **Wrist**, **Knee** and **Ankle** — and **Mirror Left / Right** is switched on by default so one side fills in the other (or place all **13** points individually if you prefer). Tap straight on the figure to drop each pin inside the body, or drag any pin to fine-tune it. **Auto-Estimate** puts everything back to a sensible guess, and **Cancel** / **Build Rig** finish the job.
+- **Paint your own weights with the Apple Pencil.** Once you have a custom character, **Body → Edit Skin Weights (Brush)** opens a proper painting tool. Choose **Add**, **Subtract** or **Smooth**, set **Size** and **Strength**, and paint straight onto the model with your Apple Pencil. Turn on **Mirror X** to paint both sides at once, and use the **Finger Paint / Orbit** toggle so fingers always orbit the model while the pencil paints.
+- **See exactly what you're painting.** A live colour **heatmap** shows every joint's influence: **0% Blue → 50% Green → 100% Red**. Drag the **Test Bend** slider (**-90° to +90°**) to bend the joint and watch the skin follow while you paint — so you can fix a crumpled shoulder on the spot instead of guessing.
+- **Undo without leaving the brush.** **2-finger tap Undo** and **3-finger tap Redo** step through **60 strokes** of history. **Done** saves, **Cancel** puts it all back.
+- **Your models stay with you.** Custom models and painted skin weights are saved locally on your iPad, so they survive a reload and work offline. They also pack right inside **.ripplepose** project files, so a scene opens complete — model and all — on any other device.
+
+### Not done yet
+
+Coming in **Phase 8 — Polish**: the final pass of device tuning, first-run onboarding tips and accessibility touch-ups, plus the last round of small quality-of-life fixes.
+
+Known limits for now:
+
+- **Guided Auto-Rig likes simple shapes.** It's built for clean, single-piece human figures standing in a **T-pose** or **A-pose**. Complex costumes, thick hair or layered meshes may need a few quick touches with the **Weight Brush** to bend nicely.
+- **Single-file models are safest.** If a `.gltf` file comes with separate picture and data files alongside it, export it as a single **`.glb`** first — that way nothing gets left behind when you move it between devices.
+- **Very heavy models will still be heavy.** The **Heavy Model Warning** lets you proceed, but a model with hundreds of thousands of triangles may be slow on older iPads. Props are cheaper than full rigged characters.
+
+### Try this on your iPad
+
+1. Open https://sibunayy.github.io/RipplePose/ on your iPad, tap **Scene → Import**, then **Choose 3D Model**, and pick a **VRM** or **Mixamo** character file (or drop one onto the stage). It should come in already posable as a **Character** — check the **Pose** tab and try a pose from the library.
+2. Import an **OBJ** or **GLB** prop, choose **Add as Prop**, then attach it to a hand bone so it follows the arm as you pose.
+3. Import an unrigged figure and choose **Auto-Rig as Character**. With **Mirror Left / Right** on, tap the **Chin, Neck, Hips, Shoulder, Elbow, Wrist, Knee and Ankle** markers onto the body, then tap **Build Rig**.
+4. On your new character open **Body → Edit Skin Weights (Brush)**, drag the **Test Bend** slider to **+90°** at a shoulder or elbow and watch the skin stretch.
+5. Switch to **Add** and paint with your Apple Pencil over the crumpled area, lowering **Strength** if it jumps too far. Turn on **Mirror X** and check the other side changed too. If you go too far, **2-finger tap** to undo the stroke.
+6. Try **Smooth** over the messy patch, then **Done**. Pose the arm fully to confirm it bends cleanly.
+7. Tap **Save .ripplepose**, keep it in Files, then **Open .ripplepose** again — the custom model and your painted weights should come back exactly as you left them.
+8. Reload the page once and confirm your custom model is still there (it's stored on the iPad), then try opening the same file on another device to see the model travel inside it.
+
 ## Phase 6 — Export & Save
 
 ### What's new

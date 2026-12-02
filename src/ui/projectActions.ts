@@ -1,6 +1,13 @@
 import { get } from 'idb-keyval';
 import { parseSceneDoc } from '../doc/schema';
+import type { ImportedModelFormat, SceneDoc } from '../doc/types';
 import { makeExportFilename, shareOrDownloadFile } from '../export/shareFile';
+import { MAX_IMPORT_FILE_BYTES } from '../import/types';
+import {
+  collectReferencedAssetIds,
+  loadAssetBlob,
+  saveAssetBlob,
+} from '../persist/assetStore';
 import {
   packProjectFile,
   RIPPLEPOSE_MIME,
@@ -17,18 +24,75 @@ import {
   syncActiveProject,
   useProjects,
 } from '../persist/projects';
+import { getActiveWeightPaintSession, setActiveWeightPaintSession } from '../rig/weightPaintSession';
 import { useScene } from '../store/sceneStore';
 import { getViewportBridge } from '../viewport/viewportBridge';
 import { notify } from './notify';
 import { useUi } from './uiStore';
 
-function resetUiForSceneSwitch(): void {
+export function resetUiForSceneSwitch(): void {
+  const activeWp = getActiveWeightPaintSession();
+  if (activeWp) {
+    activeWp.dispose(true);
+    setActiveWeightPaintSession(null);
+  }
   const ui = useUi.getState();
   ui.clearSelectedIds();
   ui.setAttachingPropId(null);
+  ui.setImportDraft(null);
+  ui.setAutoRigUi(null);
+  ui.setWeightPaintUi(null);
+  ui.setCanvasTool('pose');
   ui.setCameraMode('shot');
   ui.setFreeCamera(null);
   ui.closeMenu();
+}
+
+export async function collectProjectAssetFiles(
+  doc: SceneDoc,
+): Promise<Record<string, Uint8Array>> {
+  const refs = collectReferencedAssetIds(doc);
+  const assets: Record<string, Uint8Array> = {};
+  for (const { assetId, ext } of refs) {
+    const bytes = await loadAssetBlob(assetId);
+    if (bytes) {
+      assets[`${assetId}.${ext}`] = bytes;
+    }
+  }
+  return assets;
+}
+
+const VALID_BUNDLE_FORMATS = new Set<string>(['glb', 'gltf', 'vrm', 'fbx', 'obj', 'rwgt']);
+const SAFE_ASSET_ID_RE = /^[a-zA-Z0-9._-]+$/;
+
+export async function hydrateProjectAssetFiles(
+  assets: Record<string, Uint8Array>,
+): Promise<void> {
+  for (const [relPath, bytes] of Object.entries(assets)) {
+    if (
+      !relPath ||
+      relPath === '.keep' ||
+      relPath.endsWith('/.keep') ||
+      bytes.byteLength === 0 ||
+      bytes.byteLength > MAX_IMPORT_FILE_BYTES
+    ) {
+      continue;
+    }
+    const base = relPath.split('/').pop() ?? relPath;
+    if (!base || base === '.' || base === '..') continue;
+    const dot = base.lastIndexOf('.');
+    if (dot <= 0 || dot === base.length - 1) continue;
+    const assetId = base.slice(0, dot);
+    if (!SAFE_ASSET_ID_RE.test(assetId) || assetId.includes('..')) continue;
+    const ext = base.slice(dot + 1).toLowerCase();
+    if (!VALID_BUNDLE_FORMATS.has(ext)) continue;
+    await saveAssetBlob({
+      assetId,
+      bytes,
+      format: ext as ImportedModelFormat | 'rwgt',
+      filename: base,
+    });
+  }
 }
 
 export async function flushActiveProjectWithThumbnail(): Promise<void> {
@@ -141,12 +205,15 @@ export async function saveProjectFileAction(id?: string): Promise<void> {
     return;
   }
 
+  const assets = await collectProjectAssetFiles(doc);
+
   const blob = await packProjectFile({
     doc,
     projectName: meta?.name ?? 'Untitled Scene',
     thumbnailDataUrl: meta?.thumbnail ?? null,
     createdAt: meta?.createdAt,
     updatedAt: meta?.updatedAt,
+    assets,
   });
 
   const filename = makeExportFilename('ripplepose', meta?.name);
@@ -164,6 +231,8 @@ export async function importProjectFileAction(file: File | Blob): Promise<void> 
     notify(result.reason);
     return;
   }
+
+  await hydrateProjectAssetFiles(result.assets);
 
   await flushActiveProjectWithThumbnail();
   const { meta, doc } = await importProject({

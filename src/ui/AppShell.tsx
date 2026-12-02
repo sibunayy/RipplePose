@@ -1,17 +1,21 @@
-import { useEffect } from 'react';
+import { useEffect, useRef, useState, type DragEvent } from 'react';
 import { useProjects } from '../persist/projects';
 import { useScene } from '../store/sceneStore';
 import { Viewport } from '../viewport/Viewport';
 import { getViewportBridge, onViewportContextMenu } from '../viewport/viewportBridge';
+import { AutoRigPanel } from './AutoRigPanel';
 import { BottomSheet } from './BottomSheet';
 import { ContextMenu } from './ContextMenu';
 import { ExportModal } from './ExportModal';
 import { IconExitFocus, ProjectsIcon } from './icons';
+import { ImportDialog } from './ImportDialog';
 import { InspectorPanel, InspectorTabContent, InspectorTabs, TAB_LABELS } from './InspectorPanel';
 import { ProjectsModal } from './ProjectsModal';
 import { BottomToolbar, IconButton, ToolRail } from './ToolRail';
+import { WeightPaintBar } from './WeightPaintBar';
 import { matchShotToFreeAction, setCameraModeAction } from './actions';
-import { openProjectsModalAction } from './projectActions';
+import { importModelFileAction } from './importActions';
+import { importProjectFileAction, openProjectsModalAction } from './projectActions';
 import { useLayout } from './useLayout';
 import { useShortcuts } from './useShortcuts';
 import { useUi } from './uiStore';
@@ -63,6 +67,43 @@ export function AppShell() {
   const activeLight = lights.find((l) => l.id === selectedLightId) ?? lights[0];
   const wide = layout === 'wide';
 
+  const [dragActive, setDragActive] = useState(false);
+  const dragDepth = useRef(0);
+
+  const hasFiles = (e: DragEvent) => Array.from(e.dataTransfer.types).includes('Files');
+
+  const onDragEnter = (e: DragEvent<HTMLDivElement>) => {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    dragDepth.current += 1;
+    setDragActive(true);
+  };
+
+  const onDragOver = (e: DragEvent<HTMLDivElement>) => {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'copy';
+  };
+
+  const onDragLeave = (e: DragEvent<HTMLDivElement>) => {
+    if (!hasFiles(e)) return;
+    dragDepth.current = Math.max(0, dragDepth.current - 1);
+    if (dragDepth.current === 0) setDragActive(false);
+  };
+
+  const onDrop = (e: DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    dragDepth.current = 0;
+    setDragActive(false);
+    const file = e.dataTransfer.files?.[0];
+    if (!file) return;
+    if (file.name.toLowerCase().endsWith('.ripplepose')) {
+      void importProjectFileAction(file);
+    } else {
+      void importModelFileAction(file);
+    }
+  };
+
   return (
     <main
       data-testid="app-shell"
@@ -72,8 +113,19 @@ export function AppShell() {
       data-panel={wide && panelOpen && !focus ? 'open' : 'closed'}
     >
       {wide && !focus && <ToolRail />}
-      <div className="stage">
+      <div
+        className="stage"
+        onDragEnter={onDragEnter}
+        onDragOver={onDragOver}
+        onDragLeave={onDragLeave}
+        onDrop={onDrop}
+      >
         <Viewport />
+        {dragActive && (
+          <div className="stage-drop-overlay" data-testid="stage-drop-overlay" aria-hidden="true">
+            <span>Drop 3D model or .ripplepose file to open</span>
+          </div>
+        )}
         {!focus && (
           <div className="stage-topbar">
             <h1 className="sr-only">RipplePose</h1>
@@ -168,6 +220,9 @@ export function AppShell() {
       <ContextMenu />
       <ExportModal />
       <ProjectsModal />
+      <ImportDialog />
+      <AutoRigPanel />
+      <WeightPaintBar />
     </main>
   );
 }

@@ -585,3 +585,36 @@ export const CloseIcon = () => (
     <path d="m14.6 5.4-9.2 9.2" />
   </Glyph>
 );
+
+/* ---------- Phase 7 Import & Auto-Rig: model import, rigging, weight painting ---------- */
+
+/** A 3D box with an arrow pointing in: import a custom model. */
+export const ImportModelIcon = () => (
+  <Glyph>
+    <path d="m4.2 6.5 5.8-3.1 5.8 3.1v7L10 16.6l-5.8-3.2z" />
+    <path d="m4.2 6.5 5.8 3.1 5.8-3.1" />
+    <path d="M10 9.6v3.4" />
+    <path d="m8.6 11 1.4 1.4 1.4-1.4" />
+  </Glyph>
+);
+
+/** Stick figure with joint pins: auto-rig a model. */
+export const AutoRigIcon = () => (
+  <Glyph>
+    <circle cx="10" cy="3.9" r="1.7" />
+    <path d="M10 5.6v5.4" />
+    <path d="M6.6 8.1 10 6.2l3.4 1.9" />
+    <path d="m7.2 16.4 2.8-5.4 2.8 5.4" />
+    <circle cx="10" cy="11" r="1.1" />
+  </Glyph>
+);
+
+/** Artist's paint brush: weight painting. */
+export const WeightBrushIcon = () => (
+  <Glyph>
+    <path d="m14.6 3.5 1.9 1.9-7.8 7.8-2.6.7.7-2.6z" />
+    <path d="M12.4 5.7 14.3 7.6" />
+    <path d="M6.1 13.9c-1.5.1-2.5 1.1-2.6 2.6 1.5-.1 2.5-1.1 2.6-2.6z" />
+  </Glyph>
+);
+

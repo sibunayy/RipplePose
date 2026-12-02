@@ -3,21 +3,56 @@ import * as THREE from 'three';
 import { worldMatrix } from '../doc/objectOps';
 import { useScene } from '../store/sceneStore';
 import type { HumanBone } from '../rig/humanBones';
+import type { SkeletonRetarget } from '../rig/skeletonRetarget';
 import { characterIn, type SceneObject } from '../doc/types';
 import { applyBody, type BindData } from './applyBody';
 import { createMannequinInstance, loadMannequinGltf, loadRigManifest, type MannequinInstance } from './mannequinAsset';
 
-interface RegistryEntry {
-  inst: MannequinInstance;
-  boneByHumanRecord: Partial<Record<HumanBone, THREE.Bone>>;
+export interface CharacterRig {
+  root: THREE.Object3D;
+  mesh: THREE.SkinnedMesh;
+  skeleton: THREE.Skeleton;
+  boneByHuman: Partial<Record<HumanBone, THREE.Bone>>;
+  bind?: BindData;
   rootScale: number;
   footSoleOffset: number;
+  meshes?: THREE.SkinnedMesh[];
+  retarget?: SkeletonRetarget;
+  primarySkinnedMesh?: THREE.SkinnedMesh;
 }
 
-/** Mounted mannequins by object id; set on mount, cleared on unmount. */
-const registry = new Map<string, RegistryEntry>();
-/** Mounted mannequin root objects by object id for surface raycasting. */
+/** Mounted character rigs by object id; set on mount, cleared on unmount. */
+const registry = new Map<string, CharacterRig>();
+/** Mounted character root objects by object id for surface raycasting. */
 const characterMeshRegistry = new Map<string, THREE.Object3D>();
+
+/** Bumps whenever a mounted skeleton is (re)posed, mounted or unmounted. */
+let skeletonVersion = 0;
+/** Lets per-frame overlays skip work when no joint can have moved. */
+export const getSkeletonVersion = (): number => skeletonVersion;
+/** Explicitly marks mounted skeletons dirty (used by CustomCharacter & weight-paint test bend). */
+export function bumpSkeletonVersion(): void {
+  skeletonVersion++;
+}
+
+/** Registers a mounted character rig (built-in mannequin or custom character). */
+export function registerCharacterRig(id: string, rig: CharacterRig): void {
+  registry.set(id, rig);
+  characterMeshRegistry.set(id, rig.root);
+  skeletonVersion++;
+}
+
+/** Unregisters a mounted character rig; if `root` is provided, only unregisters if it matches. */
+export function unregisterCharacterRig(id: string, root?: THREE.Object3D): void {
+  const cur = registry.get(id);
+  if (!cur) return;
+  if (root && cur.root !== root) return;
+  registry.delete(id);
+  if (characterMeshRegistry.get(id) === cur.root) {
+    characterMeshRegistry.delete(id);
+  }
+  skeletonVersion++;
+}
 
 /** Returns all currently mounted character roots for direct surface raycasting. */
 export function getCharacterMeshes(): Array<{ objectId: string; root: THREE.Object3D }> {
@@ -27,11 +62,6 @@ export function getCharacterMeshes(): Array<{ objectId: string; root: THREE.Obje
   }
   return out;
 }
-
-/** Bumps whenever a mounted skeleton is (re)posed, mounted or unmounted. */
-let skeletonVersion = 0;
-/** Lets per-frame overlays skip work when no joint can have moved. */
-export const getSkeletonVersion = (): number => skeletonVersion;
 
 export interface JointScreenPoint {
   bone: HumanBone;
@@ -49,9 +79,10 @@ const tmpPos = new THREE.Vector3();
 const tmpQuat = new THREE.Quaternion();
 const tmpScale = new THREE.Vector3();
 const tmpMat = new THREE.Matrix4();
+const tmpBox = new THREE.Box3();
 
 /**
- * Projects every mapped bone of a mounted mannequin to canvas CSS pixels. Pass `out` to reuse its
+ * Projects every mapped bone of a mounted character to canvas CSS pixels. Pass `out` to reuse its
  * array and point objects (per-frame callers); it is resized to fit.
  */
 export function getJointScreenPoints(
@@ -60,14 +91,15 @@ export function getJointScreenPoints(
   size: { width: number; height: number },
   out: JointScreenPoint[] = [],
 ): JointScreenPoint[] {
-  const entry = registry.get(objectId);
-  if (!entry) {
+  const rig = registry.get(objectId);
+  if (!rig) {
     out.length = 0;
     return out;
   }
   camera.updateMatrixWorld();
   let i = 0;
-  for (const [bone, b] of entry.inst.boneByHuman) {
+  for (const [bone, b] of Object.entries(rig.boneByHuman) as [HumanBone, THREE.Bone | undefined][]) {
+    if (!b) continue;
     b.getWorldPosition(tmpWorld);
     tmpView.copy(tmpWorld).applyMatrix4(camera.matrixWorldInverse);
     tmpWorld.project(camera);
@@ -82,45 +114,36 @@ export function getJointScreenPoints(
   return out;
 }
 
-/** The live bone object for a mapped joint of a mounted mannequin, or null. */
+/** The live bone object for a mapped joint of a mounted character, or null. */
 export function getJointObject(objectId: string, bone: HumanBone): THREE.Bone | null {
-  return registry.get(objectId)?.inst.boneByHuman.get(bone) ?? null;
+  return registry.get(objectId)?.boneByHuman[bone] ?? null;
 }
 
-/** World-space bounds of a mounted mannequin as currently posed; false if it isn't mounted. */
+/** World-space bounds of a mounted character as currently posed; false if it isn't mounted. */
 export function getCharacterBounds(objectId: string, out: THREE.Box3): boolean {
-  const entry = registry.get(objectId);
-  if (!entry) return false;
-  const { mesh } = entry.inst;
-  mesh.updateWorldMatrix(true, false);
-  mesh.computeBoundingBox(); // skinned + morphed vertices, in mesh space
-  out.copy(mesh.boundingBox!).applyMatrix4(mesh.matrixWorld);
-  return true;
-}
-
-export interface CharacterRig {
-  root: THREE.Object3D;
-  mesh: THREE.SkinnedMesh;
-  skeleton: THREE.Skeleton;
-  boneByHuman: Partial<Record<HumanBone, THREE.Bone>>;
-  bind: BindData;
-  rootScale: number;
-  footSoleOffset: number;
+  const rig = registry.get(objectId);
+  if (!rig) return false;
+  const meshes = rig.meshes && rig.meshes.length > 0 ? rig.meshes : rig.mesh ? [rig.mesh] : [];
+  if (meshes.length > 0) {
+    out.makeEmpty();
+    for (const m of meshes) {
+      m.updateWorldMatrix(true, false);
+      m.computeBoundingBox(); // skinned + morphed vertices, in mesh space
+      if (m.boundingBox) {
+        tmpBox.copy(m.boundingBox).applyMatrix4(m.matrixWorld);
+        out.union(tmpBox);
+      }
+    }
+    if (!out.isEmpty()) return true;
+  }
+  rig.root.updateWorldMatrix(true, true);
+  out.setFromObject(rig.root);
+  return !out.isEmpty();
 }
 
 /** Read-only rig accessor for IK and viewport drag modules, or null if not mounted. */
 export function getCharacterRig(objectId: string): CharacterRig | null {
-  const entry = registry.get(objectId);
-  if (!entry) return null;
-  return {
-    root: entry.inst.root,
-    mesh: entry.inst.mesh,
-    skeleton: entry.inst.skeleton,
-    boneByHuman: entry.boneByHumanRecord,
-    bind: entry.inst.bind,
-    rootScale: entry.rootScale,
-    footSoleOffset: entry.footSoleOffset,
-  };
+  return registry.get(objectId) ?? null;
 }
 
 /** The skinned mannequin for one character object, driven by its body sliders and pose. */
@@ -176,7 +199,7 @@ export function Mannequin({ objectId }: { objectId: string }) {
       const metrics = applyBody(inst.skeleton, inst.bind, manifest, body, pose, poseRootOffset);
       rigMetricsRef.current = metrics;
       const entry = registry.get(objectId);
-      if (entry && entry.inst === inst) {
+      if (entry && entry.skeleton === inst.skeleton) {
         entry.rootScale = metrics.rootScale;
         entry.footSoleOffset = metrics.footSoleOffset;
       }
@@ -187,18 +210,17 @@ export function Mannequin({ objectId }: { objectId: string }) {
   useEffect(() => {
     if (!inst) return;
     const boneByHumanRecord = Object.fromEntries(inst.boneByHuman) as Partial<Record<HumanBone, THREE.Bone>>;
-    registry.set(objectId, {
-      inst,
-      boneByHumanRecord,
+    registerCharacterRig(objectId, {
+      root: inst.root,
+      mesh: inst.mesh,
+      skeleton: inst.skeleton,
+      boneByHuman: boneByHumanRecord,
+      bind: inst.bind,
       rootScale: rigMetricsRef.current.rootScale,
       footSoleOffset: rigMetricsRef.current.footSoleOffset,
     });
-    characterMeshRegistry.set(objectId, inst.root);
-    skeletonVersion++;
     return () => {
-      if (registry.get(objectId)?.inst.skeleton === inst.skeleton) registry.delete(objectId);
-      if (characterMeshRegistry.get(objectId) === inst.root) characterMeshRegistry.delete(objectId);
-      skeletonVersion++;
+      unregisterCharacterRig(objectId, inst.root);
     };
   }, [objectId, inst]);
 

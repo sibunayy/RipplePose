@@ -3,6 +3,7 @@ import { create } from 'zustand';
 import { createDefaultDoc } from '../doc/defaults';
 import { parseSceneDoc } from '../doc/schema';
 import type { SceneDoc } from '../doc/types';
+import { collectReferencedAssetIds, pruneUnusedAssets } from './assetStore';
 import { loadAutosave, saveAutosave } from './autosave';
 
 export const PROJECTS_INDEX_KEY = 'ripplepose:projects:v1';
@@ -119,6 +120,38 @@ async function safeSaveAutosave(doc: SceneDoc): Promise<void> {
     await saveAutosave(doc);
   } catch (e) {
     console.warn('Mirroring to autosave failed', e);
+  }
+}
+
+async function pruneUnreferencedProjectAssets(keptProjects: ProjectMeta[], currentDoc?: SceneDoc): Promise<void> {
+  try {
+    const keepIds = new Set<string>();
+    const collectFromDoc = (doc: SceneDoc) => {
+      for (const ref of collectReferencedAssetIds(doc)) {
+        keepIds.add(ref.assetId);
+      }
+    };
+    if (currentDoc) collectFromDoc(currentDoc);
+
+    try {
+      const autosave = await withTimeout(loadAutosave(), READ_TIMEOUT_MS, 'Loading autosave for asset prune');
+      collectFromDoc(autosave.doc);
+    } catch {
+      // Best-effort.
+    }
+
+    const docs = await Promise.all(
+      keptProjects.map((p) => safeGet<unknown>(projectDocKey(p.id), 'Loading project for asset prune')),
+    );
+    for (const raw of docs) {
+      if (raw === undefined) continue;
+      const parsed = parseSceneDoc(raw);
+      if (parsed.ok) collectFromDoc(parsed.doc);
+    }
+
+    await pruneUnusedAssets(keepIds);
+  } catch {
+    // Best-effort; never block or throw.
   }
 }
 
@@ -270,6 +303,9 @@ export async function createProject(
     safeSaveAutosave(doc),
     ...evictedIds.map((id) => safeDel(projectDocKey(id), 'Pruning oldest project')),
   ]);
+  if (evictedIds.length > 0) {
+    void pruneUnreferencedProjectAssets(kept, doc);
+  }
 
   return { meta, doc };
 }
@@ -321,6 +357,9 @@ export async function duplicateProject(id: string): Promise<{ meta: ProjectMeta;
     safeSet(PROJECTS_INDEX_KEY, kept, 'Saving projects index'),
     ...evictedIds.map((evictedId) => safeDel(projectDocKey(evictedId), 'Pruning oldest project')),
   ]);
+  if (evictedIds.length > 0) {
+    void pruneUnreferencedProjectAssets(kept, doc);
+  }
 
   return { meta, doc };
 }
@@ -371,6 +410,7 @@ export async function deleteProject(
       safeSet(ACTIVE_PROJECT_KEY, freshMeta.id, 'Saving active project'),
       safeSaveAutosave(freshDoc),
     ]);
+    void pruneUnreferencedProjectAssets([freshMeta], freshDoc);
     return { nextActiveId: freshMeta.id, nextDoc: freshDoc };
   }
 
@@ -386,11 +426,13 @@ export async function deleteProject(
       safeSet(ACTIVE_PROJECT_KEY, nextActiveId, 'Saving active project'),
       safeSaveAutosave(nextDoc),
     ]);
+    void pruneUnreferencedProjectAssets(remaining, nextDoc);
     return { nextActiveId, nextDoc };
   }
 
   useProjects.setState({ projects: remaining });
   await safeSet(PROJECTS_INDEX_KEY, remaining, 'Updating projects index');
+  void pruneUnreferencedProjectAssets(remaining);
   return { nextActiveId: activeId, nextDoc: null };
 }
 
@@ -421,6 +463,9 @@ export async function importProject(params: {
     safeSaveAutosave(doc),
     ...evictedIds.map((evictedId) => safeDel(projectDocKey(evictedId), 'Pruning oldest project')),
   ]);
+  if (evictedIds.length > 0) {
+    void pruneUnreferencedProjectAssets(kept, doc);
+  }
 
   return { meta, doc };
 }

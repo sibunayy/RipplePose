@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
 import { useScene } from '../store/sceneStore';
 import {
   addCharacterToScene,
@@ -10,6 +10,7 @@ import {
   saveQuickPngAction,
   undo,
 } from './actions';
+import { importModelFileAction } from './importActions';
 import {
   ExportLayersIcon,
   ExportPngIcon,
@@ -22,6 +23,7 @@ import {
   IconRedo,
   IconUndo,
   IkIcon,
+  ImportModelIcon,
 } from './icons';
 import { useUi } from './uiStore';
 
@@ -110,8 +112,21 @@ function ToolGroups({ compact = false }: { compact?: boolean }) {
   const canRedo = useScene((s) => s.canRedo);
   const setFocusMode = useUi((s) => s.setFocusMode);
   const exportingPng = useUi((s) => s.exportingPng);
+  const importInputRef = useRef<HTMLInputElement | null>(null);
   return (
     <>
+      <input
+        ref={importInputRef}
+        type="file"
+        accept=".glb,.gltf,.vrm,.fbx,.obj"
+        style={{ display: 'none' }}
+        onChange={(e) => {
+          const file = e.currentTarget.files?.[0];
+          e.currentTarget.value = '';
+          if (!file) return;
+          void importModelFileAction(file);
+        }}
+      />
       <PoseModePill compact={compact} />
       <div className="tool-sep" aria-hidden="true" />
       <div className="tool-group" role="group" aria-label="History">
@@ -126,6 +141,14 @@ function ToolGroups({ compact = false }: { compact?: boolean }) {
       <div className="tool-group" role="group" aria-label="Figures">
         <IconButton label="Add figure" tip="Add figure" onClick={() => void addCharacterToScene()}>
           <IconAddFigure />
+        </IconButton>
+        <IconButton
+          label="Import 3D model"
+          tip="Import 3D model"
+          testId="btn-import-rail"
+          onClick={() => importInputRef.current?.click()}
+        >
+          <ImportModelIcon />
         </IconButton>
         {!compact && (
           <IconButton label="Duplicate figure" tip="Duplicate figure" onClick={() => void duplicateActiveCharacter()}>

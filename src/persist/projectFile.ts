@@ -7,14 +7,14 @@ export const RIPPLEPOSE_MIME = 'application/x-ripplepose+zip';
 export const MAX_PROJECT_FILE_BYTES = 100 * 1024 * 1024;
 export const MAX_SCENE_JSON_BYTES = 16 * 1024 * 1024;
 export const MAX_ARCHIVE_ENTRIES = 200;
-export const MAX_UNCOMPRESSED_BYTES = 150 * 1024 * 1024;
+export const MAX_UNCOMPRESSED_BYTES = 200 * 1024 * 1024;
 export const MAX_THUMBNAIL_BYTES = 2 * 1024 * 1024;
 const MAX_PROJECT_NAME = 60;
 
 export interface RipplePoseManifest {
   format: 'ripplepose';
   formatVersion: 1;
-  schemaVersion: 5;
+  schemaVersion: number;
   appVersion: string;
   projectName: string;
   createdAt: number;
@@ -104,7 +104,9 @@ export async function packProjectFile(params: PackProjectFileParams): Promise<Bl
       const stripped = rawKey.replace(/^\/+/, '').replace(/^assets\//, '');
       if (!stripped || stripped === '.keep' || isUnsafePath(stripped)) continue;
       const entryPath = `assets/${stripped}`;
-      entries[entryPath] = [data, { level: 6 }];
+      const lower = stripped.toLowerCase();
+      const level = lower.endsWith('.glb') || lower.endsWith('.vrm') ? 0 : 6;
+      entries[entryPath] = [data, { level }];
       assetNames.push(stripped);
     }
   }
@@ -179,7 +181,7 @@ export async function unpackProjectFile(input: Blob | ArrayBuffer | Uint8Array):
           }
           totalUncompressed += file.originalSize;
           if (totalUncompressed > MAX_UNCOMPRESSED_BYTES) {
-            rejectionReason ??= 'Project file expands to more than the allowed size (max 150 MB).';
+            rejectionReason ??= 'Project file expands to more than the allowed size (max 200 MB).';
             return false;
           }
           return true;

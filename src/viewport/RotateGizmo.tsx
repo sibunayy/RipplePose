@@ -1,11 +1,12 @@
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { getAnimalJointObject, getAnimalVersion } from '../character/AnimalFigure';
-import { getJointObject, getSkeletonVersion } from '../character/Mannequin';
+import { getCharacterRig, getJointObject, getSkeletonVersion } from '../character/Mannequin';
 import { isEffectivelyHidden, isEffectivelyLocked } from '../doc/objectOps';
 import type { Quat } from '../doc/types';
 import type { HumanBone } from '../rig/humanBones';
 import { clampBoneRotation } from '../rig/jointLimits';
+import { canonicalWorldFrameForBone } from '../rig/skeletonRetarget';
 import { clampAnimalBone } from '../scene/animals';
 import { useScene } from '../store/sceneStore';
 import {
@@ -167,8 +168,13 @@ export function beginGizmoDrag(axis: GizmoAxis, x: number, y: number, camera: TH
   const pose0: Quat =
     obj.kind === 'character' ? (obj.pose[bone as HumanBone] ?? IDENTITY) : (obj.pose[bone] ?? IDENTITY);
   // parentWorld · rest = boneWorld · pose⁻¹ (bone.quaternion = rest · pose).
-  const p0 = new THREE.Quaternion(...pose0).normalize();
-  const frame = boneObj.getWorldQuaternion(new THREE.Quaternion()).multiply(p0.invert());
+  // For retargeted custom characters, canonicalWorldFrameForBone maps boneWorld · basisConvInv · pose⁻¹.
+  const boneWorld = boneObj.getWorldQuaternion(new THREE.Quaternion());
+  const rig = obj.kind === 'character' ? getCharacterRig(objectId) : null;
+  const retargetEntry = obj.kind === 'character' ? rig?.retarget?.entries[bone as HumanBone] : undefined;
+  const frame = retargetEntry
+    ? canonicalWorldFrameForBone(retargetEntry, boneWorld, pose0)
+    : boneWorld.multiply(new THREE.Quaternion(...pose0).normalize().invert());
   const frameQ: Quat = [frame.x, frame.y, frame.z, frame.w];
   const measure = createRotationDrag(
     axis,

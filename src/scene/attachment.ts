@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { PropAttachment, PropKind, Quat, Vec3 } from '../doc/types';
+import type { PropAttachment, PropRefKind, Quat, Vec3 } from '../doc/types';
 import { MIRROR, type HumanBone } from '../rig/humanBones';
 import { PROP_LIBRARY } from './props';
 
@@ -20,10 +20,10 @@ const _invBone = new THREE.Matrix4();
  * sensible anatomical defaults for any other bone.
  */
 export function socketFor(
-  propKind: PropKind,
+  propKind: PropRefKind,
   bone: HumanBone,
 ): { localPosition: Vec3; localQuat: Quat } {
-  const grip = PROP_LIBRARY[propKind]?.grip;
+  const grip = propKind !== 'custom' ? PROP_LIBRARY[propKind]?.grip : undefined;
   if (grip) {
     if (grip.preferredBone === bone) {
       return {

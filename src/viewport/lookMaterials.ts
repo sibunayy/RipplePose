@@ -406,11 +406,22 @@ export function withLookOverrides<T>(
 
     if (shouldSwapMaterial && obj.visible && (obj as THREE.Mesh).isMesh) {
       const mesh = obj as THREE.Mesh;
+      const orig = mesh.material;
+      const isWeightPaintActive =
+        !isOccluder &&
+        !forceNormalPass &&
+        exportPass === null &&
+        (mesh.userData?.weightPaintActive === true ||
+          (Array.isArray(orig)
+            ? orig.some((m) => m?.userData?.weightPaintActive === true)
+            : orig?.userData?.weightPaintActive === true));
+      if (isWeightPaintActive) {
+        return;
+      }
       if (isOccluder) {
         savedRenderOrders.push({ obj: mesh, renderOrder: mesh.renderOrder });
         mesh.renderOrder = -1;
       }
-      const orig = mesh.material;
       if (Array.isArray(orig)) {
         const next = orig.map((m) =>
           resolveOverrideMaterial(

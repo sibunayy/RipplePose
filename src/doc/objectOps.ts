@@ -4,6 +4,8 @@ import type {
   AnimalObject,
   AnimalSpecies,
   CharacterObject,
+  CustomCharacterAssetRef,
+  CustomPropAssetRef,
   EnvironmentId,
   GroupObject,
   PropKind,
@@ -123,6 +125,39 @@ export function addCharacter(doc: SceneDoc, position: Vec3 = nextCharacterPositi
     poseRootOffset: [0, 0, 0],
     pins: {},
     ikPoles: {},
+  };
+  doc.objects[id] = character;
+  doc.order.push(id);
+  return id;
+}
+
+/**
+ * Adds a custom-imported character (respecting `MAX_CHARACTERS`), placed beside existing
+ * characters. Returns its id, or `null` when at the character cap.
+ */
+export function addCustomCharacter(
+  doc: SceneDoc,
+  opts: { name?: string; customAsset: CustomCharacterAssetRef },
+): string | null {
+  if (countCharacters(doc) >= MAX_CHARACTERS) return null;
+  const id = uniqueId(doc, 'character');
+  const trimmed = opts.name?.trim().slice(0, 60);
+  const name = trimmed ? nextLabeledName(doc, trimmed) : nextCharacterName(doc);
+  const character: CharacterObject = {
+    kind: 'character',
+    id,
+    name,
+    position: nextCharacterPosition(doc),
+    rotation: [0, 0, 0],
+    scale: [1, 1, 1],
+    visible: true,
+    locked: false,
+    body: { ...DEFAULT_BODY },
+    pose: { ...RELAXED_POSE },
+    poseRootOffset: [0, 0, 0],
+    pins: {},
+    ikPoles: {},
+    customAsset: JSON.parse(JSON.stringify(opts.customAsset)) as CustomCharacterAssetRef,
   };
   doc.objects[id] = character;
   doc.order.push(id);
@@ -416,6 +451,32 @@ export function addProp(doc: SceneDoc, prop: PropKind, position?: Vec3): PropObj
   doc.objects[id] = obj;
   doc.order.push(id);
   return obj;
+}
+
+/** Adds an imported custom prop (`prop: 'custom'`) to the scene and returns its id. */
+export function addCustomProp(
+  doc: SceneDoc,
+  opts: { name?: string; customAsset: CustomPropAssetRef },
+): string {
+  const id = uniqueId(doc, 'prop');
+  const trimmed = opts.name?.trim().slice(0, 60);
+  const name = nextLabeledName(doc, trimmed || 'Custom Prop');
+  const obj: PropObject = {
+    kind: 'prop',
+    id,
+    name,
+    prop: 'custom',
+    variant: 0,
+    position: nextFloorPosition(doc, 0.7, 0),
+    rotation: [0, 0, 0],
+    scale: [1, 1, 1],
+    visible: true,
+    locked: false,
+    customAsset: JSON.parse(JSON.stringify(opts.customAsset)) as CustomPropAssetRef,
+  };
+  doc.objects[id] = obj;
+  doc.order.push(id);
+  return id;
 }
 
 /** Adds an animal of `species` to the scene and returns it. */

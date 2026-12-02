@@ -1857,7 +1857,7 @@ h2 {
 
 .add-tabs {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   min-width: 0;
   max-width: 100%;
   gap: 2px;
@@ -1872,10 +1872,10 @@ h2 {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  min-width: var(--hit);
+  gap: 4px;
+  min-width: 0;
   min-height: var(--hit);
-  padding: 0 var(--space-1);
+  padding: 0 4px;
   border: 0;
   border-radius: var(--radius-s);
   background: transparent;
@@ -3020,4 +3020,160 @@ h2 {
   padding: 0 var(--space-3);
   font-size: var(--fs-xs);
   white-space: nowrap;
+}
+
+/* ==================================================================
+   Phase 7 Import & Auto-Rig: stage drop ring, Scene → Import tab,
+   and Custom Character Body panel card + Edit Skin Weights CTA.
+   ================================================================== */
+
+.stage-drop-overlay {
+  position: absolute;
+  inset: var(--space-3);
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-4);
+  border: 2px dashed var(--accent);
+  border-radius: var(--radius-l);
+  background: var(--scrim);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  color: var(--text);
+  font-size: var(--fs-m);
+  font-weight: 600;
+  text-align: center;
+  pointer-events: none;
+  animation: fade-in var(--dur) var(--ease);
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.scene-import-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.scene-import-choose-btn {
+  width: 100%;
+  min-height: var(--hit);
+  justify-content: center;
+  gap: var(--space-2);
+}
+
+.scene-import-card {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-m);
+  background: var(--surface-raised);
+  box-shadow: inset 0 0 0 1px var(--border);
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  line-height: 17px;
+}
+
+.scene-import-card p {
+  margin: 0;
+}
+
+.scene-import-tip {
+  color: var(--text);
+}
+
+.scene-import-recent {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+  max-width: 100%;
+  margin-top: var(--space-1);
+}
+
+.scene-import-recent-list {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.scene-import-recent-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  min-height: var(--hit);
+  padding: 4px 4px 4px var(--space-2);
+  border-radius: var(--radius-m);
+  background: var(--surface-raised);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+
+.scene-import-recent-info {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.scene-import-recent-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--text);
+}
+
+.scene-import-recent-meta {
+  flex: none;
+  padding: 2px 6px;
+  border-radius: var(--radius-s);
+  background: var(--accent-tint);
+  color: var(--accent-text);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+
+.scene-import-recent-btn {
+  min-height: var(--hit);
+  padding: 0 var(--space-2);
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+}
+
+.body-custom-card {
+  padding: var(--space-3);
+  border-radius: var(--radius-m);
+  background: var(--surface-raised);
+  box-shadow: inset 0 0 0 1px var(--border);
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  line-height: 17px;
+}
+
+.body-edit-weights-btn {
+  width: 100%;
+  min-height: var(--hit);
+  justify-content: center;
+  gap: var(--space-2);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stage-drop-overlay {
+    animation: none;
+  }
 }

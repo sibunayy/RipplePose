@@ -10,12 +10,15 @@ import {
 import { fovDegToFocalLength, orthoHeightFromPerspective } from '../viewport/cameraMath';
 import type {
   AnimalObject,
+  AutoRigMarkers,
   BodyParams,
   BodyStyle,
   CameraBookmark,
   CameraProjection,
   CameraState,
   CharacterObject,
+  CustomCharacterAssetRef,
+  CustomPropAssetRef,
   DofState,
   EnvironmentId,
   FramePresetId,
@@ -23,6 +26,7 @@ import type {
   GroupObject,
   HdriId,
   HdriState,
+  ImportedModelFormat,
   LightingPresetId,
   LightingState,
   LightKind,
@@ -39,6 +43,7 @@ import type {
   PropKind,
   PropObject,
   Quat,
+  RigSourceKind,
   SceneDoc,
   SceneObject,
   ToneMappingMode,
@@ -47,20 +52,23 @@ import type {
 } from './types';
 import {
   ANIMAL_SPECIES,
+  AUTO_RIG_MARKER_IDS,
   ENVIRONMENT_IDS,
   FRAME_PRESET_IDS,
   HDRI_IDS,
+  IMPORTED_MODEL_FORMATS,
   LIGHT_KINDS,
   LIGHT_ROLES,
   LIGHTING_PRESET_IDS,
   LOOK_PRESET_IDS,
   PROP_KINDS,
+  RIG_SOURCE_KINDS,
   TONE_MAPPING_MODES,
   VIEWPORT_STYLES,
 } from './types';
 import { HUMAN_BONES, type HumanBone } from '../rig/humanBones';
 
-export const CURRENT_SCHEMA = 5;
+export const CURRENT_SCHEMA = 6;
 
 const isObj = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -168,6 +176,13 @@ export const MIGRATIONS: Record<number, (d: any) => any> = {
     schemaVersion: 5,
     look: isObj(d?.look) ? d.look : createDefaultLook(),
   }),
+  /**
+   * v5 → v6: adds optional customAsset fields for imported characters and custom props.
+   */
+  5: (d) => ({
+    ...d,
+    schemaVersion: 6,
+  }),
 };
 
 export type ParseResult =
@@ -189,7 +204,73 @@ const FRAME_PRESET_SET = new Set<string>(FRAME_PRESET_IDS);
 const VIEWPORT_STYLE_SET = new Set<string>(VIEWPORT_STYLES);
 const TONE_MAPPING_SET = new Set<string>(TONE_MAPPING_MODES);
 const LOOK_PRESET_SET = new Set<string>(LOOK_PRESET_IDS);
+const IMPORTED_FORMAT_SET = new Set<string>(IMPORTED_MODEL_FORMATS);
+const RIG_SOURCE_SET = new Set<string>(RIG_SOURCE_KINDS);
 const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
+
+function isSafeAssetId(v: unknown): v is string {
+  if (typeof v !== 'string') return false;
+  const s = v.trim();
+  if (!s || s.length > 128) return false;
+  return !s.includes('/') && !s.includes('\\') && !s.includes('..') && !s.includes('\0');
+}
+
+function parseAutoRigMarkers(raw: unknown): AutoRigMarkers | undefined {
+  if (!isObj(raw)) return undefined;
+  const out = {} as AutoRigMarkers;
+  for (const id of AUTO_RIG_MARKER_IDS) {
+    const pt = raw[id];
+    if (!isVec3(pt)) return undefined;
+    out[id] = [pt[0], pt[1], pt[2]];
+  }
+  return out;
+}
+
+function parseCustomCharacterAsset(raw: unknown): CustomCharacterAssetRef | undefined {
+  if (!isObj(raw)) return undefined;
+  if (!isSafeAssetId(raw.assetId)) return undefined;
+  if (typeof raw.format !== 'string' || !IMPORTED_FORMAT_SET.has(raw.format)) return undefined;
+  if (typeof raw.originalFilename !== 'string' || !raw.originalFilename.trim()) return undefined;
+  if (typeof raw.rigSource !== 'string' || !RIG_SOURCE_SET.has(raw.rigSource)) return undefined;
+
+  const ref: CustomCharacterAssetRef = {
+    assetId: raw.assetId.trim(),
+    format: raw.format as ImportedModelFormat,
+    originalFilename: raw.originalFilename.trim(),
+    rigSource: raw.rigSource as RigSourceKind,
+  };
+  if (isSafeAssetId(raw.weightsAssetId)) {
+    ref.weightsAssetId = raw.weightsAssetId.trim();
+  }
+  const markers = parseAutoRigMarkers(raw.autoRigMarkers);
+  if (markers) {
+    ref.autoRigMarkers = markers;
+  }
+  if (isNum(raw.unitScale) && raw.unitScale > 0) {
+    ref.unitScale = raw.unitScale;
+  }
+  if (isNum(raw.facingRotationY)) {
+    ref.facingRotationY = raw.facingRotationY;
+  }
+  return ref;
+}
+
+function parseCustomPropAsset(raw: unknown): CustomPropAssetRef | undefined {
+  if (!isObj(raw)) return undefined;
+  if (!isSafeAssetId(raw.assetId)) return undefined;
+  if (typeof raw.format !== 'string' || !IMPORTED_FORMAT_SET.has(raw.format)) return undefined;
+  if (typeof raw.originalFilename !== 'string' || !raw.originalFilename.trim()) return undefined;
+
+  const ref: CustomPropAssetRef = {
+    assetId: raw.assetId.trim(),
+    format: raw.format as ImportedModelFormat,
+    originalFilename: raw.originalFilename.trim(),
+  };
+  if (isNum(raw.unitScale) && raw.unitScale > 0) {
+    ref.unitScale = raw.unitScale;
+  }
+  return ref;
+}
 
 const SCALE_MIN = 0.05;
 const SCALE_MAX = 20;
@@ -582,9 +663,27 @@ function parseObject(key: string, o: Record<string, unknown>): SceneObject | nul
         pins: parsePins(o.pins),
         ikPoles: parseIkPoles(o.ikPoles),
       };
+      if (o.customAsset !== undefined) {
+        const customAsset = parseCustomCharacterAsset(o.customAsset);
+        if (customAsset) character.customAsset = customAsset;
+      }
       return character;
     }
     case 'prop': {
+      if (o.prop === 'custom') {
+        const customAsset = parseCustomPropAsset(o.customAsset);
+        if (!customAsset) return null;
+        const prop: PropObject = {
+          ...base,
+          kind: 'prop',
+          prop: 'custom',
+          variant: Math.round(clamp(o.variant, 0, 15, 0)),
+          customAsset,
+        };
+        const attachment = parseAttachment(o.attachment);
+        if (attachment) prop.attachment = attachment;
+        return prop;
+      }
       if (typeof o.prop !== 'string' || !PROP_KIND_SET.has(o.prop)) return null;
       const prop: PropObject = {
         ...base,

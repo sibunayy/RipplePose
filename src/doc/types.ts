@@ -64,6 +64,49 @@ export const PROP_KINDS = [
   'wall',
 ] as const;
 export type PropKind = (typeof PROP_KINDS)[number];
+export type PropRefKind = PropKind | 'custom';
+
+export const IMPORTED_MODEL_FORMATS = ['glb', 'gltf', 'vrm', 'fbx', 'obj'] as const;
+export type ImportedModelFormat = (typeof IMPORTED_MODEL_FORMATS)[number];
+
+export const RIG_SOURCE_KINDS = ['vrm1', 'vrm0', 'mixamo', 'rigify', 'generic', 'autorig'] as const;
+export type RigSourceKind = (typeof RIG_SOURCE_KINDS)[number];
+
+export const AUTO_RIG_MARKER_IDS = [
+  'chin',
+  'neck',
+  'groin',
+  'leftShoulder',
+  'rightShoulder',
+  'leftElbow',
+  'rightElbow',
+  'leftWrist',
+  'rightWrist',
+  'leftKnee',
+  'rightKnee',
+  'leftAnkle',
+  'rightAnkle',
+] as const;
+export type AutoRigMarkerId = (typeof AUTO_RIG_MARKER_IDS)[number];
+export type AutoRigMarkers = Record<AutoRigMarkerId, Vec3>;
+
+export interface CustomCharacterAssetRef {
+  assetId: string;
+  format: ImportedModelFormat;
+  originalFilename: string;
+  rigSource: RigSourceKind;
+  weightsAssetId?: string;
+  autoRigMarkers?: AutoRigMarkers;
+  unitScale?: number;
+  facingRotationY?: number;
+}
+
+export interface CustomPropAssetRef {
+  assetId: string;
+  format: ImportedModelFormat;
+  originalFilename: string;
+  unitScale?: number;
+}
 
 export const ANIMAL_SPECIES = ['cat', 'dog', 'bird', 'horse'] as const;
 export type AnimalSpecies = (typeof ANIMAL_SPECIES)[number];
@@ -297,14 +340,18 @@ export interface CharacterObject extends SceneObjectBase {
   pins: Partial<Record<PinEffector, PinTarget>>;
   /** Pole targets per limb in character-root local space. */
   ikPoles: Partial<Record<LimbId, Vec3>>;
+  /** Present when this character uses an imported custom model instead of the built-in mannequin. */
+  customAsset?: CustomCharacterAssetRef;
 }
 
 export interface PropObject extends SceneObjectBase {
   kind: 'prop';
-  prop: PropKind;
+  prop: PropRefKind;
   /** Palette / shape variant within the prop kind. */
   variant: number;
   attachment?: PropAttachment;
+  /** Present when `prop === 'custom'`. */
+  customAsset?: CustomPropAssetRef;
 }
 
 export interface AnimalObject extends SceneObjectBase {
@@ -334,7 +381,7 @@ export interface CameraState {
 }
 
 export interface SceneDoc {
-  schemaVersion: 5;
+  schemaVersion: 6;
   objects: Record<string, SceneObject>;
   order: string[];
   camera: CameraState;

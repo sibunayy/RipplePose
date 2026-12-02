@@ -475,6 +475,11 @@ export function OutlinerPanel() {
         <div className="transform-card" data-testid="selected-object-card">
           {activeObj.kind === 'prop' && (
             <div style={{ display: 'grid', gap: 'var(--space-2)', paddingBottom: 'var(--space-1)' }}>
+              {activeObj.prop === 'custom' && (
+                <p className="panel-hint" style={{ margin: 0 }} data-testid="custom-prop-label">
+                  {activeObj.customAsset?.originalFilename ?? 'Custom prop'}
+                </p>
+              )}
               {activeObj.attachment ? (
                 <div style={{ display: 'grid', gap: 'var(--space-2)' }}>
                   <p className="panel-hint" style={{ margin: 0 }}>
@@ -515,7 +520,12 @@ export function OutlinerPanel() {
                   >
                     <AttachIcon />
                     <span>
-                      Snap to {formatBoneTitle(PROP_LIBRARY[activeObj.prop].grip?.preferredBone ?? 'rightHand')}
+                      Snap to{' '}
+                      {formatBoneTitle(
+                        activeObj.prop === 'custom'
+                          ? 'rightHand'
+                          : (PROP_LIBRARY[activeObj.prop].grip?.preferredBone ?? 'rightHand'),
+                      )}
                     </span>
                   </button>
                 </div>

@@ -541,7 +541,8 @@ export function quickAttachPropToPreferredBone(propId: string, characterId?: str
     notify('No figure available to attach to');
     return false;
   }
-  const bone: HumanBone = PROP_LIBRARY[prop.prop].grip?.preferredBone ?? 'rightHand';
+  const bone: HumanBone =
+    prop.prop === 'custom' ? 'rightHand' : (PROP_LIBRARY[prop.prop].grip?.preferredBone ?? 'rightHand');
   let ok = false;
   s.edit((d) => {
     ok = attachPropToBone(d, propId, charId, bone);

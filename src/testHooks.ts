@@ -1,6 +1,8 @@
 import { get } from 'idb-keyval';
+import * as THREE from 'three';
 import type {
   AnimalSpecies,
+  AutoRigMarkerId,
   CameraProjection,
   CameraState,
   CharacterObject,
@@ -26,6 +28,13 @@ import { parseSceneDoc } from './doc/schema';
 import { characterIn } from './doc/types';
 import { makeExportFilename } from './export/shareFile';
 import type { ColourIdLegendEntry, ExportOptions } from './export/types';
+import type { ImportAnalysis } from './import/types';
+import {
+  clearAssetCache,
+  deleteAssetBlob,
+  listAssets,
+  type AssetMeta,
+} from './persist/assetStore';
 import { packProjectFile, unpackProjectFile } from './persist/projectFile';
 import {
   createProject,
@@ -58,12 +67,41 @@ import {
   frameAll,
   setSceneEnvironment,
 } from './ui/actions';
-import { useUi, type CameraMode, type CanvasTool } from './ui/uiStore';
-import { flushActiveProjectWithThumbnail } from './ui/projectActions';
+import {
+  cancelImportDialogAction,
+  cancelWeightPaintAction,
+  commitWeightPaintAction,
+  confirmImportAsCharacterAction,
+  confirmImportAsPropAction,
+  enterWeightPaintAction,
+  finishAutoRigAction,
+  importModelBytesAction,
+  openImportDialogForBytes,
+  setWeightPaintBoneAction,
+  setWeightPaintMirrorAction,
+  setWeightPaintModeAction,
+  startAutoRigFromDraftAction,
+} from './ui/importActions';
+import {
+  useUi,
+  type AutoRigUiState,
+  type CameraMode,
+  type CanvasTool,
+  type WeightPaintUiState,
+} from './ui/uiStore';
+import {
+  collectProjectAssetFiles,
+  flushActiveProjectWithThumbnail,
+  hydrateProjectAssetFiles,
+  resetUiForSceneSwitch,
+} from './ui/projectActions';
+import { AUTO_RIG_MARKER_META, resolveMirroredMarkerPlacement } from './rig/autoRig';
 import type { HumanBone } from './rig/humanBones';
+import type { WeightBrushMode } from './rig/weightBrush';
+import { getActiveWeightPaintSession } from './rig/weightPaintSession';
 import { useScene, type PoseMode, type Selection } from './store/sceneStore';
 import { getAnimalJointScreenPoints } from './character/AnimalFigure';
-import { getJointScreenPoints } from './character/Mannequin';
+import { getCharacterRig, getJointScreenPoints } from './character/Mannequin';
 import { MAX_FOCAL_MM, MIN_FOCAL_MM, type ViewfinderRect } from './viewport/cameraMath';
 import {
   getQuality,
@@ -179,6 +217,34 @@ export interface RippleHooks {
   switchProject(id: string): Promise<boolean>;
   exportProjectFileBytes(id?: string): Promise<{ filename: string; bytes: number[] } | null>;
   importProjectFileBytes(bytes: number[]): Promise<{ ok: boolean; reason?: string; projectId?: string }>;
+  importModelBytes(
+    filename: string,
+    bytes: number[],
+    forceDialog?: boolean,
+  ): Promise<{ ok: boolean; analysis?: ImportAnalysis; reason?: string }>;
+  getImportDraft(): ImportAnalysis | null;
+  confirmImportAsCharacter(): Promise<string | null>;
+  confirmImportAsProp(): Promise<string | null>;
+  startAutoRigFromDraft(): Promise<boolean>;
+  cancelImportDialog(): void;
+  getAutoRigState(): AutoRigUiState | null;
+  placeAutoRigMarker(markerId: AutoRigMarkerId, pos: Vec3): void;
+  finishAutoRig(): Promise<string | null>;
+  enterWeightPaint(objectId: string): boolean;
+  getWeightPaintState(): WeightPaintUiState | null;
+  applyWeightTestStroke(params: {
+    bone?: HumanBone;
+    mode?: WeightBrushMode;
+    mirrorX?: boolean;
+    hitLocal: Vec3;
+    pressure?: number;
+    pointerType?: string;
+  }): { changedVertices: number; weightsSnapshot: number[] } | null;
+  commitWeightPaint(): Promise<boolean>;
+  cancelWeightPaint(): void;
+  listStoredAssets(): Promise<AssetMeta[]>;
+  deleteStoredAsset(id: string): Promise<void>;
+  clearAllIndexedDbAssets(): Promise<void>;
 }
 
 declare global {
@@ -401,6 +467,7 @@ export function installTestHooks(): void {
       await flushActiveProjectWithThumbnail();
       const { meta, doc } = await createProject(name);
       useScene.getState().replaceDoc(doc);
+      resetUiForSceneSwitch();
       return meta;
     },
     switchProject: async (id) => {
@@ -409,6 +476,7 @@ export function installTestHooks(): void {
       const doc = await switchProject(id);
       if (!doc) return false;
       useScene.getState().replaceDoc(doc);
+      resetUiForSceneSwitch();
       return true;
     },
     exportProjectFileBytes: async (id) => {
@@ -431,12 +499,14 @@ export function installTestHooks(): void {
         }
       }
       if (!doc) return null;
+      const assets = await collectProjectAssetFiles(doc);
       const blob = await packProjectFile({
         doc,
         projectName: meta?.name ?? 'Untitled Scene',
         thumbnailDataUrl: meta?.thumbnail ?? null,
         createdAt: meta?.createdAt,
         updatedAt: meta?.updatedAt,
+        assets,
       });
       const buf = await blob.arrayBuffer();
       return {
@@ -449,6 +519,7 @@ export function installTestHooks(): void {
       if (!result.ok) {
         return { ok: false, reason: result.reason };
       }
+      await hydrateProjectAssetFiles(result.assets);
       await flushActiveProjectWithThumbnail();
       const { meta, doc } = await importProject({
         doc: result.doc,
@@ -456,7 +527,147 @@ export function installTestHooks(): void {
         thumbnail: result.thumbnailDataUrl,
       });
       useScene.getState().replaceDoc(doc);
+      resetUiForSceneSwitch();
       return { ok: true, projectId: meta.id };
+    },
+    importModelBytes: (filename, bytes, forceDialog = false) =>
+      forceDialog
+        ? openImportDialogForBytes(filename, new Uint8Array(bytes), true)
+        : importModelBytesAction(filename, new Uint8Array(bytes)),
+    getImportDraft: () => useUi.getState().importDraft?.analysis ?? null,
+    confirmImportAsCharacter: () => confirmImportAsCharacterAction(),
+    confirmImportAsProp: () => confirmImportAsPropAction(),
+    startAutoRigFromDraft: () => startAutoRigFromDraftAction(),
+    cancelImportDialog: () => cancelImportDialogAction(),
+    getAutoRigState: () => useUi.getState().autoRigUi,
+    placeAutoRigMarker: (markerId, pos) => {
+      const ui = useUi.getState().autoRigUi;
+      if (!ui) return;
+      const nextMarkers = resolveMirroredMarkerPlacement(markerId, pos, ui.mirrorX, ui.markers);
+      const nextPlaced = { ...ui.placed, [markerId]: true };
+      const mirrorId = AUTO_RIG_MARKER_META[markerId].mirror;
+      if (ui.mirrorX && mirrorId) {
+        nextPlaced[mirrorId] = true;
+      }
+      useUi.getState().updateAutoRigUi({
+        markers: nextMarkers,
+        placed: nextPlaced,
+      });
+    },
+    finishAutoRig: () => finishAutoRigAction(),
+    enterWeightPaint: (objectId) => enterWeightPaintAction(objectId),
+    getWeightPaintState: () => useUi.getState().weightPaintUi,
+    applyWeightTestStroke: (params) => {
+      const session = getActiveWeightPaintSession();
+      if (!session) return null;
+      if (params.bone) setWeightPaintBoneAction(params.bone);
+      if (params.mode) setWeightPaintModeAction(params.mode);
+      if (params.mirrorX !== undefined) setWeightPaintMirrorAction(params.mirrorX);
+
+      const geom = session.skinnedMesh.geometry;
+      const posAttr = geom.getAttribute('position');
+      const skinIdxAttr = geom.getAttribute('skinIndex') as THREE.BufferAttribute | undefined;
+      const skinWAttr = geom.getAttribute('skinWeight') as THREE.BufferAttribute | undefined;
+      const vertexCount = posAttr ? posAttr.count : 0;
+
+      const beforeW = new Float32Array(vertexCount * 4);
+      const beforeI = new Uint16Array(vertexCount * 4);
+      if (skinIdxAttr && skinWAttr) {
+        for (let v = 0; v < vertexCount; v += 1) {
+          const b = v * 4;
+          beforeI[b] = skinIdxAttr.getX(v);
+          beforeI[b + 1] = skinIdxAttr.getY(v);
+          beforeI[b + 2] = skinIdxAttr.getZ(v);
+          beforeI[b + 3] = skinIdxAttr.getW(v);
+          beforeW[b] = skinWAttr.getX(v);
+          beforeW[b + 1] = skinWAttr.getY(v);
+          beforeW[b + 2] = skinWAttr.getZ(v);
+          beforeW[b + 3] = skinWAttr.getW(v);
+        }
+      }
+
+      session.skinnedMesh.updateWorldMatrix(true, false);
+      const hitWorld = session.skinnedMesh.localToWorld(
+        new THREE.Vector3(params.hitLocal[0], params.hitLocal[1], params.hitLocal[2]),
+      );
+
+      session.beginStroke();
+      session.dab(hitWorld, undefined, params.pressure ?? 1, params.pointerType ?? 'pen');
+      session.endStroke();
+
+      const snap = session.getSnapshot();
+      useUi.getState().setWeightPaintUi({
+        objectId: snap.objectId,
+        activeBone: snap.activeBone,
+        availableBones: snap.availableBones,
+        mode: snap.mode,
+        radius: snap.radius,
+        strength: snap.strength,
+        mirrorX: snap.mirrorX,
+        fingerPaint: snap.fingerPaint,
+        testBendDeg: snap.testBendDeg,
+        canUndo: snap.canUndo,
+        canRedo: snap.canRedo,
+      });
+
+      let changedVertices = 0;
+      const weightsSnapshot: number[] = [];
+      const rig = getCharacterRig(session.objectId);
+      const boneObj = rig?.boneByHuman[snap.activeBone];
+      const activeBoneIdx =
+        boneObj && session.skinnedMesh.skeleton
+          ? session.skinnedMesh.skeleton.bones.indexOf(boneObj)
+          : -1;
+
+      if (skinIdxAttr && skinWAttr) {
+        for (let v = 0; v < vertexCount; v += 1) {
+          const b = v * 4;
+          const idx = [
+            skinIdxAttr.getX(v),
+            skinIdxAttr.getY(v),
+            skinIdxAttr.getZ(v),
+            skinIdxAttr.getW(v),
+          ];
+          const w = [
+            skinWAttr.getX(v),
+            skinWAttr.getY(v),
+            skinWAttr.getZ(v),
+            skinWAttr.getW(v),
+          ];
+          if (
+            idx[0] !== beforeI[b] ||
+            idx[1] !== beforeI[b + 1] ||
+            idx[2] !== beforeI[b + 2] ||
+            idx[3] !== beforeI[b + 3] ||
+            Math.abs(w[0]! - beforeW[b]!) > 1e-6 ||
+            Math.abs(w[1]! - beforeW[b + 1]!) > 1e-6 ||
+            Math.abs(w[2]! - beforeW[b + 2]!) > 1e-6 ||
+            Math.abs(w[3]! - beforeW[b + 3]!) > 1e-6
+          ) {
+            changedVertices += 1;
+          }
+          let boneWeight = 0;
+          if (activeBoneIdx >= 0) {
+            for (let slot = 0; slot < 4; slot += 1) {
+              if (idx[slot] === activeBoneIdx) boneWeight += w[slot]!;
+            }
+          }
+          weightsSnapshot.push(boneWeight);
+        }
+      }
+
+      return { changedVertices, weightsSnapshot };
+    },
+    commitWeightPaint: () => commitWeightPaintAction(),
+    cancelWeightPaint: () => cancelWeightPaintAction(),
+    listStoredAssets: () => listAssets(),
+    deleteStoredAsset: (id) => deleteAssetBlob(id),
+    clearAllIndexedDbAssets: async () => {
+      const assets = await listAssets();
+      for (const m of assets) {
+        await deleteAssetBlob(m.assetId);
+      }
+      clearAssetCache();
     },
   };
 }

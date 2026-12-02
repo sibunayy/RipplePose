@@ -10,7 +10,7 @@ import {
 
 function makeTestDoc(): SceneDoc {
   return {
-    schemaVersion: 5,
+    schemaVersion: 6,
     objects: {
       grp1: {
         id: 'grp1',

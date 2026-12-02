@@ -28,9 +28,11 @@ export const LONG_PRESS_MS = 500;
 export const LONG_PRESS_SLOP_PX = 8;
 export const HIT_RADIUS = { pen: 12, touch: 22, mouse: 8 } as const;
 
+export type PointerType = 'pen' | 'touch' | 'mouse';
+
 export type PointerSample = {
   id: number;
-  type: 'pen' | 'touch' | 'mouse';
+  type: PointerType;
   x: number;
   y: number;
   t: number;
@@ -54,6 +56,8 @@ export type HitTarget =
     }
   | { kind: 'poleHandle'; limb: 'leftArm' | 'rightArm' | 'leftLeg' | 'rightLeg'; objectId: string }
   | { kind: 'dragLight'; lightId: string }
+  | { kind: 'autoRigMarker'; markerId: string }
+  | { kind: 'weightPaint'; objectId: string }
   | { kind: 'object'; objectId: string };
 
 export type Intent =
@@ -61,7 +65,15 @@ export type Intent =
   | { kind: 'panZoom'; dx: number; dy: number; scale: number }
   | { kind: 'wheelZoom'; delta: number }
   | { kind: 'tap'; x: number; y: number; type: PointerSample['type'] }
-  | { kind: 'handleDragStart' | 'handleDrag' | 'handleDragEnd'; x: number; y: number; target: HitTarget }
+  | {
+      kind: 'handleDragStart' | 'handleDrag';
+      x: number;
+      y: number;
+      target: HitTarget;
+      pressure?: number;
+      pointerType?: PointerType;
+    }
+  | { kind: 'handleDragEnd'; x: number; y: number; target: HitTarget }
   | { kind: 'handleDragCancel'; target: HitTarget }
   | { kind: 'undo' }
   | { kind: 'redo' }
@@ -132,6 +144,16 @@ export function createGestureArbiter(hitTest: HitTestFn): GestureArbiter {
     mode = { k: 'panZoom', a, b, ...pinchOf(a, b), held };
   };
   const tapWindowOpen = (t: number) => !!taps && taps.valid && t - taps.start <= TAP_MAX_MS;
+  const dragIntent = (
+    kind: 'handleDragStart' | 'handleDrag',
+    x: number,
+    y: number,
+    target: HitTarget,
+    s: PointerSample,
+  ): Intent =>
+    target.kind === 'weightPaint'
+      ? { kind, x, y, target, pressure: s.pressure, pointerType: s.type }
+      : { kind, x, y, target };
 
   /** Abandon the current gesture; only a handle drag has anything to roll back. */
   const abandon = (): Intent[] => {
@@ -182,6 +204,20 @@ export function createGestureArbiter(hitTest: HitTestFn): GestureArbiter {
         startPanZoom(first, s.id, false);
         return cancelled;
       }
+      if (mode.k === 'handle' && mode.target.kind === 'weightPaint') {
+        // A second finger during finger-paint ends the stroke cleanly and hands over
+        // to 2-finger pinch/pan (or a quick 2-finger tap Undo).
+        const first = mode.id;
+        const firstPtr = ptrs.get(first);
+        const target = mode.target;
+        ptrs.set(s.id, p);
+        if (taps) {
+          taps.count++;
+          if (s.t - taps.start > TAP_MAX_MS) taps.valid = false;
+        }
+        startPanZoom(first, s.id, tapWindowOpen(s.t));
+        return [...out, { kind: 'handleDragEnd', x: firstPtr?.x ?? s.x, y: firstPtr?.y ?? s.y, target }];
+      }
       if (mode.k === 'handle' || mode.k === 'done') {
         // A stray finger during a touch handle drag (or a finished gesture) is ignored.
         ptrs.set(s.id, { ...p, ignored: true });
@@ -191,7 +227,12 @@ export function createGestureArbiter(hitTest: HitTestFn): GestureArbiter {
       ptrs.set(s.id, p);
       if (mode.k === 'idle') {
         taps = { start: s.t, count: 1, valid: true };
-        mode = { k: 'pending', id: s.id, target: hitTest(s.x, s.y, 'touch') };
+        const target = hitTest(s.x, s.y, 'touch');
+        if (target?.kind === 'weightPaint') {
+          mode = { k: 'handle', id: s.id, target };
+          return [...out, dragIntent('handleDragStart', s.x, s.y, target, s)];
+        }
+        mode = { k: 'pending', id: s.id, target };
         return out;
       }
       if (taps) {
@@ -230,7 +271,7 @@ export function createGestureArbiter(hitTest: HitTestFn): GestureArbiter {
     const target = hitTest(s.x, s.y, s.type);
     if (target) {
       mode = { k: 'handle', id: s.id, target };
-      out.push({ kind: 'handleDragStart', x: s.x, y: s.y, target });
+      out.push(dragIntent('handleDragStart', s.x, s.y, target, s));
     } else {
       mode = { k: 'pending', id: s.id, target: null };
     }
@@ -255,8 +296,8 @@ export function createGestureArbiter(hitTest: HitTestFn): GestureArbiter {
         if (target) {
           mode = { k: 'handle', id: s.id, target };
           return [
-            { kind: 'handleDragStart', x: p.sx, y: p.sy, target },
-            { kind: 'handleDrag', x: s.x, y: s.y, target },
+            dragIntent('handleDragStart', p.sx, p.sy, target, s),
+            dragIntent('handleDrag', s.x, s.y, target, s),
           ];
         }
         mode = { k: 'orbit', id: s.id };
@@ -265,7 +306,7 @@ export function createGestureArbiter(hitTest: HitTestFn): GestureArbiter {
       case 'orbit':
         return mode.id === s.id ? [{ kind: 'orbit', dx: s.x - px, dy: s.y - py }] : [];
       case 'handle':
-        return mode.id === s.id ? [{ kind: 'handleDrag', x: s.x, y: s.y, target: mode.target }] : [];
+        return mode.id === s.id ? [dragIntent('handleDrag', s.x, s.y, mode.target, s)] : [];
       case 'secondary':
         if (mode.id !== s.id || d <= TAP_SLOP_PX) return [];
         mode = { k: 'pan', id: s.id };
@@ -374,8 +415,9 @@ export function createGestureArbiter(hitTest: HitTestFn): GestureArbiter {
     if (mode.target?.kind === 'gizmo' && mode.target.axis !== 'free') return [];
     if (mode.target?.kind === 'poleHandle') return [];
     if (mode.target?.kind === 'object' || mode.target?.kind === 'animalJoint') return [];
-    // A finger held on a light is aiming it, not asking for a menu.
+    // A finger held on a light, auto-rig marker, or weight-paint surface never opens a menu.
     if (mode.target?.kind === 'dragLight') return [];
+    if (mode.target?.kind === 'autoRigMarker' || mode.target?.kind === 'weightPaint') return [];
     const p = ptrs.get(mode.id);
     if (!p || p.type !== 'touch') return [];
     if (t - p.st < LONG_PRESS_MS || p.maxD > LONG_PRESS_SLOP_PX) return [];
