@@ -28,6 +28,10 @@ test('pose survives reload', async ({ page }) => {
       }),
   );
 
+  // Let the initial mannequin.glb / studio.hdr fetches settle so WebKit doesn't log
+  // aborted-fetch "access control checks" errors when reloading.
+  await page.waitForLoadState('networkidle');
+
   await page.reload();
   await page.waitForFunction(() => !!window.__ripple);
   const got = await page.evaluate(() => window.__ripple!.getCharacter('char-1')!.pose.leftUpperArm);

@@ -320,7 +320,7 @@ test('schema v4 to v5 IndexedDB autosave migration', async ({ page }) => {
   await page.waitForFunction(() => !!window.__ripple?.jointScreenPoint('char-1', 'hips'));
 
   const migrated = await page.evaluate(() => window.__ripple!.getDoc());
-  expect(migrated.schemaVersion).toBe(5);
+  expect(migrated.schemaVersion).toBe(6);
   expect(migrated.look.style).toBe('shaded');
   expect(migrated.look.preset).toBe('default');
 
