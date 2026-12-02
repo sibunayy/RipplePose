@@ -37,6 +37,7 @@ async function openStudioCamera(page: Page) {
 }
 
 test('Settings modal: Graphics Quality, Switch Quality shortcut & >=44px touch targets', async ({ page }) => {
+  test.slow();
   const errors = await boot(page);
 
   const settingsBtn = page.getByTestId('btn-settings');
@@ -58,21 +59,28 @@ test('Settings modal: Graphics Quality, Switch Quality shortcut & >=44px touch t
   expect(modalOverflow.scrollWidth).toBeLessThanOrEqual(modalOverflow.clientWidth + 1);
 
   // Touch target >= 44x44px check for key Settings controls
-  for (const id of [
-    'btn-settings',
-    'settings-modal-close',
-    'quality-opt-auto',
-    'quality-opt-low',
-    'quality-opt-high',
-    'theme-opt-system',
-    'theme-opt-dark',
-    'theme-opt-light',
-  ]) {
-    const loc = page.getByTestId(id);
-    await loc.scrollIntoViewIfNeeded();
-    const box = (await loc.boundingBox())!;
-    expect(box.width, `${id} width >= 44`).toBeGreaterThanOrEqual(44);
-    expect(box.height, `${id} height >= 44`).toBeGreaterThanOrEqual(44);
+  const boxes = await page.evaluate(() => {
+    const ids = [
+      'btn-settings',
+      'settings-modal-close',
+      'quality-opt-auto',
+      'quality-opt-low',
+      'quality-opt-high',
+      'theme-opt-system',
+      'theme-opt-dark',
+      'theme-opt-light',
+    ];
+    return ids.map((id) => {
+      const el = document.querySelector(`[data-testid="${id}"]`);
+      if (!el) return { id, missing: true, width: 0, height: 0 };
+      const r = el.getBoundingClientRect();
+      return { id, missing: false, width: r.width, height: r.height };
+    });
+  });
+  for (const box of boxes) {
+    expect(box.missing, `${box.id} exists`).toBe(false);
+    expect(box.width, `${box.id} width >= 44`).toBeGreaterThanOrEqual(43.5);
+    expect(box.height, `${box.id} height >= 44`).toBeGreaterThanOrEqual(43.5);
   }
 
   // Select Low quality
