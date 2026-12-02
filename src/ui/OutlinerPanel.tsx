@@ -10,10 +10,11 @@ import {
   beginAttachProp,
   deleteObjectById,
   deleteObjectsByIds,
-  detachPropById,
+  detachPropAction,
   duplicateObjectById,
   duplicateObjectsByIds,
   groupSelectedObjects,
+  jointLabel,
   quickAttachPropToPreferredBone,
   renameObjectById,
   resetAnimalPose,
@@ -41,7 +42,7 @@ import {
   UngroupIcon,
   UnlockIcon,
 } from './icons';
-import { useUi } from './uiStore';
+import { PORTRAIT_MAX_WIDTH, useUi } from './uiStore';
 
 const DOUBLE_TAP_MS = 350;
 
@@ -266,6 +267,14 @@ export function OutlinerPanel() {
       setRenamingId(null);
     }
   }, [doc.objects, renamingId]);
+
+  /** Enters tap-a-hand mode; on narrow screens the Properties drawer steps aside so every hand is tappable. */
+  const startAttach = (propId: string) => {
+    beginAttachProp(propId);
+    if (typeof window !== 'undefined' && window.matchMedia?.(`(max-width: ${PORTRAIT_MAX_WIDTH}px), (orientation: portrait)`).matches) {
+      useUi.getState().setInspectorOpen(false);
+    }
+  };
 
   const startRename = () => {
     if (!activeObj) return;
@@ -554,19 +563,34 @@ export function OutlinerPanel() {
               )}
               {activeObj.attachment ? (
                 <div style={{ display: 'grid', gap: 'var(--space-2)' }}>
-                  <p className="panel-hint" style={{ margin: 0 }}>
-                    Attached to {doc.objects[activeObj.attachment.objectId]?.name ?? 'Figure'} ·{' '}
-                    {activeObj.attachment.bone}
+                  <p className="panel-hint" style={{ margin: 0 }} data-testid="prop-attached-status">
+                    Attached: {doc.objects[activeObj.attachment.objectId]?.name ?? 'Figure'} ·{' '}
+                    {jointLabel(activeObj.attachment.bone)}
                   </p>
-                  <button
-                    type="button"
-                    className="action-btn"
-                    data-testid="prop-detach-btn"
-                    onClick={() => detachPropById(activeObj.id)}
-                  >
-                    <DetachIcon />
-                    <span>Detach</span>
-                  </button>
+                  <div className="action-grid">
+                    <button
+                      type="button"
+                      className="action-btn"
+                      data-testid="prop-move-hand-btn"
+                      aria-pressed={attachingPropId === activeObj.id}
+                      onClick={() => {
+                        if (attachingPropId === activeObj.id) setAttachingPropId(null);
+                        else startAttach(activeObj.id);
+                      }}
+                    >
+                      <AttachIcon />
+                      <span>{attachingPropId === activeObj.id ? 'Tap a hand…' : 'Move Hand'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="action-btn"
+                      data-testid="prop-detach-btn"
+                      onClick={() => detachPropAction(activeObj.id)}
+                    >
+                      <DetachIcon />
+                      <span>Detach</span>
+                    </button>
+                  </div>
                 </div>
               ) : (
                 <div className="action-grid">
@@ -577,11 +601,11 @@ export function OutlinerPanel() {
                     aria-pressed={attachingPropId === activeObj.id}
                     onClick={() => {
                       if (attachingPropId === activeObj.id) setAttachingPropId(null);
-                      else beginAttachProp(activeObj.id);
+                      else startAttach(activeObj.id);
                     }}
                   >
                     <AttachIcon />
-                    <span>{attachingPropId === activeObj.id ? 'Tap a joint…' : 'Attach to joint'}</span>
+                    <span>{attachingPropId === activeObj.id ? 'Tap a hand…' : 'Attach to Hand'}</span>
                   </button>
                   <button
                     type="button"

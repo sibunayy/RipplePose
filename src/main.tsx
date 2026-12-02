@@ -37,9 +37,7 @@ async function boot() {
 
   if (canSave) {
     startAutosave(useScene, {
-      onSaved: (savedDoc) => {
-        void syncActiveProject(savedDoc);
-      },
+      onSaved: (savedDoc) => syncActiveProject(savedDoc),
     });
   }
   registerPwa();

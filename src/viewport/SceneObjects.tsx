@@ -1,12 +1,14 @@
 import { Component, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import * as THREE from 'three';
-import { useFrame } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
 import { AnimalFigure, getAnimalBounds, getAnimalJointObject } from '../character/AnimalFigure';
-import { getCharacterBounds, getJointObject } from '../character/Mannequin';
+import { getCharacterBounds, getJointObject, getSkeletonVersion } from '../character/Mannequin';
 import { isEffectivelyHidden, isEffectivelyLocked, subtreeIds, worldMatrix } from '../doc/objectOps';
 import type { PropKind, SceneDoc } from '../doc/types';
 import { resolveAttachedWorldMatrix } from '../scene/attachment';
-import { buildPropGroup } from '../scene/props';
+import { getSharedClayMaterial } from '../scene/material';
+import { applyPropClayVariant, disposePropInstance, instantiatePropGlb } from '../scene/propLoader';
+import { buildPropGroup, isGlbPropKind } from '../scene/props';
 import { useScene } from '../store/sceneStore';
 import { CustomPropMesh } from './CustomPropMesh';
 
@@ -36,7 +38,7 @@ export function getPropObject(id: string): THREE.Group | null {
 
 export function getPropBounds(id: string, out: THREE.Box3 = new THREE.Box3()): THREE.Box3 | null {
   const group = propRegistry.get(id);
-  if (!group) return null;
+  if (!group || !group.visible) return null;
   group.updateMatrixWorld(true);
   out.setFromObject(group);
   return out.isEmpty() ? null : out;
@@ -137,7 +139,8 @@ export function raycastPickableObject(
 
     if (obj.kind === 'prop') {
       const group = propRegistry.get(id);
-      if (!group) continue;
+      // A prop waiting for its figure's bone to mount is hidden; it must not be pickable at the origin.
+      if (!group || !group.visible) continue;
       group.updateMatrixWorld(true);
       const hits = _raycaster.intersectObject(group, true);
       if (hits.length > 0 && hits[0]!.distance < bestDist) {
@@ -177,6 +180,29 @@ function matricesDiffer(a: Float32Array | number[], b: THREE.Matrix4, eps = 1e-6
   return false;
 }
 
+interface BuiltProp {
+  group: THREE.Group;
+  isGlb: boolean;
+  dispose(): void;
+}
+
+function makeSafeDispose(fn: () => void): () => void {
+  let disposed = false;
+  return () => {
+    if (disposed) return;
+    disposed = true;
+    fn();
+  };
+}
+
+function tagPropUserData(group: THREE.Object3D, objectId: string): void {
+  group.traverse((node) => {
+    node.userData.sceneObjectId = objectId;
+    node.userData.pickObjectId = objectId;
+    node.userData.lookRole = 'subject';
+  });
+}
+
 export function PropMesh({ objectId }: { objectId: string }) {
   const propKind = useScene((s): PropKind | null => {
     const o = s.doc.objects[objectId];
@@ -208,33 +234,111 @@ export function PropMesh({ objectId }: { objectId: string }) {
 
   const hidden = worldKey === 'hidden' || worldKey === 'none';
 
-  // Created and disposed in an effect so StrictMode's double mount never leaks GPU geometries.
-  const [built, setBuilt] = useState<{ group: THREE.Group; dispose(): void } | null>(null);
+  const invalidate = useThree((s) => s.invalidate);
+  const variantRef = useRef(variant);
+  variantRef.current = variant;
+
+  // Created and disposed in effects so StrictMode's double mount never leaks GPU resources
+  // and previously rendered meshes are only disposed after React swaps them out.
+  const [built, setBuilt] = useState<BuiltProp | null>(null);
+  const committedBuiltRef = useRef<BuiltProp | null>(null);
+
+  useEffect(() => {
+    committedBuiltRef.current = built;
+    return () => {
+      if (committedBuiltRef.current === built) {
+        committedBuiltRef.current = null;
+      }
+      built?.dispose();
+    };
+  }, [built]);
+
   useLayoutEffect(() => {
     if (!propKind) {
       setBuilt(null);
       return;
     }
-    const created = buildPropGroup(propKind, variant);
-    setBuilt(created);
-    return () => {
-      created.dispose();
-      setBuilt((cur) => (cur === created ? null : cur));
+
+    let cancelled = false;
+    let pendingGlb: BuiltProp | null = null;
+
+    // Instant lightweight procedural mesh (permanent for primitives/legacy wearables,
+    // and seamless fallback while a CC0 GLB streams in from cache).
+    const proc = buildPropGroup(propKind, variantRef.current);
+    const procEntry: BuiltProp = {
+      group: proc.group,
+      isGlb: false,
+      dispose: makeSafeDispose(proc.dispose),
     };
-  }, [propKind, variant]);
+    setBuilt(procEntry);
+
+    if (isGlbPropKind(propKind)) {
+      instantiatePropGlb(propKind, variantRef.current)
+        .then((glbGroup) => {
+          if (!glbGroup) return;
+          if (cancelled) {
+            disposePropInstance(glbGroup);
+            return;
+          }
+          // Re-apply latest clay shade in case the user switched swatches while loading.
+          applyPropClayVariant(glbGroup, variantRef.current);
+          const glbEntry: BuiltProp = {
+            group: glbGroup,
+            isGlb: true,
+            dispose: makeSafeDispose(() => disposePropInstance(glbGroup)),
+          };
+          pendingGlb = glbEntry;
+          setBuilt(glbEntry);
+          bumpSceneObjectsVersion();
+          invalidate();
+        })
+        .catch(() => {
+          // Keep procedural fallback cleanly; loadPropGlb logs a warning.
+        });
+    }
+
+    return () => {
+      cancelled = true;
+      if (committedBuiltRef.current !== procEntry) {
+        procEntry.dispose();
+      }
+      if (pendingGlb && committedBuiltRef.current !== pendingGlb) {
+        pendingGlb.dispose();
+      }
+      setBuilt((cur) => (cur === procEntry || cur === pendingGlb ? null : cur));
+    };
+  }, [propKind, invalidate]);
+
+  // Update clay shade in place without reloading GLBs or rebuilding procedural geometry.
+  useLayoutEffect(() => {
+    if (!built) return;
+    if (built.isGlb) {
+      applyPropClayVariant(built.group, variant);
+    } else {
+      const mat = getSharedClayMaterial(variant);
+      built.group.traverse((obj) => {
+        const mesh = obj as THREE.Mesh;
+        if (mesh.isMesh) mesh.material = mat;
+      });
+    }
+    invalidate();
+  }, [built, variant, invalidate]);
 
   const lastAttachedMat = useRef(new Float32Array(16).fill(NaN));
+  /** Last skeleton version the attached pose was computed against, whether the bone was found, and missing-bone retry cap. */
+  const attachSync = useRef({ skeleton: -1, synced: false, missingFrames: 0 });
 
   useLayoutEffect(() => {
     if (!built || hidden) return;
-    built.group.userData.sceneObjectId = objectId;
-    built.group.userData.lookRole = 'subject';
+    tagPropUserData(built.group, objectId);
     const doc = useScene.getState().doc;
     const obj = doc.objects[objectId];
     if (!obj || obj.kind !== 'prop') return;
 
     if (!obj.attachment) {
       lastAttachedMat.current.fill(NaN);
+      attachSync.current = { skeleton: -1, synced: false, missingFrames: 0 };
+      built.group.visible = true;
       const m = worldMatrix(doc, objectId, _mat);
       if (m) {
         m.decompose(_pos, _quat, _scale);
@@ -242,11 +346,16 @@ export function PropMesh({ objectId }: { objectId: string }) {
         built.group.quaternion.copy(_quat);
         built.group.scale.copy(_scale);
         built.group.updateMatrixWorld(true);
-        sceneObjectsVersion++;
+        bumpSceneObjectsVersion();
+        invalidate();
       }
       return;
     }
 
+    // Attached: the hand decides where the prop is, never `obj.position`. On a fresh load the figure's
+    // model may still be streaming in, so stay hidden (not parked at the origin) until its bone exists.
+    attachSync.current = { skeleton: -1, synced: false, missingFrames: 0 };
+    lastAttachedMat.current.fill(NaN);
     const att = obj.attachment;
     const bone = getJointObject(att.objectId, att.bone);
     if (bone) {
@@ -256,11 +365,17 @@ export function PropMesh({ objectId }: { objectId: string }) {
       built.group.position.copy(_pos);
       built.group.quaternion.copy(_quat);
       built.group.scale.copy(_scale);
+      built.group.visible = true;
       built.group.updateMatrixWorld(true);
       lastAttachedMat.current.set(_mat.elements);
-      sceneObjectsVersion++;
+      attachSync.current = { skeleton: getSkeletonVersion(), synced: true, missingFrames: 0 };
+      bumpSceneObjectsVersion();
+      invalidate();
+    } else {
+      built.group.visible = false;
+      invalidate();
     }
-  }, [objectId, built, hidden, worldKey, attachment, scaleKey]);
+  }, [objectId, built, hidden, worldKey, attachment, scaleKey, invalidate]);
 
   useEffect(() => {
     if (!built || hidden) {
@@ -293,18 +408,41 @@ export function PropMesh({ objectId }: { objectId: string }) {
     )
       return;
     const att = obj.attachment;
+    const skeleton = getSkeletonVersion();
     const bone = getJointObject(att.objectId, att.bone);
-    if (!bone) return;
+    if (!bone) {
+      // The figure's model hasn't mounted yet (fresh reload): hide the prop instead of showing it
+      // detached at the origin, and re-check on skeleton changes (with a short frame cap so a
+      // permanently missing bone never causes an infinite invalidate loop).
+      attachSync.current.synced = false;
+      if (built.group.visible) {
+        built.group.visible = false;
+        invalidate();
+      }
+      if (skeleton !== attachSync.current.skeleton) {
+        attachSync.current.skeleton = skeleton;
+        attachSync.current.missingFrames = 0;
+        invalidate();
+      } else if (attachSync.current.missingFrames < 8) {
+        attachSync.current.missingFrames++;
+        invalidate();
+      }
+      return;
+    }
     bone.updateWorldMatrix(true, false);
     resolveAttachedWorldMatrix(bone.matrixWorld, att, obj.scale, _mat);
-    if (matricesDiffer(lastAttachedMat.current, _mat)) {
+    const first = !attachSync.current.synced;
+    if (first || skeleton !== attachSync.current.skeleton || matricesDiffer(lastAttachedMat.current, _mat)) {
       lastAttachedMat.current.set(_mat.elements);
+      attachSync.current = { skeleton, synced: true, missingFrames: 0 };
       _mat.decompose(_pos, _quat, _scale);
       built.group.position.copy(_pos);
       built.group.quaternion.copy(_quat);
       built.group.scale.copy(_scale);
+      built.group.visible = true;
       built.group.updateMatrixWorld(true);
       sceneObjectsVersion++;
+      if (first) invalidate();
     }
   });
 

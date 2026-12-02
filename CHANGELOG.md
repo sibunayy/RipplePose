@@ -1,5 +1,22 @@
 # Changelog
 
+## Phase 11 — Lightweight CC0 Props, Full Pose Library & Tap-Any-Hand Attach
+
+### What's new
+
+- **Real Lightweight CC0 1.0 3D Props.** Replaced all 14 boxy placeholder props — **Sword**, **Shield**, **Staff**, **Bow**, **Pistol**, **Cup**, **Phone**, **Book**, **Bag**, **Umbrella**, **Chair**, **Table**, **Stool**, and **Bench** — with crisp, artist-sculpted CC0 1.0 Kenney & Quaternius 3D models. All 14 combined total just **118 KB** (averaging 8 KB each!), so iPad performance stays buttery smooth while every prop supports all 5 clay shade swatches and every Look style.
+- **Full Pose Library Buttons (Zero Cropping).** Rebuilt the Pose Library header and category bar so the search box gets its own full row, **+ Save Pose** and **Blend Poses** sit cleanly side-by-side with full labels, all category filter buttons wrap neatly into view (nothing cropped off the right edge!), and pose cards sit in 2 clean columns with readable, wrapping names.
+- **Tap Any Character's Hand to Attach a Prop.** Select any prop and tap **Attach to Hand / Joint** — bright, easy-to-tap **L Hand** and **R Hand** badges now light up across **every character in the scene** (not just the selected one!). Tap whichever hand on whichever figure you want and the prop snaps straight into their grip. The prop card also tells you clearly who is holding it (*"Attached: Figure 2 · Left Hand"*) with **Move to Another Hand** and **Detach** buttons.
+- **Attached Props Stay Attached After Reload.** Attaching or detaching a prop now saves straight to device storage right away (no waiting for the autosave timer). When you come back hours later and reload, attached props wait cleanly for the character to finish loading and snap right back into their hand.
+
+### Try this on your iPad
+
+1. Open https://sibunayy.github.io/RipplePose/ and open **Scene → Add Prop** — drop in a few of the new sculpted props (like **Sword**, **Cup**, **Umbrella**, or **Chair**), switch their clay shade swatches, and try a different **Look** style.
+2. Open **Pose → Library** and check that the search bar has a full row, **+ Save Pose** and **Blend Poses** show their full labels side-by-side, every category filter wraps into view with nothing clipped, and the 2-column pose cards show full readable names.
+3. Add a **second character** to your scene, select a prop (like the **Sword** or **Phone**), and tap **Attach to Hand / Joint** — confirm **L Hand** and **R Hand** badges light up on **both** characters.
+4. Tap **L Hand** or **R Hand** on the second character to snap the prop into their grip, check that the prop card shows who is holding it (e.g. *"Attached: Figure 2 · Left Hand"*), then try **Move to Another Hand** and **Detach**.
+5. Re-attach the prop to a hand, **reload the page**, and confirm the prop snaps straight back into the same character's hand once the scene finishes loading.
+
 ## Phase 10 — Real Draped Clothing, Hair, 3D Prop Gizmo & Animal IK
 
 ### What's new

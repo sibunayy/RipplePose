@@ -10,6 +10,7 @@ import type { PinEffector } from '../doc/types';
 import { characterIn, isAnimal } from '../doc/types';
 import { HUMAN_BONES, type HumanBone } from '../rig/humanBones';
 import { useScene } from '../store/sceneStore';
+import { useUi } from '../ui/uiStore';
 import {
   IK_EFFECTORS,
   getActivePoleScreenPoint,
@@ -52,6 +53,81 @@ interface PoleNodes {
   ring: SVGCircleElement;
 }
 
+interface AttachNodes {
+  group: SVGGElement;
+}
+
+/** Hands first (the whole point of attaching), then the other joints a prop can ride on. */
+const ATTACH_HANDS: readonly HumanBone[] = ['leftHand', 'rightHand'];
+const ATTACH_OTHERS: readonly HumanBone[] = ['head', 'chest', 'hips', 'leftFoot', 'rightFoot'];
+const ATTACH_BONE_SET = new Set<string>([...ATTACH_HANDS, ...ATTACH_OTHERS]);
+/** Visible hit disc is 44×44 CSS px so every attach dot is a comfortable touch target. */
+const ATTACH_HIT_PX = 44;
+
+function createAttachNodes(
+  g: SVGGElement,
+  objectId: string,
+  bone: HumanBone,
+  charName: string,
+): AttachNodes {
+  const isHand = bone === 'leftHand' || bone === 'rightHand';
+  const group = document.createElementNS(SVG_NS, 'g');
+  group.setAttribute('data-testid', `attach-target-${objectId}-${bone}`);
+  group.setAttribute('data-attach-char', objectId);
+  group.setAttribute('data-attach-joint', bone);
+  group.setAttribute('data-attach-hand', String(isHand));
+  group.setAttribute('role', 'button');
+  group.setAttribute('aria-label', `Attach to ${charName} ${bone}`);
+  group.style.pointerEvents = 'none';
+
+  const hit = document.createElementNS(SVG_NS, 'circle');
+  hit.setAttribute('data-part', 'attach-hit');
+  hit.setAttribute('r', String(ATTACH_HIT_PX / 2));
+  hit.setAttribute('fill', isHand ? 'rgba(255,165,58,0.22)' : 'rgba(255,165,58,0.10)');
+  hit.setAttribute('stroke', ACCENT);
+  hit.setAttribute('stroke-width', isHand ? '3' : '2');
+  hit.setAttribute('stroke-opacity', isHand ? '1' : '0.7');
+  group.appendChild(hit);
+
+  const dot = document.createElementNS(SVG_NS, 'circle');
+  dot.setAttribute('data-part', 'attach-dot');
+  dot.setAttribute('r', isHand ? '7' : '5');
+  dot.setAttribute('fill', ACCENT);
+  dot.setAttribute('stroke', 'rgba(16,18,22,0.9)');
+  dot.setAttribute('stroke-width', '2');
+  group.appendChild(dot);
+
+  if (isHand) {
+    const pill = document.createElementNS(SVG_NS, 'rect');
+    pill.setAttribute('data-part', 'attach-pill');
+    pill.setAttribute('x', String(ATTACH_HIT_PX / 2 + 4));
+    pill.setAttribute('y', '-11');
+    pill.setAttribute('width', '58');
+    pill.setAttribute('height', '22');
+    pill.setAttribute('rx', '11');
+    pill.setAttribute('fill', 'rgba(16,18,22,0.88)');
+    pill.setAttribute('stroke', ACCENT);
+    pill.setAttribute('stroke-width', '1.5');
+    group.appendChild(pill);
+
+    const text = document.createElementNS(SVG_NS, 'text');
+    text.setAttribute('data-part', 'attach-label');
+    text.setAttribute('x', String(ATTACH_HIT_PX / 2 + 4 + 29));
+    text.setAttribute('y', '4.5');
+    text.setAttribute('text-anchor', 'middle');
+    text.setAttribute('fill', '#ffffff');
+    text.setAttribute('font-size', '12');
+    text.setAttribute('font-weight', '700');
+    text.style.pointerEvents = 'none';
+    text.style.userSelect = 'none';
+    text.textContent = bone === 'leftHand' ? 'L Hand' : 'R Hand';
+    group.appendChild(text);
+  }
+
+  g.appendChild(group);
+  return { group };
+}
+
 /**
  * Screen-constant joint dots, IK effector badges, pin rings, and active pole tether/handle for
  * every character, drawn as an SVG overlay updated each frame and transparent to pointer events.
@@ -72,10 +148,13 @@ export function JointHandles() {
     const seenFkPins = new Set<string>();
     const seenIk = new Set<string>();
     const seenPoles = new Set<string>();
+    const attachNodes = new Map<string, AttachNodes>();
+    const seenAttach = new Set<string>();
     const changed = createFrameChangeDetector();
 
     return onViewportFrame((camera, size) => {
       const { doc, selection, poseMode, revision, activeObjectId } = useScene.getState();
+      const attachingPropId = useUi.getState().attachingPropId;
       const activeId = selection?.objectId ?? activeObjectId ?? doc.order[0];
       const hoverKey = ikTargetKey(ikUi.hover);
       const activeKey = ikTargetKey(ikUi.active);
@@ -93,6 +172,7 @@ export function JointHandles() {
           hoverKey,
           activeKey,
           activeId,
+          attachingPropId,
         )
       ) {
         return;
@@ -102,6 +182,7 @@ export function JointHandles() {
       seenFkPins.clear();
       seenIk.clear();
       seenPoles.clear();
+      seenAttach.clear();
       halo.style.display = 'none';
 
       for (const objectId of doc.order) {
@@ -210,6 +291,23 @@ export function JointHandles() {
             halo.setAttribute('cx', p.x.toFixed(1));
             halo.setAttribute('cy', p.y.toFixed(1));
             if (visible && g.lastChild !== dot) g.appendChild(dot);
+          }
+        }
+
+        // Attach mode: every visible figure (not just the active one) shows bright, 44px attach targets,
+        // hands first with an L/R badge, so a prop can be handed to any character's hand.
+        if (attachingPropId) {
+          for (const p of jointPts) {
+            if (!ATTACH_BONE_SET.has(p.bone) || !(p.depth > 0)) continue;
+            const key = `${objectId}:${p.bone}`;
+            seenAttach.add(key);
+            let nodes = attachNodes.get(key);
+            if (!nodes) {
+              nodes = createAttachNodes(g, objectId, p.bone, obj.name);
+              attachNodes.set(key, nodes);
+            }
+            nodes.group.style.display = '';
+            nodes.group.setAttribute('transform', `translate(${p.x.toFixed(1)}, ${p.y.toFixed(1)})`);
           }
         }
 
@@ -368,6 +466,12 @@ export function JointHandles() {
         }
       }
 
+      for (const [key, nodes] of attachNodes) {
+        if (!seenAttach.has(key)) {
+          nodes.group.remove();
+          attachNodes.delete(key);
+        }
+      }
       for (const [key, dot] of dots) {
         if (!seenDots.has(key)) {
           dot.remove();

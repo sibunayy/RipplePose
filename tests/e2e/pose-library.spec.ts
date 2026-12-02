@@ -126,7 +126,7 @@ test('save custom pose with thumbnail persists across reload and deletes cleanly
   await page.evaluate((q) => window.__ripple!.rotateBone('char-1', 'leftUpperArm', q), customArm);
 
   await openLibrary(page);
-  await page.getByTestId('save-pose-btn').click();
+  await page.getByTestId('btn-save-pose').click();
   const nameInput = page.getByRole('textbox', { name: 'Pose name' });
   await expect(nameInput).toBeVisible();
   await nameInput.fill('My Custom Stance');
@@ -184,8 +184,8 @@ test('pose blend slider interpolates between poses and commits in one undo step'
   const initialLeg = await pose(page, 'leftUpperLeg');
   expect(angleBetween(initialLeg, RELAXED_POSE.leftUpperLeg ?? null)).toBeLessThan(1e-6);
 
-  await page.getByTestId('blend-mode-btn').click();
-  await expect(page.getByTestId('blend-mode-btn')).toHaveAttribute('aria-pressed', 'true');
+  await page.getByTestId('btn-pose-blend').click();
+  await expect(page.getByTestId('btn-pose-blend')).toHaveAttribute('aria-pressed', 'true');
 
   const chips = page.getByRole('group', { name: 'Pose categories' });
   const sittingChip = chips.getByRole('button', { name: 'Sitting', exact: true });

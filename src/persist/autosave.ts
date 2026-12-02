@@ -81,7 +81,19 @@ function requestPersistOnce(): void {
 }
 
 export interface StartAutosaveOptions {
-  onSaved?: (doc: SceneDoc) => void;
+  onSaved?: (doc: SceneDoc) => void | Promise<void>;
+}
+
+/** The running autosave's flush, so edits that must never be lost can skip the debounce. */
+let activeFlush: (() => Promise<void>) | null = null;
+
+/**
+ * Cancels any pending debounce and writes the current scene straight away (autosave slot and the
+ * `onSaved` project copy). Used right after an attach/detach so a Safari/PWA suspension can't lose it.
+ * Safe to call with no autosave running (tests, early boot): it resolves immediately.
+ */
+export function flushAutosaveNow(): Promise<void> {
+  return activeFlush ? activeFlush() : Promise.resolve();
 }
 
 export function startAutosave(store: AutosaveStore, opts?: StartAutosaveOptions): { flush(): Promise<void>; stop(): void } {
@@ -97,15 +109,17 @@ export function startAutosave(store: AutosaveStore, opts?: StartAutosaveOptions)
     savedRevision = revision;
     chain = chain
       .then(() => saveAutosave(doc))
-      .then(() => {
+      .then(async () => {
         if (failed) {
           failed = false;
           if (useNotice.getState().message === SAVE_FAILED_NOTICE) useNotice.getState().dismiss();
         }
-        try {
-          opts?.onSaved?.(doc);
-        } catch (err) {
-          console.warn('Autosave onSaved callback failed', err);
+        if (opts?.onSaved) {
+          try {
+            await opts.onSaved(doc);
+          } catch (err) {
+            console.warn('Autosave onSaved callback failed', err);
+          }
         }
       })
       .catch((e) => {
@@ -156,9 +170,12 @@ export function startAutosave(store: AutosaveStore, opts?: StartAutosaveOptions)
   globalThis.addEventListener?.('pagehide', onPageHide);
   if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisibility);
 
+  activeFlush = flush;
+
   return {
     flush,
     stop() {
+      if (activeFlush === flush) activeFlush = null;
       unsub();
       if (timer !== undefined) clearTimeout(timer);
       timer = undefined;

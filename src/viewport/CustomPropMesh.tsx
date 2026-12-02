@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { useFrame } from '@react-three/fiber';
-import { getJointObject } from '../character/Mannequin';
+import { useFrame, useThree } from '@react-three/fiber';
+import { getJointObject, getSkeletonVersion } from '../character/Mannequin';
 import { isEffectivelyHidden, worldMatrix } from '../doc/objectOps';
 import { loadModelFromBytes } from '../import/modelLoader';
 import { disposeObject3D, normalizeImportedModel } from '../import/normalizeModel';
@@ -120,7 +120,10 @@ export function CustomPropMesh({ objectId }: { objectId: string }) {
     customAsset?.unitScale,
   ]);
 
+  const invalidate = useThree((s) => s.invalidate);
   const lastAttachedMat = useRef(new Float32Array(16).fill(NaN));
+  /** Last skeleton version the attached pose was computed against, whether the bone was found, and missing-bone retry cap. */
+  const attachSync = useRef({ skeleton: -1, synced: false, missingFrames: 0 });
 
   useLayoutEffect(() => {
     if (!built || hidden) return;
@@ -134,6 +137,8 @@ export function CustomPropMesh({ objectId }: { objectId: string }) {
 
     if (!obj.attachment) {
       lastAttachedMat.current.fill(NaN);
+      attachSync.current = { skeleton: -1, synced: false, missingFrames: 0 };
+      built.group.visible = true;
       const m = worldMatrix(doc, objectId, _mat);
       if (m) {
         m.decompose(_pos, _quat, _scale);
@@ -142,10 +147,15 @@ export function CustomPropMesh({ objectId }: { objectId: string }) {
         built.group.scale.copy(_scale);
         built.group.updateMatrixWorld(true);
         bumpSceneObjectsVersion();
+        invalidate();
       }
       return;
     }
 
+    // Attached: the hand decides where the prop is, never `obj.position`. On a fresh load the figure's
+    // model may still be streaming in, so stay hidden (not parked at the origin) until its bone exists.
+    attachSync.current = { skeleton: -1, synced: false, missingFrames: 0 };
+    lastAttachedMat.current.fill(NaN);
     const att = obj.attachment;
     const bone = getJointObject(att.objectId, att.bone);
     if (bone) {
@@ -155,11 +165,17 @@ export function CustomPropMesh({ objectId }: { objectId: string }) {
       built.group.position.copy(_pos);
       built.group.quaternion.copy(_quat);
       built.group.scale.copy(_scale);
+      built.group.visible = true;
       built.group.updateMatrixWorld(true);
       lastAttachedMat.current.set(_mat.elements);
+      attachSync.current = { skeleton: getSkeletonVersion(), synced: true, missingFrames: 0 };
       bumpSceneObjectsVersion();
+      invalidate();
+    } else {
+      built.group.visible = false;
+      invalidate();
     }
-  }, [objectId, built, hidden, worldKey, attachment, scaleKey]);
+  }, [objectId, built, hidden, worldKey, attachment, scaleKey, invalidate]);
 
   useEffect(() => {
     if (!built || hidden) {
@@ -193,18 +209,41 @@ export function CustomPropMesh({ objectId }: { objectId: string }) {
       return;
     }
     const att = obj.attachment;
+    const skeleton = getSkeletonVersion();
     const bone = getJointObject(att.objectId, att.bone);
-    if (!bone) return;
+    if (!bone) {
+      // The figure's model hasn't mounted yet (fresh reload): hide the prop instead of showing it
+      // detached at the origin, and re-check on skeleton changes (with a short frame cap so a
+      // permanently missing bone never causes an infinite invalidate loop).
+      attachSync.current.synced = false;
+      if (built.group.visible) {
+        built.group.visible = false;
+        invalidate();
+      }
+      if (skeleton !== attachSync.current.skeleton) {
+        attachSync.current.skeleton = skeleton;
+        attachSync.current.missingFrames = 0;
+        invalidate();
+      } else if (attachSync.current.missingFrames < 8) {
+        attachSync.current.missingFrames++;
+        invalidate();
+      }
+      return;
+    }
     bone.updateWorldMatrix(true, false);
     resolveAttachedWorldMatrix(bone.matrixWorld, att, obj.scale, _mat);
-    if (matricesDiffer(lastAttachedMat.current, _mat)) {
+    const first = !attachSync.current.synced;
+    if (first || skeleton !== attachSync.current.skeleton || matricesDiffer(lastAttachedMat.current, _mat)) {
       lastAttachedMat.current.set(_mat.elements);
+      attachSync.current = { skeleton, synced: true, missingFrames: 0 };
       _mat.decompose(_pos, _quat, _scale);
       built.group.position.copy(_pos);
       built.group.quaternion.copy(_quat);
       built.group.scale.copy(_scale);
+      built.group.visible = true;
       built.group.updateMatrixWorld(true);
       bumpSceneObjectsVersion();
+      if (first) invalidate();
     }
   });
 

@@ -29,7 +29,6 @@ import {
   useQuality,
 } from '../platform/quality';
 import {
-  attachPropToBone,
   isEffectivelyHidden,
   isEffectivelyLocked,
   setObjectTransform,
@@ -50,7 +49,7 @@ import type { HumanBone } from '../rig/humanBones';
 import { getAnimalIkConfig } from '../rig/animalIk';
 import { getActiveWeightPaintSession } from '../rig/weightPaintSession';
 import { useScene } from '../store/sceneStore';
-import { beginLightDragInteraction, endLightDragInteraction } from '../ui/actions';
+import { attachPropAction, beginLightDragInteraction, endLightDragInteraction } from '../ui/actions';
 import { notify } from '../ui/notify';
 import { useUi } from '../ui/uiStore';
 import { createCameraRig, type CameraRig, type RigCamera } from './cameraRig';
@@ -158,6 +157,55 @@ function pickJointNear(
   }
   if (bestActive && (!best || best.d - bestActive.d <= TIE_PX)) return bestActive;
   return best;
+}
+
+/** Touch radius (px) for hands while a prop is waiting to be attached: bigger than a normal joint tap. */
+export const ATTACH_HAND_RADIUS = 34;
+
+/**
+ * The joint a tap at (x, y) attaches the waiting prop to, across EVERY visible, unlocked character
+ * (not just the selected one). Hands are checked first with both a generous circle radius and the
+ * `L Hand` / `R Hand` pill rect; any other shown joint is the fallback.
+ */
+function pickAttachTarget(
+  camera: THREE.Camera,
+  size: Size,
+  x: number,
+  y: number,
+  type: PointerSample['type'],
+): { objectId: string; bone: HumanBone } | null {
+  const doc = useScene.getState().doc;
+  let bestHand: { objectId: string; bone: HumanBone; d: number } | null = null;
+  let bestOther: { objectId: string; bone: HumanBone; d: number } | null = null;
+  for (const objectId of doc.order) {
+    if (isEffectivelyHidden(doc, objectId) || isEffectivelyLocked(doc, objectId)) continue;
+    if (doc.objects[objectId]?.kind !== 'character') continue;
+    const points = getJointScreenPoints(objectId, camera, size);
+    for (const p of points) {
+      if (!(p.depth > 0)) continue;
+      if (p.bone === 'leftHand' || p.bone === 'rightHand') {
+        const dx = x - p.x;
+        const dy = y - p.y;
+        const d = Math.hypot(dx, dy);
+        const hitCircle = d <= ATTACH_HAND_RADIUS;
+        const hitPill = dx >= 14 && dx <= 90 && Math.abs(dy) <= 18;
+        if (hitCircle || hitPill) {
+          const score = hitCircle ? d : Math.hypot(dx - 52, dy);
+          if (!bestHand || score < bestHand.d) {
+            bestHand = { objectId, bone: p.bone, d: score };
+          }
+        }
+      }
+    }
+    const other = pickJoint(points, x, y, HIT_RADIUS[type], null);
+    if (other && other !== 'leftHand' && other !== 'rightHand') {
+      const p = points.find((q) => q.bone === other)!;
+      const d = Math.hypot(p.x - x, p.y - y);
+      if (!bestOther || d < bestOther.d) bestOther = { objectId, bone: other, d };
+    }
+  }
+  const pick = bestHand ?? bestOther;
+  return pick ? { objectId: pick.objectId, bone: pick.bone } : null;
 }
 
 function pickJointAt(camera: THREE.Camera, size: Size, x: number, y: number, type: PointerSample['type']): JointTarget | null {
@@ -346,13 +394,16 @@ function hitTestAt(
     return null;
   }
 
+  if (ui.attachingPropId) {
+    const pick = pickAttachTarget(camera, size, x, y, type);
+    return pick ? { kind: 'joint', objectId: pick.objectId, bone: pick.bone } : null;
+  }
+
   const layout = computeGizmoLayout(camera, size);
   const gizmo = layout ? hitGizmo(layout, x, y) : null;
-  if (!ui.attachingPropId) {
-    const propLayout = computePropGizmoLayout(camera, size);
-    const propHit = propLayout ? hitPropGizmo(propLayout, x, y) : null;
-    if (propHit) return { kind: 'propGizmo', handle: propHit };
-  }
+  const propLayout = computePropGizmoLayout(camera, size);
+  const propHit = propLayout ? hitPropGizmo(propLayout, x, y) : null;
+  if (propHit) return { kind: 'propGizmo', handle: propHit };
   const joint = pickJointNear(camera, size, x, y, type);
   const ik = poseMode === 'ik' ? pickIkNear(camera, size, x, y, type) : undefined;
   const near =
@@ -725,6 +776,7 @@ function Controller({ lookRenderHookRef }: { lookRenderHookRef: MutableRefObject
     emitViewportMotion(true);
     const s = useScene.getState();
     if (i.target.kind === 'joint' || i.target.kind === 'animalJoint') {
+      if (useUi.getState().attachingPropId) return;
       // Grabbing a joint selects it (and brings up its gizmo); it doesn't rotate anything itself.
       s.select({ objectId: i.target.objectId, bone: i.target.bone });
       return;
@@ -945,22 +997,26 @@ function Controller({ lookRenderHookRef }: { lookRenderHookRef: MutableRefObject
 
       // Same hit order as drags: a tap on a ring (or the selected joint's disc) keeps the
       // selection, a joint/ikHandle selects it (or completes attach-to-joint mode), empty space clears it.
+      // Attach mode: ANY visible figure's hand wins first (generous radius), then any other joint,
+      // before the prop gizmo, prop selection or orbit get a say.
+      const attachingPropId = ui.attachingPropId;
+      if (attachingPropId) {
+        const pick = pickAttachTarget(camera, size, i.x, i.y, i.type);
+        if (pick && attachPropAction(attachingPropId, pick.objectId, pick.bone, { snapToGrip: true })) {
+          return;
+        }
+      }
       const hit = hitTestAt(camera, size, scene, i.x, i.y, i.type);
       if (hit?.kind === 'dragLight') {
         aimLightAt(hit.lightId, i.x, i.y);
         return;
       }
-      const attachingPropId = ui.attachingPropId;
       if (attachingPropId && (hit?.kind === 'joint' || hit?.kind === 'ikHandle')) {
         const targetBone = hit.kind === 'joint' ? hit.bone : hit.effector;
-        if (isCharacter(useScene.getState().doc.objects[hit.objectId])) {
-          useScene.getState().edit((d) => {
-            attachPropToBone(d, attachingPropId, hit.objectId, targetBone as HumanBone);
-          });
-          ui.setAttachingPropId(null);
-          useScene.getState().select(null);
-          useScene.getState().setActiveObject(attachingPropId);
-          notify(`Attached to ${targetBone}`);
+        if (
+          isCharacter(useScene.getState().doc.objects[hit.objectId]) &&
+          attachPropAction(attachingPropId, hit.objectId, targetBone as HumanBone, { snapToGrip: true })
+        ) {
           return;
         }
       }

@@ -18,6 +18,7 @@ jobs:
       - run: npm run validate:mannequin
       - run: npm run validate:animals
       - run: npm run validate:wardrobe
+      - run: npm run validate:props
       - run: npm run typecheck
       - run: npm test
       - run: npm run build

@@ -187,7 +187,7 @@ test('Outliner batch delete keeps the character; a saved pose survives reload', 
   // #22: a saved custom pose is still there after a reload.
   await page.evaluate(() => window.__ripple!.rotateBone('char-1', 'leftUpperArm', [0, 0, 0.5, 0.8660254]));
   await openTab(page, 'library');
-  await page.getByTestId('save-pose-btn').click();
+  await page.getByTestId('btn-save-pose').click();
   await page.getByLabel('Pose name').fill('Phase Nine Stance');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await page.reload();

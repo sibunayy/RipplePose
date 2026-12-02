@@ -5,6 +5,28 @@ import { getSharedClayMaterial } from './material';
 
 export type PropCategory = 'weapon' | 'holdable' | 'wearable' | 'furniture' | 'primitive';
 
+export const PROP_GLB_KINDS: ReadonlySet<PropKind> = new Set<PropKind>([
+  'sword',
+  'shield',
+  'staff',
+  'bow',
+  'pistol',
+  'cup',
+  'phone',
+  'book',
+  'bag',
+  'umbrella',
+  'chair',
+  'table',
+  'stool',
+  'bench',
+]);
+
+/** Returns true for the 14 built-in props backed by CC0 1.0 GLB models in `public/models/props/`. */
+export function isGlbPropKind(kind: PropKind): boolean {
+  return PROP_GLB_KINDS.has(kind);
+}
+
 export const PROP_CATEGORIES: readonly { id: PropCategory; label: string }[] = [
   { id: 'weapon', label: 'Weapons' },
   { id: 'holdable', label: 'Holdables' },
@@ -106,7 +128,7 @@ const SPECS: readonly PropSpec[] = [
     category: 'weapon',
     defaultPosition: [0, 0, 0],
     defaultScale: [1, 1, 1],
-    grip: makeGrip('rightHand', [0, 0.12, 0], [0, 0.055, 0.028], quatFromEulerDeg(0, -15, -85)),
+    grip: makeGrip('rightHand', [0, 0.154, 0], [0, 0.055, 0.028], quatFromEulerDeg(0, -15, -85)),
     build: () =>
       buildGroup([
         // Pommel
@@ -137,7 +159,7 @@ const SPECS: readonly PropSpec[] = [
     category: 'weapon',
     defaultPosition: [0, 0, 0],
     defaultScale: [1, 1, 1],
-    grip: makeGrip('leftLowerArm', [0, 0.256, -0.03], [0, 0.13, 0], quatFromEulerDeg(0, -90, 0)),
+    grip: makeGrip('leftLowerArm', [0, 0.31, 0], [0, 0.13, 0], quatFromEulerDeg(0, -90, 0)),
     build: () =>
       buildGroup([
         // Shield plate
@@ -156,7 +178,7 @@ const SPECS: readonly PropSpec[] = [
     category: 'weapon',
     defaultPosition: [0, 0, 0],
     defaultScale: [1, 1, 1],
-    grip: makeGrip('rightHand', [0, 0.92, 0], [0, 0.055, 0.028], quatFromEulerDeg(0, 0, -85)),
+    grip: makeGrip('rightHand', [0, 0.693, 0], [0, 0.055, 0.028], quatFromEulerDeg(0, 0, -85)),
     build: () =>
       buildGroup([
         // Bottom ferrule
@@ -177,7 +199,7 @@ const SPECS: readonly PropSpec[] = [
     category: 'weapon',
     defaultPosition: [0, 0, 0],
     defaultScale: [1, 1, 1],
-    grip: makeGrip('leftHand', [0, 0.575, 0.06], [0, 0.055, 0.025], quatFromEulerDeg(0, -90, 0)),
+    grip: makeGrip('leftHand', [0, 0.575, 0], [0, 0.055, 0.025], quatFromEulerDeg(0, -90, 0)),
     build: () =>
       buildGroup([
         // Center grip
@@ -198,7 +220,7 @@ const SPECS: readonly PropSpec[] = [
     category: 'weapon',
     defaultPosition: [0, 0, 0],
     defaultScale: [1, 1, 1],
-    grip: makeGrip('rightHand', [0, 0.065, -0.025], [0, 0.055, 0.026], quatFromEulerDeg(-85, 0, -90)),
+    grip: makeGrip('rightHand', [0, 0.06, 0], [0, 0.055, 0.026], quatFromEulerDeg(-85, 0, -90)),
     build: () =>
       buildGroup([
         // Grip
@@ -236,7 +258,7 @@ const SPECS: readonly PropSpec[] = [
     category: 'holdable',
     defaultPosition: [0, 0, 0],
     defaultScale: [1, 1, 1],
-    grip: makeGrip('rightHand', [0, 0.065, 0], [0, 0.055, 0.024], quatFromEulerDeg(0, 90, 0)),
+    grip: makeGrip('rightHand', [0, 0.075, 0], [0, 0.055, 0.024], quatFromEulerDeg(0, 90, 0)),
     build: () =>
       buildGroup([
         // Chassis
@@ -253,7 +275,7 @@ const SPECS: readonly PropSpec[] = [
     category: 'holdable',
     defaultPosition: [0, 0, 0],
     defaultScale: [1, 1, 1],
-    grip: makeGrip('leftHand', [-0.06, 0.12, 0], [0, 0.055, 0.025], quatFromEulerDeg(0, 0, 90)),
+    grip: makeGrip('leftHand', [-0.06, 0.11, 0], [0, 0.055, 0.025], quatFromEulerDeg(0, 0, 90)),
     build: () =>
       buildGroup([
         // Front cover
@@ -272,7 +294,7 @@ const SPECS: readonly PropSpec[] = [
     category: 'holdable',
     defaultPosition: [0, 0, 0],
     defaultScale: [1, 1, 1],
-    grip: makeGrip('rightHand', [0, 0.35, 0], [0, 0.065, 0.025], quatFromEulerDeg(0, 90, 180)),
+    grip: makeGrip('rightHand', [0, 0.365, 0], [0, 0.065, 0.025], quatFromEulerDeg(0, 90, 180)),
     build: () =>
       buildGroup([
         // Main body
@@ -289,7 +311,7 @@ const SPECS: readonly PropSpec[] = [
     category: 'holdable',
     defaultPosition: [0, 0, 0],
     defaultScale: [1, 1, 1],
-    grip: makeGrip('rightHand', [0, 0.08, 0], [0, 0.055, 0.028], quatFromEulerDeg(0, 0, -85)),
+    grip: makeGrip('rightHand', [0, 0.09, 0], [0, 0.055, 0.028], quatFromEulerDeg(0, 0, -85)),
     build: () =>
       buildGroup([
         // Handle grip

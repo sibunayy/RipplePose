@@ -62,7 +62,8 @@ import {
   resetJoint,
   resetLimb,
 } from '../rig/poseOps';
-import { attachmentWorldPose } from '../scene/attachment';
+import { flushAutosaveNow } from '../persist/autosave';
+import { attachmentWorldPose, worldTransformToAttachment } from '../scene/attachment';
 import { PROP_LIBRARY } from '../scene/props';
 import { useScene } from '../store/sceneStore';
 import {
@@ -751,12 +752,64 @@ export function ungroupSelectedObject(groupId: string): boolean {
   return true;
 }
 
-/** Enters tap-a-joint attachment mode for `propId`. */
+/** Enters tap-a-hand attachment mode for `propId`. */
 export function beginAttachProp(propId: string): void {
   const prop = useScene.getState().doc.objects[propId];
   if (!prop || prop.kind !== 'prop') return;
   useUi.getState().setAttachingPropId(propId);
-  notify('Tap any joint on a figure to attach');
+  notify('Tap a hand (or any joint) on any figure to attach');
+}
+
+/** "leftHand" → "Left Hand" for toasts and badges. */
+export function jointLabel(bone: string): string {
+  const spaced = bone.replace(/([a-z0-9])([A-Z])/g, '$1 $2');
+  return spaced.charAt(0).toUpperCase() + spaced.slice(1);
+}
+
+/**
+ * Attaches `propId` to `joint` on ANY character (`targetId`), in one undo step, and saves straight
+ * away so the attachment survives Safari suspending the PWA before the autosave debounce fires.
+ * `snapToGrip` (default true) seats the prop in the hand's grip socket; `false` keeps it exactly
+ * where it currently appears in the world.
+ */
+export function attachPropAction(
+  propId: string,
+  targetId: string,
+  joint: HumanBone,
+  opts?: { snapToGrip?: boolean },
+): boolean {
+  const s = useScene.getState();
+  const prop = s.doc.objects[propId];
+  const target = s.doc.objects[targetId];
+  if (!prop || prop.kind !== 'prop' || !target || target.kind !== 'character') return false;
+
+  let override: { localPosition: Vec3; localQuat: Quat } | undefined;
+  if (opts?.snapToGrip === false) {
+    const bone = getViewportBridge()?.getBoneWorldMatrix(targetId, joint) ?? null;
+    if (bone) {
+      const world = prop.attachment
+        ? (() => {
+            const prev = getViewportBridge()?.getBoneWorldMatrix(prop.attachment!.objectId, prop.attachment!.bone);
+            return prev ? attachmentWorldPose(prev, prop.attachment!) : null;
+          })()
+        : { position: prop.position, rotation: prop.rotation };
+      if (world) override = worldTransformToAttachment(bone, world.position, world.rotation);
+    }
+  }
+
+  let ok = false;
+  s.edit((d) => {
+    ok = attachPropToBone(d, propId, targetId, joint, override);
+  });
+  if (!ok) return false;
+
+  useUi.getState().setAttachingPropId(null);
+  const next = useScene.getState();
+  next.select(null);
+  next.setActiveObject(propId);
+  notify(`Attached ${prop.name} to ${target.name} · ${jointLabel(joint)}`);
+  flushAutosaveNow();
+  return true;
 }
 
 /** Attaches `propId` to its preferred grip bone on `characterId` (or the active character) in one undo step. */
@@ -780,8 +833,14 @@ export function quickAttachPropToPreferredBone(propId: string, characterId?: str
   const next = useScene.getState();
   next.select(null);
   next.setActiveObject(propId);
-  notify(`Attached to ${bone}`);
+  notify(`Attached to ${jointLabel(bone)}`);
+  flushAutosaveNow();
   return true;
+}
+
+/** Detaches `propId` while keeping its live world-space position and orientation, and saves at once. */
+export function detachPropAction(propId: string): boolean {
+  return detachPropById(propId);
 }
 
 /** Detaches `propId` while keeping its live world-space position and orientation. */
@@ -798,6 +857,7 @@ export function detachPropById(propId: string): boolean {
   });
   if (!ok) return false;
   notify('Prop detached');
+  flushAutosaveNow();
   return true;
 }
 

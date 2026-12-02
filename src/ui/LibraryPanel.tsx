@@ -32,7 +32,7 @@ import { clampPose } from '../rig/jointLimits';
 import { applyHandPose, blendPoses } from '../rig/poseOps';
 import { useScene } from '../store/sceneStore';
 import { getViewportBridge } from '../viewport/viewportBridge';
-import { PlusIcon, SearchIcon, StarIcon, TrashIcon } from './icons';
+import { CloseIcon, PlusIcon, SearchIcon, StarIcon, TrashIcon } from './icons';
 import { notify } from './notify';
 
 type FilterId = 'all' | 'favourites' | 'saved' | PoseCategory;
@@ -507,29 +507,35 @@ export function LibraryPanel() {
   return (
     <div className="pose-library">
       <div className="pose-search-row">
-        <div style={{ position: 'relative', flex: 1, minWidth: 0, display: 'flex', alignItems: 'center' }}>
-          <span
-            className="pose-search-icon"
-            aria-hidden="true"
-            style={{ position: 'absolute', left: 10, display: 'grid', placeItems: 'center', pointerEvents: 'none' }}
+        <span className="pose-search-icon" aria-hidden="true">
+          <SearchIcon />
+        </span>
+        <input
+          type="search"
+          className="pose-search-input"
+          aria-label="Search poses"
+          placeholder="Search poses"
+          value={query}
+          onChange={(e) => setQuery(e.currentTarget.value)}
+        />
+        {query !== '' && (
+          <button
+            type="button"
+            className="pose-search-clear"
+            aria-label="Clear search"
+            data-testid="pose-search-clear"
+            onClick={() => setQuery('')}
           >
-            <SearchIcon />
-          </span>
-          <input
-            type="search"
-            className="pose-search-input"
-            aria-label="Search poses"
-            placeholder="Search poses"
-            value={query}
-            onChange={(e) => setQuery(e.currentTarget.value)}
-            style={{ width: '100%', paddingLeft: 34 }}
-          />
-        </div>
+            <CloseIcon />
+          </button>
+        )}
+      </div>
+
+      <div className="pose-action-row">
         <button
           type="button"
-          className="icon-btn"
-          data-testid="save-pose-btn"
-          aria-label="Save pose"
+          className={saveOpen ? 'btn btn-accent' : 'btn'}
+          data-testid="btn-save-pose"
           title="Save current pose"
           aria-expanded={saveOpen}
           aria-pressed={saveOpen}
@@ -538,16 +544,16 @@ export function LibraryPanel() {
           }}
         >
           <PlusIcon />
+          <span>Save Pose</span>
         </button>
         <button
           type="button"
           className={blendMode ? 'btn btn-accent' : 'btn'}
-          data-testid="blend-mode-btn"
+          data-testid="btn-pose-blend"
           aria-pressed={blendMode}
           onClick={handleToggleBlendMode}
-          style={{ padding: '0 10px' }}
         >
-          Blend
+          Blend Poses
         </button>
       </div>
 
@@ -629,7 +635,6 @@ export function LibraryPanel() {
             className="pose-chip"
             aria-pressed={category === chip.id}
             onClick={() => setCategory(chip.id)}
-            style={{ minWidth: 'var(--hit)' }}
           >
             {chip.label}
           </button>
@@ -686,7 +691,7 @@ export function LibraryPanel() {
                       />
                     )}
                   </div>
-                  <span className="pose-card-name" style={{ paddingTop: 6 }}>
+                  <span className="pose-card-name" style={{ paddingTop: 6 }} title={item.name}>
                     {item.name}
                   </span>
                 </button>

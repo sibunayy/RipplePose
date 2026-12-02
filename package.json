@@ -12,7 +12,8 @@
     "typecheck": "tsc --noEmit",
     "validate:mannequin": "node scripts/assets/validate-mannequin.ts",
     "validate:animals": "node scripts/assets/validate-animals.ts",
-    "validate:wardrobe": "node scripts/assets/validate-wardrobe.ts"
+    "validate:wardrobe": "node scripts/assets/validate-wardrobe.ts",
+    "validate:props": "node scripts/assets/validate-props.ts"
   },
   "dependencies": {
     "@react-three/drei": "~10.7",

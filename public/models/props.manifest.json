@@ -1,0 +1,398 @@
+{
+  "version": 1,
+  "totalBytes": 120844,
+  "props": [
+    {
+      "id": "sword",
+      "file": "models/props/sword.glb",
+      "triangles": 872,
+      "bytes": 13860,
+      "bbox": {
+        "min": [
+          -0.1102,
+          -0.1539,
+          -0.0252
+        ],
+        "max": [
+          0.1102,
+          0.7961,
+          0.0252
+        ],
+        "size": [
+          0.2205,
+          0.95,
+          0.0504
+        ]
+      },
+      "pivotKind": "grip",
+      "sourceName": "Sword (Quaternius)",
+      "sourceUrl": "https://poly.pizza/m/9lLmH8Et4K",
+      "author": "Quaternius",
+      "licence": "CC0 1.0 Universal"
+    },
+    {
+      "id": "shield",
+      "file": "models/props/shield.glb",
+      "triangles": 1212,
+      "bytes": 17376,
+      "bbox": {
+        "min": [
+          -0.2268,
+          -0.31,
+          -0.0217
+        ],
+        "max": [
+          0.2268,
+          0.27,
+          0.1138
+        ],
+        "size": [
+          0.4536,
+          0.58,
+          0.1354
+        ]
+      },
+      "pivotKind": "grip",
+      "sourceName": "Shield (Quaternius)",
+      "sourceUrl": "https://poly.pizza/m/srN1KGAO7f",
+      "author": "Quaternius",
+      "licence": "CC0 1.0 Universal"
+    },
+    {
+      "id": "staff",
+      "file": "models/props/staff.glb",
+      "triangles": 220,
+      "bytes": 7072,
+      "bbox": {
+        "min": [
+          -0.0442,
+          -0.693,
+          -0.1994
+        ],
+        "max": [
+          0.0442,
+          0.957,
+          0.1994
+        ],
+        "size": [
+          0.0884,
+          1.65,
+          0.3988
+        ]
+      },
+      "pivotKind": "grip",
+      "sourceName": "Staff (Quaternius)",
+      "sourceUrl": "https://poly.pizza/m/PnGRvO4Lwd",
+      "author": "Quaternius",
+      "licence": "CC0 1.0 Universal"
+    },
+    {
+      "id": "bow",
+      "file": "models/props/bow.glb",
+      "triangles": 660,
+      "bytes": 12360,
+      "bbox": {
+        "min": [
+          -0.0258,
+          -0.575,
+          -0.2267
+        ],
+        "max": [
+          0.0258,
+          0.575,
+          0.0839
+        ],
+        "size": [
+          0.0515,
+          1.15,
+          0.3106
+        ]
+      },
+      "pivotKind": "grip",
+      "sourceName": "Wooden Bow (Quaternius)",
+      "sourceUrl": "https://poly.pizza/m/QnpqjLSKFU",
+      "author": "Quaternius",
+      "licence": "CC0 1.0 Universal"
+    },
+    {
+      "id": "pistol",
+      "file": "models/props/pistol.glb",
+      "triangles": 348,
+      "bytes": 6680,
+      "bbox": {
+        "min": [
+          -0.0234,
+          -0.0599,
+          -0.0456
+        ],
+        "max": [
+          0.0234,
+          0.1272,
+          0.1944
+        ],
+        "size": [
+          0.0468,
+          0.187,
+          0.24
+        ]
+      },
+      "pivotKind": "grip",
+      "sourceName": "Weapon Pack — pistol.glb (Kenney)",
+      "sourceUrl": "https://github.com/shorepine/kenney/blob/main/3d/weapon/pistol.glb",
+      "author": "Kenney",
+      "licence": "CC0 1.0 Universal"
+    },
+    {
+      "id": "cup",
+      "file": "models/props/cup.glb",
+      "triangles": 112,
+      "bytes": 5072,
+      "bbox": {
+        "min": [
+          -0.0632,
+          -0.055,
+          -0.0632
+        ],
+        "max": [
+          0.0974,
+          0.055,
+          0.0632
+        ],
+        "size": [
+          0.1607,
+          0.11,
+          0.1265
+        ]
+      },
+      "pivotKind": "grip",
+      "sourceName": "Food Kit — cup.glb (Kenney)",
+      "sourceUrl": "https://github.com/shorepine/kenney/blob/main/3d/food/cup.glb",
+      "author": "Kenney",
+      "licence": "CC0 1.0 Universal"
+    },
+    {
+      "id": "phone",
+      "file": "models/props/phone.glb",
+      "triangles": 224,
+      "bytes": 6420,
+      "bbox": {
+        "min": [
+          -0.035,
+          -0.075,
+          -0.005
+        ],
+        "max": [
+          0.035,
+          0.075,
+          0.005
+        ],
+        "size": [
+          0.07,
+          0.15,
+          0.01
+        ]
+      },
+      "pivotKind": "grip",
+      "sourceName": "Phone (Quaternius)",
+      "sourceUrl": "https://poly.pizza/m/k2kgBepoMU",
+      "author": "Quaternius",
+      "licence": "CC0 1.0 Universal"
+    },
+    {
+      "id": "book",
+      "file": "models/props/book.glb",
+      "triangles": 332,
+      "bytes": 7536,
+      "bbox": {
+        "min": [
+          -0.0822,
+          -0.11,
+          -0.0256
+        ],
+        "max": [
+          0.0822,
+          0.11,
+          0.0256
+        ],
+        "size": [
+          0.1644,
+          0.22,
+          0.0511
+        ]
+      },
+      "pivotKind": "grip",
+      "sourceName": "Book (Quaternius)",
+      "sourceUrl": "https://poly.pizza/m/LC0w7VI75u",
+      "author": "Quaternius",
+      "licence": "CC0 1.0 Universal"
+    },
+    {
+      "id": "bag",
+      "file": "models/props/bag.glb",
+      "triangles": 1232,
+      "bytes": 21212,
+      "bbox": {
+        "min": [
+          -0.2428,
+          -0.365,
+          -0.1474
+        ],
+        "max": [
+          0.2428,
+          0.015,
+          0.1474
+        ],
+        "size": [
+          0.4856,
+          0.38,
+          0.2948
+        ]
+      },
+      "pivotKind": "grip",
+      "sourceName": "Bag (Quaternius)",
+      "sourceUrl": "https://poly.pizza/m/Wq1JPPqHZS",
+      "author": "Quaternius",
+      "licence": "CC0 1.0 Universal"
+    },
+    {
+      "id": "umbrella",
+      "file": "models/props/umbrella.glb",
+      "triangles": 64,
+      "bytes": 5028,
+      "bbox": {
+        "min": [
+          -0.3424,
+          -0.09,
+          -0.3954
+        ],
+        "max": [
+          0.3424,
+          0.76,
+          0.3954
+        ],
+        "size": [
+          0.6848,
+          0.85,
+          0.7908
+        ]
+      },
+      "pivotKind": "grip",
+      "sourceName": "City Kit - Commercial — detail-parasol-b.glb (Kenney)",
+      "sourceUrl": "https://github.com/shorepine/kenney/blob/main/3d/city-commercial/detail-parasol-b.glb",
+      "author": "Kenney",
+      "licence": "CC0 1.0 Universal"
+    },
+    {
+      "id": "chair",
+      "file": "models/props/chair.glb",
+      "triangles": 190,
+      "bytes": 4704,
+      "bbox": {
+        "min": [
+          -0.215,
+          0,
+          -0.215
+        ],
+        "max": [
+          0.215,
+          0.88,
+          0.215
+        ],
+        "size": [
+          0.4299,
+          0.88,
+          0.4299
+        ]
+      },
+      "pivotKind": "floor",
+      "sourceName": "Furniture Kit — chairCushion.glb (Kenney)",
+      "sourceUrl": "https://github.com/shorepine/kenney/blob/main/3d/furniture/chairCushion.glb",
+      "author": "Kenney",
+      "licence": "CC0 1.0 Universal"
+    },
+    {
+      "id": "table",
+      "file": "models/props/table.glb",
+      "triangles": 110,
+      "bytes": 4120,
+      "bbox": {
+        "min": [
+          -0.56,
+          0,
+          -0.34
+        ],
+        "max": [
+          0.56,
+          0.76,
+          0.34
+        ],
+        "size": [
+          1.12,
+          0.76,
+          0.68
+        ]
+      },
+      "pivotKind": "floor",
+      "sourceName": "Furniture Kit — table.glb (Kenney)",
+      "sourceUrl": "https://github.com/shorepine/kenney/blob/main/3d/furniture/table.glb",
+      "author": "Kenney",
+      "licence": "CC0 1.0 Universal"
+    },
+    {
+      "id": "stool",
+      "file": "models/props/stool.glb",
+      "triangles": 170,
+      "bytes": 4552,
+      "bbox": {
+        "min": [
+          -0.165,
+          0,
+          -0.15
+        ],
+        "max": [
+          0.165,
+          0.48,
+          0.15
+        ],
+        "size": [
+          0.33,
+          0.48,
+          0.3
+        ]
+      },
+      "pivotKind": "floor",
+      "sourceName": "Furniture Kit — stoolBar.glb (Kenney)",
+      "sourceUrl": "https://github.com/shorepine/kenney/blob/main/3d/furniture/stoolBar.glb",
+      "author": "Kenney",
+      "licence": "CC0 1.0 Universal"
+    },
+    {
+      "id": "bench",
+      "file": "models/props/bench.glb",
+      "triangles": 160,
+      "bytes": 4852,
+      "bbox": {
+        "min": [
+          -0.6138,
+          0,
+          -0.3462
+        ],
+        "max": [
+          0.6138,
+          0.8,
+          0.3462
+        ],
+        "size": [
+          1.2277,
+          0.8001,
+          0.6923
+        ]
+      },
+      "pivotKind": "floor",
+      "sourceName": "Holiday Kit — bench.glb (Kenney)",
+      "sourceUrl": "https://github.com/shorepine/kenney/blob/main/3d/holiday/bench.glb",
+      "author": "Kenney",
+      "licence": "CC0 1.0 Universal"
+    }
+  ]
+}
