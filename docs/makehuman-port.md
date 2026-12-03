@@ -1,0 +1,170 @@
+# MakeHuman engine port — Phase 0 report
+
+Status: **Phase 0 done, owner answered Q1–Q3. Phase 1 (below, section 10) is ready for review.**
+
+All facts below were checked against the pinned **MPFB 2.0.18** zip (sha256 `c075b3e9…2dad`, the same file `scripts/assets/README.md` pins). Line numbers are for that exact version, so they can differ from `master`. "MH space" means MakeHuman's own space: Y up, +Z toward the front, decimetres.
+
+## 1. Plain-English summary
+
+- **The plan is sound.** MPFB's source is readable and does what the brief says. Everything needed to rebuild the body, joints and clothes is in the pinned zip, and it is all open to port under GPL.
+- **The brief is right on the big things:** 19,158 vertices, helper geometry at vertices 13380+, 144 vertex groups, 53 game_engine bones, the four target families (96 / 144 / 108 / 228 files) and 40 measure targets.
+- **Eleven details in the brief need correcting** (section 3). The ones that change the work:
+  1. **Poses.** Only **two** pose packs exist (Poses 01 and 02), with **41** BVH poses in total, not "Poses 01–05 / 59 newer poses". There is no separate "system poses" pack.
+  2. **MPFB can't put these poses on our skeleton.** Its BVH importer only works when the bone names match, and the BVH files use the 163-bone default rig. Mapping them onto our 53-bone skeleton is our own design, not a port.
+  3. **Expressions.** MPFB ships **no** ready-made expressions (smile, frown…). Its face code uses the 52 ARKit face units from "Faceunits 01". The presets (neutral, smile, frown, surprised, eyes closed) have to be authored by us.
+  4. **Clothes layering.** `z_depth` is stored but never used by MPFB, so there is nothing to port for layer order.
+  5. **Joints.** The game_engine rig only uses the "centre of a joint cube" strategy (one end uses a mean of vertices). The bone twist (roll) is a fixed stored number.
+  6. **Fewer files at once.** At most about **84–92** macro target files are active, not 124.
+- **Open questions for you are in section 5.** The first three block Phase 1.
+
+## 2. What was verified and matches the brief
+
+| Brief says | Verified | Source |
+| --- | --- | --- |
+| `base.obj` has 19,158 vertices and 18,486 faces; helpers start at vertex 13380 | ✅ | `data/3dobjs/base.obj`; `entities/rig.py:858`, `objectservice.py:923` hard-code `index < 13380` for "body" |
+| 144 vertex groups, 125 joint cubes | ✅ 125 `joint-*`, 13 `helper-*`, plus `body`, `HelperGeometry`, `JointCubes`, `Left`, `Mid`, `Right` | `data/mesh_metadata/basemesh_vertex_groups.json`. Groups are stored as index ranges, e.g. `body: [[0, 13379]]` |
+| Macro target counts | ✅ race 24 + universal 72 = 96; height 144; proportions 108; breast 228 | `data/targets/macrodetails/`, `data/targets/breast/` |
+| 40 `measure-*` targets | ✅ 40, stored inside `arms/ legs/ torso/ neck/ hands/ feet/` (there is no `measure/` folder) | `target.json` lists them as ordinary detail categories |
+| 34 face-unit targets per race | ✅ 34 × 3 races (`data/targets/expression/units/<race>/`) | but see correction 9 |
+| Breast: female only, no baby files, no average-cup+average-firmness file | ✅ | `targetservice.py:1036, 1062-1066` |
+| 0.01 cutoff; excluded combinations | ✅ and also: race weights below 0.0001 are skipped | `targetservice.py:933-1111` |
+| Slider defaults 0.5; race 0.33 each | ✅ | `targetservice.py:839-864`; `entities/objectproperties/humanproperties/*.json` |
+| Age breakpoints baby 0 → child 0.1875 → young 0.5 → old 1 | ✅ | `macro.json` |
+| 53 bones, `weights.game_engine.json` has `{weights:{bone:[[v,w]…]}}` | ✅ 53 bones | `data/rigs/standard/` |
+| `.mhclo` parser, fit formula, `delete_verts` | ✅ | `entities/clothes/mhclo.py`, `clothesservice.py` |
+| BVH files have 163 joints (default rig) | ✅ 163 `ROOT`/`JOINT` lines in a sample | Poses 01 zip |
+| Mirror table for symmetry | ✅ `data/mesh_metadata/hm08.mirror` is a text file of `index mirrored-index side` rows | |
+| AGPL code (makehuman 1.x etc.) is reference only | Followed. Nothing from those projects was opened for this report. | |
+
+## 3. Corrections to the brief
+
+1. **Target total.** MPFB 2.0.18 contains **1,258** `.target.gz` files, not 1,477. Macro core (96), height (144) and proportions (108) match. The `breast/` folder holds 228 files, but only **216** are the cup × firmness macro blend (3⁵ − 27 forbidden average/average files); the other 12 are ordinary detail targets (`breast-dist-*`, `nipple-point-*` …).
+2. **Max active macro files.** The brief says about 124. Height and proportions each have only **one** non-empty side at any slider value (the "average" end is the base mesh and has no file). The most files at once is therefore 12 race + 16 universal + 16 height + 16 proportions + 32 breast = **92**. Over 20,000 random slider settings (simulating the MPFB algorithm exactly) the largest stack seen was **84**, and every target file it asked for exists on disk. The neutral body needs only **8** files (6 race-gender-age + 2 universal). That is good news for the 4 MB first-load budget.
+3. **Height and proportions don't blend two neighbours.** Slider values between 0.49 and 0.51 (height) and exactly 0.5 (proportions) produce **no** component at all; the base mesh is used. `macro.json` also has tiny gaps (e.g. age `0.49998–0.49999` gives no components). The port must copy these boundaries literally, because the golden tests will check them.
+4. **Race sliders are independent.** MPFB does not rescale them to add up to 1 (the default 0.33 × 3 = 0.99). I found no normalising code in MPFB. See question Q3.
+5. **Rounding.** MPFB rounds interpolation weights with Python's `round(x, 4)`. JavaScript's `Math.round` is not the same (Python rounds half to even on the stored binary value). The engine needs a helper that reproduces Python's result; there will be a unit test for it.
+6. **Joint strategies.** In `rig.game_engine.json` there are 105 `CUBE` ends and **one** `MEAN` end (106 ends on 53 bones). No `VERTEX` or `XYZ`, no `offset`, no `roll_strategy`, and no `scale_factor` header, so the relative scale is 1.0 (`rig.py:272-300`). The cube centre is the **plain mean of the cube's vertices**, not a bounding-box centre (`rig.py:931-939`). Roll is a stored number (`rig.py:364`). Turning head, tail and roll into a bone orientation uses Blender's own bone maths, which is not in MPFB. See Q6.
+7. **Clothes fit.** MPFB reads offsets as `(d0, -d2, d1)` (Blender Z-up swap) and scales them with `x_size`, `z_size`, `y_size` from vertex distances along Blender X, Y, Z. In MH space this simplifies to `offset = (d0·sx, d1·sy, d2·sz)`, where each size is the current distance between the two scale-reference vertices along **that same MH axis**, divided by the stored reference (`clothesservice.py:181-185, 229`, `mhclo.py:129`). So the brief's "don't swap axes" is correct.
+8. **`delete_verts` are vertices, not faces.** MPFB first drops every listed vertex that sits on a face which is only partly covered (`_conservative_mask`, `clothesservice.py:260-293`), then a Blender Mask modifier hides faces whose vertices are all in the delete group. Our port hides exactly those faces. `z_depth` is only copied into a property (`clothesservice.py:592-617`) and never used for layering, so "port z_depth" has no MPFB behaviour to follow.
+9. **Faces.** `FaceService` (`faceservice.py:296-330, 504-545, 788-848`) works on the 52 ARKit face units of the "Faceunits 01" pack (CC0, 0.25 MB zip) as `!ex-` shape keys. Expressions are small JSON dictionaries (unit name → weight); several are summed and each unit is clamped to 0–1. MPFB ships no expression files (`data/expressions/README.md` says the folder is empty). The 34 per-race `expression/units` targets are an older, separate set that `FaceService` does not use.
+10. **Poses.** Only **Poses 01 (18 BVH)** and **Poses 02 (23 BVH)** exist, 41 in total, all CC0. The MakeHuman system-assets pack contains **no** poses. MPFB's own BVH import (`animationservice.py:30-95`) runs Blender's BVH importer, **overwrites** the destination bone rolls with the BVH's, then copies Euler angles bone by bone. It only works when bone names match, which is true for the default rig and false for game_engine. It also has a comment saying roll compensation "fails for unknown reasons". So the offline BVH → game_engine conversion is our own algorithm. It can only be proven by a golden test against MPFB applying the same BVH to the **default** rig, then comparing world-space bone orientations.
+11. **Age in years.** Not in MPFB. The only description is "baby=0.0, child=0.1875, young=0.5, old=1.0" (`humanproperties/age.json`). Our "25 years at young" mapping is a RipplePose decision, not a MakeHuman fact.
+
+## 4. File-by-file port map
+
+All MPFB paths are inside the extension zip (`src/mpfb/` on GitHub). New files carry the GPL header (Part 2).
+
+### Build-time (`scripts/mh-pack/`, Node, no Blender)
+
+| New file | Port source (MPFB 2.0.18) | Notes |
+| --- | --- | --- |
+| `download.ts` (pinned URLs + sha256) | n/a | MPFB zip pin as in the existing README. Pack pins in section 6. |
+| `pack-base.ts` | `data/3dobjs/base.obj`; `mesh_metadata/basemesh_vertex_groups.json`; `hm08.mirror`; `basemesh_face_to_vertex_table.json.gz` | Keep all 19,158 vertices. Y-up MH space, decimetres. Don't pre-swap axes. |
+| `pack-targets.ts` | `targetservice.py:415-436` (`_target_string_to_shape_key_info`) | A target line is `index dx dy dz` and `#` lines are comments. MPFB multiplies deltas by 0.1 (`scale_factor`) and swaps to Blender axes. We store raw MH deltas and apply the 0.1 at runtime. |
+| `pack-rig.ts` | `data/rigs/standard/rig.game_engine.json`, `weights.game_engine.json` | Copy as-is; store `default_position`s only for tests. |
+| `pack-garments.ts` | `entities/clothes/mhclo.py:40-170` | Store refs, weights, **raw** offsets (no swap), the three scale lines, `delete_verts`, `z_depth`, material, optional `.mhw` weights. |
+| `pack-poses.ts` (Phase 5) | none (our design, see correction 10) | |
+
+### Runtime (`src/makehuman/`, pure TypeScript)
+
+| New file | Port source | Key facts to copy exactly |
+| --- | --- | --- |
+| `macro.ts` | `targetservice.py:896-931` (`_interpolate_macro_components`), `933-1111` (`calculate_target_stack_from_macro_info_dict`), `macro.json` | Strict `>` and `<` against `lowest`/`highest`. `round(…,4)` on both weights. Empty `low`/`high` names are skipped. Product weight must be `> 0.01` (race: `> 0.0001` first). Skip `universal` for race-gender-age. Breast only when gender component is `female`; skip names containing `averagecup-averagefirmness` or `-baby-`. Skip proportions names containing `-baby-`. Component order decides the order of the target list, so keep the loop order. |
+| `targets.ts` | `targetservice.py:722-836` (load), `1158-1206` (`reapply_macro_details`) | Vertex = base + Σ weight × delta (Blender relative shape keys, values 0–1 for macros). Sum in float32. |
+| `joints.ts` | `rig.py:864-940` (cube centres), `272-300` (strategy), `356-400` (bones), `302-340` (roll) | Cube centre = mean of the cube group's vertices **after** morphing. Needs Blender's roll maths (Q6). |
+| `proxy.ts` | `mhclo.py:40-170`, `clothesservice.py:121-258` (fit; offset line 229), `260-350` (mask + delete group), `426-522` (`interpolate_weights`), `560-590` (custom `.mhw` weights) | Fit: `V = w0·a + w1·b + w2·c + offset ⊙ size`. Skip vertices whose reference index is out of range. Weights: Σ(human weight × ref weight) ÷ Σ(ref weights); drop below 0.001; `.mhw` replaces them. |
+| `modifiers.ts` | `data/targets/target.json` | Each category has `opposites` (decr/incr, left/right). Slider −1…0 uses the "negative" target at weight −v, 0…1 uses "positive" at v. MPFB code for this is in `ui/model/_modelsubpanels.py`, which I have not yet read in full. Phase 3. |
+| `face.ts` (Phase 6) | `faceservice.py` | Sum, clamp 0–1. Presets are our own data (Q4). |
+
+### Frame of reference for golden numbers
+
+MPFB loads `base.obj` with Blender's default axis conversion `(x, y, z) → (x, −z, y)`, scales the mesh by 0.1 (decimetres → metres) and then, with `feet_on_ground=True`, translates it up by the lowest **body** vertex (index < 13380) after the macro morph (`humanservice.py:1504-1570`, `objectservice.py:828-853, 898-925`). The golden exporter must write positions back into MH space (undo the swap) and record the feet offset, so the engine and the fixtures compare like with like. The engine has to recompute that offset after each body change.
+
+## 5. Open questions (plain English)
+
+**Blocking Phase 1**
+
+- **Q1 — Poses.** Only 41 CC0 poses exist (sitting 18, sports 23). Are you happy with 41, or do you want me to look for another CC0 source? I'd also like to confirm they land under "sitting" and "sports" in the Pose Library.
+- **Q2 — Expressions.** MPFB provides the 52 ARKit "face dials" but no ready-made faces. I would author five presets (neutral, smile, frown, surprised, eyes closed) by choosing dial values myself and checking them against MPFB renders. That breaks "port, never guess" a little, because the preset values are mine. Is that OK?
+- **Q3 — Ancestry (race) sliders.** MPFB does not make the three race sliders add up to 1; the default is 0.33 each (0.99 total). Do you want (a) exactly MPFB behaviour, hidden for now at the default as the brief says, or (b) a "mix" control that I design (not MPFB)? My recommendation is (a) until you decide how to present it.
+
+**Can wait**
+
+- **Q4 — GPL consequences.** "Release under GPL" means anyone can copy the code. I am not a lawyer. This is your decision and I've done what the brief asked.
+- **Q5 — Subrigs.** Some MakeHuman clothes carry their own mini-skeleton (`.mpfbskel` files). I plan to ignore them (clothes follow the body skeleton). I'll check the 15 current wardrobe items in Phase 4 and list any that need one.
+- **Q6 — Bone twist (roll).** Blender computes a bone's twist from its head, tail and a stored roll with its own formula, which isn't in MPFB. I plan to reproduce that known formula and prove it with the golden tests. If it fails, I'll stop and ask.
+- **Q7 — Skin influences per vertex.** Blender allows any number; the 3D library on the iPad uses up to 4. In `weights.game_engine.json`, **981 of 19,158 vertices (5.1%)** have 5–7 bones (962 have 5, 15 have 6, 4 have 7). Keeping the 4 strongest and renormalising would change those vertices slightly. I'll measure the visual error in Phase 2 and report before choosing.
+- **Q8 — Age in years.** If you want the age slider to show "years", I need a rule. MPFB has none; I'd keep the plain 0–1 slider.
+
+## 6. Pinned inputs
+
+| Input | URL | Size | sha256 |
+| --- | --- | --- | --- |
+| MPFB 2.0.18 zip | see `scripts/assets/README.md` | 46 MB | `c075b3e9b94b8e5556a5f03f4653602d02ea306de08126e8f55ed6dee28a2dad` (re-verified) |
+| MakeHuman system assets (CC0) | https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip | 281 MB | `b542127a8e25547c7c29c19f2d1d2adb9a664c80396ecd694095dbc8028a0107` |
+| Poses 01, sitting (CC0, 18 BVH) | https://files.makehumancommunity.org/asset_packs/poses01/poses01_cc0.zip | 1.2 MB | `67b1d14923adda85f371f81e1c529fcd058f975d0bf93848838e1a3860705b7d` |
+| Poses 02, sports (CC0, 23 BVH) | https://files.makehumancommunity.org/asset_packs/poses02/poses02_cc0.zip | 1.6 MB | `2ed179f1837f4ec405074084b616d2678aec337d9538e26e5b5d1261c7fba163` |
+| Faceunits 01 (CC0, 52 ARKit targets) | https://files.makehumancommunity.org/functional/faceunits01.zip | 0.26 MB | `d113107bd7eb59f3af4df6fc0ec29bfcc593f496d0b336aec14f086a80ce7146` |
+
+Clothes and hair packs (Shirts 01, Pants 01, Skirts 01, Suits 01, Hair 01, Shoes 01…) are on the same server as `https://files.makehumancommunity.org/asset_packs/<pack>/<pack>_cc0.zip`. They are only needed in Phase 4, and their sha256 values will be pinned when each is downloaded. The secondary mirror (`files2`) is for fallback only.
+
+The system-assets pack (281 MB) is large: the build will extract only the files it needs, and it never ships to users.
+
+Licence check: every pack above lists CC0 per asset on its MakeHuman page. CC-BY packs (Hair 02/03, Shirts 02/03, Pants 02/03, and others) are **not** used. Nothing is currently unclear, so nothing has been left out.
+
+## 7. What changed in the repo in Phase 0
+
+- `LICENSE` (full GPL-3.0 text), `"license": "GPL-3.0-or-later"` in `package.json`, a new `README.md`, and a licence section at the top of `CREDITS.md`.
+- Settings → About → "Source & Licences" now names the licence and links the public source (`github.com/sibunayy/RipplePose`).
+- This report.
+- The checks pass: typecheck clean, 614 unit tests pass. The e2e tests were not re-run (no browser installed in this session).
+
+## 8. Source header for ported files
+
+```ts
+/*
+ * Ported from MPFB 2 (GPL-3.0-or-later), © MakeHuman Community:
+ *   src/mpfb/<path>.py  (lines <a>-<b>)
+ * RipplePose is free software: you can redistribute it and/or modify it under the
+ * terms of the GNU General Public License as published by the Free Software
+ * Foundation, either version 3 of the License, or (at your option) any later version.
+ * It is distributed WITHOUT ANY WARRANTY; see the LICENSE file.
+ */
+```
+
+## 9. iPad test list (Phase 0)
+
+1. Open https://sibunayy.github.io/RipplePose/ once this branch is deployed (nothing else about the app should look different).
+2. Tap the gear → scroll to **About & Device Info** → open **Source & Licences**. You should see the licence sentence and a link to the GitHub page. The link should open the repository in a new tab.
+3. Close Settings and confirm posing, sliders and the library all work exactly as before.
+
+## 10. Phase 1 report — quick fix + foundations
+
+Owner's answers: Q1 41 poses is enough; Q2 author expression presets only if MakeHuman's own data can't supply them; Q3 copy MPFB's race behaviour exactly and keep the three ancestry sliders hidden at the MPFB default.
+
+### Done
+- **Gut slider removed.** Hidden from the Body panel; every old save loads with Gut neutral (0.5), whatever it stored (`src/doc/schema.ts`). The two stale unit tests and three e2e specs were updated.
+- **Pack pipeline (`scripts/mh-pack/`).** `sources.json` pins the MPFB zip and the later phases' packs (poses, face units, system assets) with sha256 and URL; `fetch.ts` downloads and verifies; `build.ts` writes `base.bin` (all 19,158 vertices, 18,486 quads, UVs, mirror table), `base.meta.json` (144 vertex groups, face groups), 1,258 per-target `.bin.gz` files, macro/target JSON, the rig and the skin weights (`.bin`), and a hashed `manifest.json`; `validate.ts` checks them. Output is 38 MB in total (targets are fetched lazily, never all at once). Builds are byte-identical (CI builds twice and diffs).
+- **Golden harness (`scripts/mh-golden/make_golden.py`).** Drives MPFB's own `HumanService` + `game_engine` rig and writes 30 cases (neutral; each main slider at 0 and 1; 10 extreme mixes; 3 seeded random) to `tests/golden/fixtures/` (5.6 MB gzip): all 19,158 morphed vertices, MPFB's target stack, and every bone's head, tail, roll and rest matrix. Output is byte-identical between runs.
+- **Golden tests (`tests/golden/`).** Fixtures are hash-checked; with `MH_PACK_DIR` set, the packed base mesh + targets, summed with MPFB's own stack, reproduce MPFB's body in all 30 cases. **Worst error 0.034 mm** (tolerance 0.1 mm), found in `x-baby-minweight`. The tolerances table from Part 7 is in `tests/golden/lib.ts`; failures print the worst vertex with both values.
+- **CI.** `check` now caches the pinned download, builds the packs twice, diffs, validates, runs the golden tests with `MH_PACK_DIR`, and uploads the pack as an artifact. A manual workflow `golden-regenerate.yml` regenerates fixtures and uploads them (it never commits).
+- **Windows paths gone.** `build-wardrobe.ts`, `build-animals.ts`, `build-props.ts` no longer contain `C:\Users\Nathan\…`; they require `SOURCE_DIR` and use the OS temp folder.
+
+### Not done / honest gaps
+- **Animal and prop sources are not pinned downloads.** Those scripts need hand-collected GLBs (Quaternius, Kenney, poly.pizza) and I don't hold the original files to hash. They now fail fast with a clear message. The wardrobe builder is retired in Phase 4 and its replacement will use the pinned CC0 packs. Say if you want me to pin the animal/prop downloads now.
+- **No engine yet,** so the golden tests prove the *data and file format*, not `macro.ts`. The stack-from-sliders check is Phase 2's first test.
+- **Joints, roll, garments, poses, expressions** have no fixtures yet beyond the bone data already in the 30 body cases.
+- **No perf numbers or screenshots** yet (nothing runs in the app). The perf panel and spec arrive with the engine in Phase 2.
+- Not run locally: the WebKit e2e projects (CI runs them).
+
+### New findings
+- **Race weights really are unnormalised** (supports your Q3 answer). My first random test cases had race weights adding up to 2.1, and MPFB produced a 0.18 m "baby". I normalised the random cases to add up to 1; the engine copies MPFB exactly and the sliders stay hidden at 0.33 each (sum 0.99).
+- The old app's neutral body used race 1/3 each; MPFB's default is 0.33 each. Phase 2 uses 0.33, so the new neutral differs from the old neutral by about 1%.
+- **Breast folder:** 216 macro files + 12 detail targets (corrects section 3, item 1).
+- Heights at the extremes (MPFB, young adult): min 1.30 m, max 2.37 m (neutral 1.66 m); tallest tested mix 2.43 m.
+- MakeHuman bodies are about 1.66 m tall at neutral, so the old app's "limbs never long enough" is the 8-morph approximation, not the data.
+
+### iPad test list
+1. Open the app → Selected → Body. The **Gut** slider is gone; Breast, Glutes, Weight, Muscle still work.
+2. Open an old project that used Gut (any saved figure): it opens with a normal belly and no errors.
+3. Nothing else should look different (the new body engine arrives in Phase 2).

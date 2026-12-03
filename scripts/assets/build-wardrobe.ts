@@ -3,9 +3,9 @@
  * (7 clothing + hat, 8 hairstyles) into public/models/clothing/ and public/models/hair/.
  *
  * Run: node scripts/assets/build-wardrobe.ts
- * Requires: extracted MakeHuman asset packs + hm08_base.obj in
- *   C:\Users\Nathan\AppData\Local\Temp\opencode\wardrobe-src\
- *   (or pass SOURCE_DIR=<path>).
+ * Requires: SOURCE_DIR=<folder> holding the extracted MakeHuman asset packs + hm08_base.obj.
+ * (This builder is retired in Phase 4 of the MakeHuman port; garments are then built from the
+ * pinned CC0 packs by scripts/mh-pack.)
  *
  * No Blender is used. The converter:
  *   1. Parses each MakeHuman .mhclo + .obj and evaluates the exact .mhclo barycentric
@@ -39,8 +39,13 @@ import * as THREE from 'three';
 const here = dirname(fileURLToPath(import.meta.url));
 const rootDir = resolve(here, '../..');
 const modelsDir = resolve(rootDir, 'public/models');
-const sourceDir =
-  process.env.SOURCE_DIR ?? 'C:\\Users\\Nathan\\AppData\\Local\\Temp\\opencode\\wardrobe-src';
+const sourceDir = process.env.SOURCE_DIR ?? '';
+if (!sourceDir) {
+  console.error(
+    'Set SOURCE_DIR=<folder holding the extracted MakeHuman asset packs and hm08_base.obj>. Where each source file comes from is listed in CREDITS.md.',
+  );
+  process.exit(2);
+}
 
 const MAX_TRIANGLES = 8000;
 const BASE_SKIN_CLEARANCE = 0.0075; // 7.5 mm baseline outward clearance on torso/legs

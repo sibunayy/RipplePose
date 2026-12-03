@@ -2,8 +2,7 @@
  * Builds the 4 Quaternius CC0 1.0 animal GLB assets and their .rig.json manifests into public/models/.
  *
  * Run: node scripts/assets/build-animals.ts
- * Requires: source GLBs in C:\Users\Nathan\AppData\Local\Temp\opencode\animals-inspect\
- *   (or pass SOURCE_DIR=<path>).
+ * Requires: SOURCE_DIR=<folder> holding the Quaternius source GLBs (see CREDITS.md).
  */
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -74,7 +73,13 @@ function vToTuple(v: THREE.Vector3): Vec3 {
 const here = dirname(fileURLToPath(import.meta.url));
 const rootDir = resolve(here, '../..');
 const modelsDir = resolve(rootDir, 'public/models');
-const sourceDir = process.env.SOURCE_DIR ?? 'C:\\Users\\Nathan\\AppData\\Local\\Temp\\opencode\\animals-inspect';
+const sourceDir = process.env.SOURCE_DIR ?? '';
+if (!sourceDir) {
+  console.error(
+    'Set SOURCE_DIR=<folder holding the Quaternius animal source GLBs>. Where each source file comes from is listed in CREDITS.md.',
+  );
+  process.exit(2);
+}
 
 // ============================================================================
 // Species Bone Mappings & Joint Limits
@@ -868,9 +873,7 @@ async function writeCompressedAsset(io: NodeIO, doc: Document, species: AnimalSp
   for (const anim of [...doc.getRoot().listAnimations()]) {
     anim.dispose();
   }
-  const workTmp = existsSync('C:\\Users\\Nathan\\AppData\\Local\\Temp\\opencode')
-    ? 'C:\\Users\\Nathan\\AppData\\Local\\Temp\\opencode'
-    : tmpdir();
+  const workTmp = tmpdir();
   const tmpRaw = resolve(workTmp, `ripplepose-animal-${species}-raw.glb`);
   const outGlb = resolve(modelsDir, `animal-${species}.glb`);
   const cliJs = resolve(rootDir, 'node_modules/@gltf-transform/cli/bin/cli.js');

@@ -1,8 +1,17 @@
 # Credits
 
+## Licence of RipplePose itself
+
+RipplePose is free software, released under the **GNU General Public License v3.0 or later** (`GPL-3.0-or-later`, see `LICENSE`). The full source is public at https://github.com/sibunayy/RipplePose and the app links to it from Settings → About → Source & Licences.
+
+- **Code ported from MPFB 2** (`makehumancommunity/mpfb2`, GPL-3.0-or-later, © MakeHuman Community) lives under `src/makehuman/` and `scripts/mh-pack/`. Every such file starts with a header naming the MPFB file(s) it was ported from.
+- **MakeHuman 1.x, makehuman2 and makehuman.js** are AGPL-3.0. Their code is **not** copied or translated; they are read only to understand file formats.
+- **Assets** (meshes, targets, rigs, weights, poses, clothes, hair) keep their own licences, listed below. The GPL covers RipplePose's code, not the artwork or the CC0 assets.
+- Any CC-BY asset must be credited here and on an in-app credits screen before it ships.
+
 | Asset | Source URL | Author | Licence | Used for |
 | ----- | ---------- | ------ | ------- | -------- |
-| Mannequin body: MakeHuman base mesh, macro targets and `game_engine` rig/weights (via MPFB 2.0.18) | http://static.makehumancommunity.org/mpfb.html (download: https://extensions.blender.org/add-ons/mpfb/) | MakeHuman Community (Joel Palmius et al.) | CC0 1.0 (assets; MPFB code GPL-3.0, build-time only, not shipped) | `public/models/mannequin.glb` and `mannequin.rig.json`, the posable body |
+| Mannequin body: MakeHuman base mesh, macro targets and `game_engine` rig/weights (via MPFB 2.0.18) | http://static.makehumancommunity.org/mpfb.html (download: https://extensions.blender.org/add-ons/mpfb/) | MakeHuman Community (Joel Palmius et al.) | CC0 1.0 (assets); MPFB code is GPL-3.0-or-later, which RipplePose now shares (see top of file) | `public/models/mannequin.glb` and `mannequin.rig.json`, the posable body |
 | Phase 3 scene assets: 22 procedural clay props and 8 procedural backdrops | — (built in-repo; no download) | RipplePose (original) | None — original in-repo procedural geometry, no external asset packs, zero third-party licence obligations | `src/scene/props.ts`, `src/scene/environments.ts` — swappable placeholders |
 | Cat (`public/models/animal-cat.glb`) — LowPoly Animated Animals (Animal Pack Vol. 2) | https://opengameart.org/content/animated-animales-low-poly / https://quaternius.com/ | Quaternius | CC0 1.0 Universal | Posable Cat figure (807 tris, 20 bones, meshopt compressed, matte materials) |
 | Bird / Eagle (`public/models/animal-bird.glb`) — LowPoly Animated Animals | https://quaternius.com/ | Quaternius | CC0 1.0 Universal | Posable Bird/Eagle figure (1,532 tris, 19 bones, meshopt compressed, matte materials) |

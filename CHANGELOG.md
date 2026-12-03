@@ -1,5 +1,44 @@
 # Changelog
 
+## MakeHuman port — Phase 1 (foundations)
+
+### What's new
+
+- **The Gut slider is gone.** It was really a lump on the chest. Old projects open with a normal belly. Real stomach controls come with the new body engine.
+- **Behind the scenes** (nothing else changes on screen yet):
+  - A reproducible "data pack" builder turns MakeHuman's official body data into small files the app can load a few at a time.
+  - A "golden reference" generator asks MakeHuman's Blender add-on (MPFB) what 30 different bodies should look like (neutral, every slider at both ends, 10 extreme mixes, 3 random ones). The new engine will be tested against these.
+  - Tests already confirm the packed data rebuilds all 30 bodies to within 0.034 mm of MPFB (limit: 0.1 mm).
+  - Build scripts no longer depend on files from a specific Windows computer.
+- **Report:** `docs/makehuman-port.md` section 10 has details, gaps and findings.
+
+### Try this on your iPad
+
+1. Open https://sibunayy.github.io/RipplePose/ → **Selected → Body**: Gut is gone; Breast, Glutes, Weight and Muscle still move the figure.
+2. Open a project you saved earlier: it should load normally.
+3. Nothing else should look different.
+
+## MakeHuman port — Phase 0 (research only, no body changes)
+
+### What's new
+
+- **RipplePose is now free software (GPL-3.0-or-later).** That lets the app reuse code from MPFB, the MakeHuman add-on for Blender. The full licence is in `LICENSE`, and **Settings → About & Device Info → Source & Licences** now names the licence and links the public source.
+- **Research report:** `docs/makehuman-port.md` lists what MPFB really does, which parts of the plan were confirmed, which were wrong, and the questions I need you to answer before Phase 1.
+- **Nothing about the figure, sliders, clothes or poses has changed yet.**
+
+### Things I found that differ from the plan
+
+- Only **41** CC0 poses exist (18 sitting, 23 sports), not 59+.
+- MakeHuman ships **no** ready-made face expressions; the five presets would be authored by me.
+- The brief's "up to 124 target files at once" is really **84–92**, which helps the download budget.
+
+### Try this on your iPad
+
+1. Open https://sibunayy.github.io/RipplePose/, tap the gear, and scroll to **About & Device Info**.
+2. Open **Source & Licences** and tap the GitHub link — it should open the public repository.
+3. Confirm the app otherwise looks and behaves exactly as before.
+4. Read `docs/makehuman-port.md` section 5 and answer Q1–Q3.
+
 ## Phase 12 — Clothing Fit Fix & Context-First Inspector
 
 ### What's new

@@ -1,0 +1,45 @@
+{
+  "_comment": "Pinned inputs for the MakeHuman pack pipeline. Every file is checked against its sha256 before use. 'phase' is the roadmap phase that first needs the file; `fetch.ts` downloads only the phases asked for.",
+  "sources": [
+    {
+      "id": "mpfb",
+      "phase": 1,
+      "file": "add-on-mpfb-v2.0.18.zip",
+      "url": "https://extensions.blender.org/download/sha256:c075b3e9b94b8e5556a5f03f4653602d02ea306de08126e8f55ed6dee28a2dad/add-on-mpfb-v2.0.18.zip?repository=%2Fapi%2Fv1%2Fextensions%2F&blender_version_min=4.2.0",
+      "sha256": "c075b3e9b94b8e5556a5f03f4653602d02ea306de08126e8f55ed6dee28a2dad",
+      "licence": "MPFB code GPL-3.0-or-later; bundled MakeHuman data CC0"
+    },
+    {
+      "id": "poses01",
+      "phase": 5,
+      "file": "poses01_cc0.zip",
+      "url": "https://files.makehumancommunity.org/asset_packs/poses01/poses01_cc0.zip",
+      "sha256": "67b1d14923adda85f371f81e1c529fcd058f975d0bf93848838e1a3860705b7d",
+      "licence": "CC0 (18 BVH sitting poses)"
+    },
+    {
+      "id": "poses02",
+      "phase": 5,
+      "file": "poses02_cc0.zip",
+      "url": "https://files.makehumancommunity.org/asset_packs/poses02/poses02_cc0.zip",
+      "sha256": "2ed179f1837f4ec405074084b616d2678aec337d9538e26e5b5d1261c7fba163",
+      "licence": "CC0 (23 BVH sports poses)"
+    },
+    {
+      "id": "faceunits01",
+      "phase": 6,
+      "file": "faceunits01.zip",
+      "url": "https://files.makehumancommunity.org/functional/faceunits01.zip",
+      "sha256": "d113107bd7eb59f3af4df6fc0ec29bfcc593f496d0b336aec14f086a80ce7146",
+      "licence": "CC0 (52 ARKit face units)"
+    },
+    {
+      "id": "system-assets",
+      "phase": 4,
+      "file": "makehuman_system_assets_cc0.zip",
+      "url": "https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip",
+      "sha256": "b542127a8e25547c7c29c19f2d1d2adb9a664c80396ecd694095dbc8028a0107",
+      "licence": "CC0 (fedora01, short02, long01, ponytail01, braid01 and more)"
+    }
+  ]
+}

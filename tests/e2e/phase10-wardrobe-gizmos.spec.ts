@@ -178,10 +178,7 @@ test('Body sliders: Breast, Gut, Glutes update doc and Body panel has no "Child"
   await breast.fill('0.85');
   await expect.poll(() => page.evaluate(() => window.__ripple!.getCharacter('char-1')!.body.breast)).toBeCloseTo(0.85, 2);
 
-  await gut.scrollIntoViewIfNeeded();
-  await expect(gut).toBeVisible();
-  await gut.fill('0.75');
-  await expect.poll(() => page.evaluate(() => window.__ripple!.getCharacter('char-1')!.body.gut)).toBeCloseTo(0.75, 2);
+  await expect(gut).toHaveCount(0); // Gut slider retired
 
   await glutes.scrollIntoViewIfNeeded();
   await expect(glutes).toBeVisible();

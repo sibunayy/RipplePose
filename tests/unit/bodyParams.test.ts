@@ -198,7 +198,7 @@ describe('breast & gut sculpt displacements', () => {
     expect(gutDisplacement(0, 1.01, 0.134, ANCHORS, 0)).toEqual([0, 0, 0]);
   });
 
-  it('legacy `bust` migrates cleanly onto `gut` and `breast` defaults to neutral', () => {
+  it('legacy `bust` no longer drives the retired gut sculpt: gut loads neutral, `breast` defaults to neutral', () => {
     const doc = createDefaultDoc();
     const char = characterIn(doc, 'char-1')!;
     // An old v6 save: `bust` present, no `breast`/`gut`.
@@ -217,12 +217,12 @@ describe('breast & gut sculpt displacements', () => {
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     const b = characterIn(r.doc, 'char-1')!.body;
-    expect(b.gut).toBe(0.8);
+    expect(b.gut).toBe(0.5); // retired slider: always neutral
     expect(b.breast).toBe(0.5); // default when missing
     expect(b.bust).toBeUndefined(); // deprecated field is not written back
   });
 
-  it('an explicit `gut` wins over a legacy `bust`', () => {
+  it('an explicit saved `gut` is ignored (the Gut slider is retired)', () => {
     const doc = createDefaultDoc();
     const char = characterIn(doc, 'char-1')!;
     char.body = {
@@ -240,6 +240,6 @@ describe('breast & gut sculpt displacements', () => {
     const r = parseSceneDoc(JSON.parse(JSON.stringify(doc)));
     expect(r.ok).toBe(true);
     if (!r.ok) return;
-    expect(characterIn(r.doc, 'char-1')!.body.gut).toBe(0.3);
+    expect(characterIn(r.doc, 'char-1')!.body.gut).toBe(0.5);
   });
 });

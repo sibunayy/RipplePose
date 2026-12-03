@@ -87,11 +87,6 @@ test('1. Unwarped draped clothing & anti-clip morph riding across outfits, body 
   await breast.fill('0.9');
   await expect.poll(() => page.evaluate(() => window.__ripple!.getCharacter('char-1')!.body.breast)).toBeCloseTo(0.9, 2);
 
-  const gut = page.getByTestId('slider-body-gut');
-  await gut.scrollIntoViewIfNeeded();
-  await gut.fill('0.85');
-  await expect.poll(() => page.evaluate(() => window.__ripple!.getCharacter('char-1')!.body.gut)).toBeCloseTo(0.85, 2);
-
   const weight = page.getByRole('slider', { name: 'Weight' });
   await weight.scrollIntoViewIfNeeded();
   await weight.fill('0.7');

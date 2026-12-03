@@ -16,10 +16,14 @@ Browser-based 3D posing studio (Vite + React + React Three Fiber + Three.js + Zu
 - `npm run build` — production build to `dist/`
 - `npm run validate:mannequin` — asserts the mannequin asset contract
 - `npm run validate:animals` — asserts all 4 CC0 animal GLB + rig.json contracts
+- `node scripts/mh-pack/build.ts <work-dir> <out-dir>` — build the MakeHuman data packs from the pinned MPFB zip (`npm run mh:build -- …`); `npm run validate:mh-pack -- <out-dir>` checks them; `MH_PACK_DIR=<out-dir> npm test` also runs the packed-targets golden tests. See `scripts/mh-pack/README.md`.
+- `scripts/mh-golden/make_golden.py` — regenerates the MPFB golden fixtures in `tests/golden/fixtures/` (needs `bpy`; manual CI workflow). See `scripts/mh-golden/README.md`.
 
 CI runs in parallel: `check` (`validate:mannequin` → `typecheck` → `test` → `build`) → 4 parallel `e2e` matrix jobs (`chromium-desktop`, `chromium-ipad`, `webkit-ipad`, `webkit-iphone`) + `soak` on `main` → `deploy`.
 
 ## Gotchas
+- The MakeHuman engine port is in progress: `docs/makehuman-port.md` is the plan + phase reports. Port MPFB exactly (cite file + lines); never guess. Tolerances in `tests/golden/lib.ts` must not be loosened.
+- `scripts/assets/build-{wardrobe,animals,props}.ts` need `SOURCE_DIR=<folder>` (no machine-specific defaults).
 - The app lives at the `/RipplePose/` subpath: Vite `base`, PWA `scope`, and `start_url` must all stay in sync. Local URL is `http://localhost:4173/RipplePose/`.
 - Version pins are load-bearing: `react`/`react-dom` `~19.3.1` (R3F 9.8 peer range is `>=19 <19.4`); `three`/`@types/three` `~0.187.0`; `@playwright/test` exactly `1.63.0` to match the CI container `mcr.microsoft.com/playwright:v1.63.0-noble`.
 - Playwright Chromium is installed locally (`npm run e2e` runs Desktop + iPad Chromium locally; run a single spec with `npx playwright test tests/e2e/<file>.spec.ts --trace off`).

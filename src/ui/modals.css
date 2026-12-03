@@ -286,6 +286,7 @@
   font: inherit;
   font-size: var(--fs-s);
   font-weight: 500;
+  text-decoration: none;
   cursor: pointer;
   white-space: nowrap;
   -webkit-tap-highlight-color: transparent;
