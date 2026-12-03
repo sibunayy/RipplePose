@@ -168,3 +168,54 @@ Owner's answers: Q1 41 poses is enough; Q2 author expression presets only if Mak
 1. Open the app → Selected → Body. The **Gut** slider is gone; Breast, Glutes, Weight, Muscle still work.
 2. Open an old project that used Gut (any saved figure): it opens with a normal belly and no errors.
 3. Nothing else should look different (the new body engine arrives in Phase 2).
+
+## 11. Phase 2 report — body engine
+
+### Done
+- **The figure is MakeHuman's own body.** `macro.ts` (targetservice.py 896-1111), `targets.ts` and `joints.ts` (rig fitting + Blender's `vec_roll_to_mat3_normalized`, armature.cc 2743-2870) run in a Web Worker (`engine.worker.ts`) behind `EngineCore`. `mesh.ts` builds the render mesh from MPFB's `body` + eye-helper face groups (13,524 vertices, 27,036 triangles) with the game_engine skin weights (top 4 per vertex, renormalised; 608 vertices trimmed, Q7 → Phase 5). `modifiers.ts` ports MPFB's detail modifiers (`_modelsubpanels.py` 236-259, 283-322); the only one in use so far is the buttocks volume that replaces the old Glutes sculpt.
+- **Main sliders, MakeHuman's full range:** gender, age, muscle, weight, height, proportions, breast size (cupsize) and breast firmness (shown while the figure leans female). Race stays hidden at MPFB's 0.33 each.
+- **Bone frames unchanged.** The skeleton follows Blender's glTF exporter convention like the old file did, so every saved pose, hand shape and joint limit keeps its meaning. Checked: with the old file's race weights the engine's skeleton equals the old one to 0.0007 mm / 0.024°.
+- **Old saves open (schema v7).** `src/doc/bodyMigration.ts`: sex → gender; age keeps 25 years at the young-adult point (v6 0.4 → 0.5, child end → MPFB 0.1313, the age the old child morph was built at); weight/muscle/height −1…1 → 0…1; breast → cupsize; gut dropped; glutes → the `buttocks/buttocks-volume-decr-incr` detail. Unit-tested, including a full v6 document.
+- **Removed:** the procedural breast/gut/glutes sculpts, the 8-morph mannequin from the app, its builder and `validate:mannequin`. The old file is kept at `scripts/assets/reference/mannequin-v6.glb`, unshipped, only for the legacy garments' build/validation (Phase 4 replaces them) and the joint-limit/IK tests.
+- **Kept:** anime/chibi/heroic as a bone-proportion layer on top of the engine body, VRM bone names, rotation-only posing.
+- **Loading:** targets are fetched lazily (`packLoader.ts`, cache-first, `?v=<sha>`), kept in an LRU cache in the worker (40 MB cap) and in Cache Storage for offline use; MPFB's default body's 8 targets plus the base files are precached by the service worker (13 files, **1.7 MB**). After each body the worker prefetches the neighbouring slider values. Requests are coalesced per frame; a request superseded before it is sent is dropped. Results come back as transferred buffers.
+- **Measuring:** `?perf` shows a small engine readout; `tests/e2e/makehuman-perf.spec.ts` drags all 8 sliders and attaches the numbers. CI builds the pack, installs it into the app and hands it to the e2e jobs.
+
+### Golden results (tolerances unchanged)
+| Check | Cases | Worst | Tolerance |
+| --- | --- | --- | --- |
+| Macro target stack = MPFB's | 30 | exact | exact |
+| Vertices (engine vs MPFB) | 30 | 0.034 mm (`x-baby-minweight`) | 0.1 mm |
+| Joint heads/tails | 30 | 0.021 mm | 0.5 mm |
+| Bone rotation (roll) | 30 | 0.25° (short bones at baby age: `ball_l`, `index_02_l`) | 0.5° |
+
+Comparison pictures (MPFB's body from Blender left, RipplePose right, tinted red where they differ by 0.1 mm — nothing is red): `docs/images/makehuman-phase2/` (regenerate with `tests/golden/screenshots.test.ts`).
+
+### Performance (Chromium, this container; WebKit iPad numbers come from the CI `webkit-ipad` run of the perf spec)
+| Budget | Target | Desktop | iPad (Chromium emulation) |
+| --- | --- | --- | --- |
+| Engine per slider change (median) | ≤ 8 ms | 1.9 ms | 1.9 ms |
+| Full rebuild (worst run) | ≤ 50 ms | 15.6 ms | 9.7 ms |
+| Main thread per new body (median) | ≤ 4 ms | 1.4 ms | 1.6 ms |
+| Main thread worst (first run, cold JIT) | | 15.8 ms | 8.7 ms |
+| Legacy garment refit (median) | | 0.4 ms | 0.5 ms |
+| First load (MakeHuman files) | ≤ 4 MB | 1.7 MB | 1.7 MB |
+| Engine start-up | | 129 ms | 156 ms |
+| Target cache after all sliders | ≤ 60 MB engine memory | 13.5 MB (164 targets) | 13.5 MB |
+
+### Not done / honest gaps
+- **Budgets on a real iPad are not measured yet.** CI's WebKit runs are on a Linux machine pretending to be an iPad. Please open `…/RipplePose/?perf` on your iPad and send me a screenshot of the readout after dragging a few sliders.
+- **Engine memory** is bounded by design (40 MB target cache + ~2 MB of working buffers) but not measured with a memory profiler.
+- **The worst main-thread time** is the first body after loading (about 9-16 ms here) before the browser has warmed up; later changes are 1-2 ms.
+- **Clothes and hair** are the old garments riding the new body (fitted to the neutral body, as before). They can poke through at extreme sliders; Phase 4 replaces them with MakeHuman's own garments.
+- The other detail sliders (face, torso, limbs) are wired in the engine but have no panel yet.
+
+### iPad test list
+1. Open https://sibunayy.github.io/RipplePose/ — a figure appears (first visit downloads about 2 MB of body data).
+2. **Selected → Body:** drag Gender, Age, Muscle, Weight, Height, Proportions and Breast size end to end. The body should change smoothly with no stutter; Age 0 is a baby, Age 1 is elderly.
+3. Set Gender towards Female: **Breast firmness** appears. Towards Male: it hides.
+4. Pose an arm, then change Weight: the pose stays.
+5. Try Anime, Chibi and Heroic styles: they still work on top of the new body.
+6. Open a project you saved before this update: the figure looks close to how it did (25-year-olds stay 25; glutes become MakeHuman's buttocks setting).
+7. Turn on Airplane mode after using the app once and reload: the figure still loads.
+8. Optional: open `https://sibunayy.github.io/RipplePose/?perf` and screenshot the black readout (bottom left) after dragging sliders.
