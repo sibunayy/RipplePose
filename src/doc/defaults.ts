@@ -19,6 +19,8 @@ export const DEFAULT_CLOTHING: ClothingConfig = {
   bottom: 'none',
   outer: 'none',
   color: '#4d5563',
+  shoes: 'none',
+  shoesColor: '#2e2a27',
 };
 
 export const DEFAULT_HAIR_COLOR = '#3a3430';

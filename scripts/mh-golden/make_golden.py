@@ -210,6 +210,60 @@ def run_sweep(out_dir, sections):
     print("sweep", len(cases), "cases", len(gz), "bytes")
 
 
+CLOTHES_BODIES = [
+    "neutral", "gender-0", "gender-1", "age-0", "age-1", "weight-1", "muscle-1", "height-1",
+    "x-old-female-maxweight-minmuscle", "x-male-maxheight-maxmuscle-maxweight",
+]
+
+
+def run_clothes(out_dir, assets_dir):
+    """Write clothes.json + clothes-<body>.f32.gz: every wardrobe item fitted by MPFB's own
+    HumanService.add_mhclo_asset (fit_clothes_to_human, delete groups, interpolate_weights) on 10
+    bodies. Per body: each item's vertex positions in the fixture frame. Once: each item's delete
+    group on the body and its bone weights (they do not depend on the body shape)."""
+    from bl_ext.user_default.mpfb.services.humanservice import HumanService
+    here = os.path.dirname(os.path.abspath(__file__))
+    with open(os.path.join(here, "..", "mh-clothes", "wardrobe.json")) as f:
+        wardrobe = json.load(f)
+    macros = dict(build_cases())
+    meta = {"mpfbVersion": MPFB_VERSION, "bodies": [], "items": []}
+    for body in CLOTHES_BODIES:
+        clear_scene()
+        basemesh = HumanService.create_human(feet_on_ground=True, scale=0.1, macro_detail_dict=macros[body])
+        armature = HumanService.add_builtin_rig(basemesh, RIG, import_weights=True)
+        flat = []
+        for item in wardrobe["items"]:
+            path = os.path.join(assets_dir, item["pack"], item["mhclo"])
+            atype = "Hair" if item["slot"] == "hair" else "Clothes"
+            clothes = HumanService.add_mhclo_asset(path, basemesh, asset_type=atype, subdiv_levels=0)
+            mw = clothes.matrix_world
+            coords = [yup(mw @ v.co) for v in clothes.data.vertices]
+            for c in coords:
+                flat.extend(c)
+            if body == "neutral":
+                groups = {g.index: g.name for g in clothes.vertex_groups}
+                weights = []
+                for v in clothes.data.vertices:
+                    weights.append(sorted([[groups[g.group], round(g.weight, 6)] for g in v.groups if g.weight > 0], key=lambda x: -x[1]))
+                name = os.path.basename(path).replace(".mhclo", "").replace(" ", "_")
+                dg = basemesh.vertex_groups.get("Delete." + name)
+                deleted = []
+                if dg is not None:
+                    deleted = [v.index for v in basemesh.data.vertices if any(g.group == dg.index for g in v.groups)]
+                meta["items"].append({"id": item["id"], "vertices": len(coords), "deleteVerts": deleted, "weights": weights})
+        raw = struct.pack("<%df" % len(flat), *flat)
+        gz = gzip.compress(raw, compresslevel=9, mtime=0)
+        fname = "clothes-%s.f32.gz" % body
+        with open(os.path.join(out_dir, fname), "wb") as f:
+            f.write(gz)
+        meta["bodies"].append({"name": body, "macro": macros[body], "file": fname,
+                               "sha256": hashlib.sha256(gz).hexdigest(), "bytes": len(gz)})
+        print("clothes", body, len(gz), "bytes")
+    with open(os.path.join(out_dir, "clothes.json"), "w") as f:
+        json.dump(meta, f, separators=(",", ":"))
+        f.write("\n")
+
+
 def enable_mpfb(zip_path):
     bpy.ops.extensions.package_install_files(filepath=zip_path, repo="user_default", enable_on_install=True)
     addon_utils.enable(ADDON, default_set=True)
@@ -315,6 +369,9 @@ def main():
     from bl_ext.user_default.mpfb.services.locationservice import LocationService
     with open(os.path.join(LocationService.get_mpfb_data("targets"), "target.json")) as f:
         sections = json.load(f)
+    if os.environ.get("GOLDEN_CLOTHES"):
+        run_clothes(out_dir, os.environ["GOLDEN_CLOTHES"])
+        return
     if os.environ.get("GOLDEN_SWEEP"):
         run_sweep(out_dir, sections)
         return

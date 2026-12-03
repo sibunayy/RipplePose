@@ -28,7 +28,7 @@ async function boot(page: Page, size?: { width: number; height: number }) {
     failedRequests.push(`${req.method()} ${req.url()} (${req.failure()?.errorText ?? 'failed'})`),
   );
   page.on('response', (res) => {
-    if (res.url().toLowerCase().includes('.glb')) {
+    if (res.url().toLowerCase().includes('.glb') || res.url().includes('/wardrobe/')) {
       glbs.push({ url: res.url(), status: res.status() });
     }
   });
@@ -65,8 +65,8 @@ test('1. Unwarped draped clothing & anti-clip morph riding across outfits, body 
   await expect
     .poll(() => page.evaluate(() => window.__ripple!.getCharacter('char-1')!.clothing))
     .toMatchObject({ top: 'tee', bottom: 'pants' });
-  await expect.poll(() => glbs.some((g) => g.url.includes('/clothing/tee.glb') && g.status === 200)).toBe(true);
-  await expect.poll(() => glbs.some((g) => g.url.includes('/clothing/pants.glb') && g.status === 200)).toBe(true);
+  await expect.poll(() => glbs.some((g) => g.url.includes('/wardrobe/tee.bin.gz') && g.status === 200)).toBe(true);
+  await expect.poll(() => glbs.some((g) => g.url.includes('/wardrobe/pants.bin.gz') && g.status === 200)).toBe(true);
 
   // Also test Jacket + Skirt draped GLBs load cleanly.
   await page.getByTestId('clothing-top-jacket').click();
@@ -74,8 +74,8 @@ test('1. Unwarped draped clothing & anti-clip morph riding across outfits, body 
   await expect
     .poll(() => page.evaluate(() => window.__ripple!.getCharacter('char-1')!.clothing))
     .toMatchObject({ top: 'jacket', bottom: 'skirt' });
-  await expect.poll(() => glbs.some((g) => g.url.includes('/clothing/jacket.glb') && g.status === 200)).toBe(true);
-  await expect.poll(() => glbs.some((g) => g.url.includes('/clothing/skirt.glb') && g.status === 200)).toBe(true);
+  await expect.poll(() => glbs.some((g) => g.url.includes('/wardrobe/jacket.bin.gz') && g.status === 200)).toBe(true);
+  await expect.poll(() => glbs.some((g) => g.url.includes('/wardrobe/skirt.bin.gz') && g.status === 200)).toBe(true);
 
   // Switch back to Tee + Pants and stress-test morph riding with Breast, Gut, Weight, and Muscle.
   await page.getByTestId('clothing-top-tee').click();
@@ -118,7 +118,7 @@ test('1. Unwarped draped clothing & anti-clip morph riding across outfits, body 
   expect(sanity.allFinite).toBe(true);
   expect(sanity.painted).toBeGreaterThan(500);
 
-  expect(glbs.some((g) => g.url.includes('/hair/') && g.status === 200)).toBe(true);
+  expect(glbs.some((g) => /\/wardrobe\/(short|medium|long|ponytail)-/.test(g.url) && g.status === 200)).toBe(true);
   expect(glbs.filter((g) => g.status !== 200)).toEqual([]);
   expect(failedRequests).toEqual([]);
   expect(errors).toEqual([]);

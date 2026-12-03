@@ -13,6 +13,7 @@ import type {
   BodyStyle,
   ClothingBottom,
   ClothingOuter,
+  ClothingShoes,
   ClothingTop,
   HairStyle,
 } from '../doc/types';
@@ -274,13 +275,30 @@ const CLOTHING_TOP_OPTIONS: { value: ClothingTop; label: string }[] = [
   { value: 'none', label: 'None' },
   { value: 'tee', label: 'Tee' },
   { value: 'sweater', label: 'Sweater' },
+  { value: 'polo', label: 'Polo' },
+  { value: 'tank', label: 'Tank' },
   { value: 'jacket', label: 'Jacket' },
 ];
 const CLOTHING_BOTTOM_OPTIONS: { value: ClothingBottom; label: string }[] = [
   { value: 'none', label: 'None' },
   { value: 'shorts', label: 'Shorts' },
   { value: 'pants', label: 'Pants' },
-  { value: 'skirt', label: 'Skirt' },
+  { value: 'cargo', label: 'Cargo' },
+  { value: 'skirt', label: 'Long Skirt' },
+  { value: 'tiered-skirt', label: 'Tiered Skirt' },
+];
+const CLOTHING_SHOES_OPTIONS: { value: ClothingShoes; label: string }[] = [
+  { value: 'none', label: 'Barefoot' },
+  { value: 'sneakers', label: 'Sneakers' },
+  { value: 'dress-shoes', label: 'Dress' },
+  { value: 'boots', label: 'Boots' },
+  { value: 'flats', label: 'Flats' },
+];
+const SHOE_SWATCHES = [
+  { color: '#2e2a27', label: 'Black' },
+  { color: '#6b4a32', label: 'Brown' },
+  { color: '#e9e6df', label: 'White' },
+  { color: '#2f3d5c', label: 'Navy' },
 ];
 const CLOTHING_OUTER_OPTIONS: { value: ClothingOuter; label: string }[] = [
   { value: 'none', label: 'None' },
@@ -496,6 +514,31 @@ function ClothingControls({ id }: { id: string }) {
         value={clothing.bottom}
         onChange={(bottom) => setClothingAction({ bottom }, id)}
       />
+      <ClothingSegment
+        label="Shoes"
+        testPrefix="shoes"
+        options={CLOTHING_SHOES_OPTIONS}
+        value={clothing.shoes ?? 'none'}
+        onChange={(shoes) => setClothingAction({ shoes }, id)}
+      />
+      {(clothing.shoes ?? 'none') !== 'none' && (
+        <div className="pose-chips" role="radiogroup" aria-label="Shoe colour" style={{ margin: 0 }}>
+          {SHOE_SWATCHES.map((sw, idx) => (
+            <button
+              key={sw.color}
+              type="button"
+              role="radio"
+              className="pose-chip"
+              aria-checked={(clothing.shoesColor ?? DEFAULT_CLOTHING.shoesColor) === sw.color}
+              data-testid={`shoes-color-${idx}`}
+              onClick={() => setClothingAction({ shoesColor: sw.color }, id)}
+            >
+              <span aria-hidden="true" style={{ width: 14, height: 14, borderRadius: 7, background: sw.color, boxShadow: 'inset 0 0 0 1px rgba(0,0,0,0.25)' }} />
+              <span style={{ marginLeft: 6 }}>{sw.label}</span>
+            </button>
+          ))}
+        </div>
+      )}
       <ClothingSegment
         label="Outer"
         testPrefix="outer"

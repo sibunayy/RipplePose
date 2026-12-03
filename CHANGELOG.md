@@ -1,5 +1,26 @@
 # Changelog
 
+## MakeHuman port — Phase 4 (clothes, shoes and hair)
+
+### What's new
+
+- **Clothes now fit like MakeHuman.** Every garment is fitted to your figure the same way MakeHuman's Blender add-on does it (checked on 10 bodies: within 0.2 mm, the limit is 0.5 mm), so they follow body sliders and poses closely.
+- **New pieces:** Polo, Tank top, Cargo pants, Tiered skirt.
+- **Shoes!** A new Shoes row: Sneakers, Dress shoes, Boots, Ballet flats, in 4 colours. Barefoot is the default and old projects open barefoot.
+- **Hair and the hat** are rebuilt the same way. "Long Messy" is a new hairstyle, because the old one wasn't free to use (its file said CC BY, not CC0).
+- **The body under clothes is hidden** like in MakeHuman, so skin doesn't poke through.
+- All 23 items are free (CC0) MakeHuman community assets, listed in CREDITS.md. They're saved for offline use.
+- Known limit: very long coats and skirts can be pierced by the legs in big kicks or strides (there's no cloth simulation).
+- Report: `docs/makehuman-port.md` section 13 and `docs/images/makehuman-phase4/`.
+
+### Try this on your iPad
+
+1. **Selected → Style → Clothes**: pick **Polo** + **Cargo**, then **Shoes → Sneakers**.
+2. Try **Boots**, **Dress**, **Flats** and a shoe colour; **Barefoot** takes them off.
+3. **Body**: drag Weight, Height and Gender end to end — clothes and shoes follow.
+4. **Pose → Library**: a sitting pose and an action pose — clothes bend with the body.
+5. **Style → Hair**: try every style, including the new Long Messy.
+
 ## MakeHuman port — Phase 3 (detail sliders)
 
 ### What's new

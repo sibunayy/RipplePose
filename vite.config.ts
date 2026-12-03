@@ -45,10 +45,10 @@ export default defineConfig({
         ],
       },
       workbox: {
-        // App shell (html, js, css, icons) plus the animals and wardrobe (models/clothing,
-        // models/hair) GLBs and their manifests, and the MakeHuman first-load files, so every
+        // App shell (html, js, css, icons) plus the animal GLBs, the MakeHuman wardrobe
+        // (models/wardrobe) and the manifests, and the MakeHuman first-load files, so every
         // built-in works offline.
-        globPatterns: ['**/*.{html,js,css,svg,png,webmanifest}', 'models/**/*.glb', 'models/**/*.json', 'hdri/*.hdr'],
+        globPatterns: ['**/*.{html,js,css,svg,png,webmanifest}', 'models/**/*.glb', 'models/**/*.json', 'models/wardrobe/*.bin.gz', 'hdri/*.hdr'],
         // The rest of the MakeHuman pack is cached by the engine worker as it is fetched.
         globIgnores: ['mh/**'],
         additionalManifestEntries: makeHumanPrecache(),

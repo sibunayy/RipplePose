@@ -1322,3 +1322,9 @@ export function disposeWardrobeGroup(group: THREE.Object3D): void {
     }
   });
 }
+
+/** Refits procedural glasses to the body's current head (base vs baked body positions). */
+export function refitGlassesWearable(glasses: THREE.SkinnedMesh, body: THREE.SkinnedMesh, bodyBasePositions?: Float32Array): void {
+  const deformed = body.geometry.getAttribute('position')?.array as Float32Array | undefined;
+  fitGlassesGeometry(glasses.geometry, getGlassesBaseGeometryData().positions, bodyBasePositions ?? deformed, deformed);
+}

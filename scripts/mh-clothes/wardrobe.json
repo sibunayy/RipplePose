@@ -1,0 +1,204 @@
+{
+ "comment": "RipplePose wardrobe: each item's MakeHuman source (.mhclo inside a pinned CC0 pack). Used only if the pack's json AND the file's own header both say CC0 (or the header says nothing).",
+ "packs": {
+  "makehuman_system_assets": {
+   "url": "https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip",
+   "sha256": "b542127a8e25547c7c29c19f2d1d2adb9a664c80396ecd694095dbc8028a0107",
+   "label": "MakeHuman system assets"
+  },
+  "shirts01": {
+   "url": "https://files.makehumancommunity.org/asset_packs/shirts01/shirts01_cc0.zip",
+   "sha256": "a5a723b0e84a109bb190fcfeac7f1de4138d875da3e30fe5b3340eac9f38bcd3",
+   "label": "Shirts 01"
+  },
+  "pants01": {
+   "url": "https://files.makehumancommunity.org/asset_packs/pants01/pants01_cc0.zip",
+   "sha256": "e4e0ec60db34f279be291a83cfd7b342a7c5cf09bb7676682a5f39f4f6ac4ad9",
+   "label": "Pants 01"
+  },
+  "skirts01": {
+   "url": "https://files.makehumancommunity.org/asset_packs/skirts01/skirts01_cc0.zip",
+   "sha256": "293fa0c15e28e8dcea8dfff20cae31aa4b0d1268a6e6ba0a53a92ebb0f36c882",
+   "label": "Skirts 01"
+  },
+  "suits01": {
+   "url": "https://files.makehumancommunity.org/asset_packs/suits01/suits01_cc0.zip",
+   "sha256": "2b1d8676f3863b188e9eea98c1d8f234543d54c440e791d92b819f8ee1861f19",
+   "label": "Suits 01"
+  },
+  "hair01": {
+   "url": "https://files.makehumancommunity.org/asset_packs/hair01/hair01_cc0.zip",
+   "sha256": "49445d69848a313ec41a9970f6a0fe4bcf925c9f1c6ef40a76f119c2e07940c9",
+   "label": "Hair 01"
+  },
+  "shoes01": {
+   "url": "https://files.makehumancommunity.org/asset_packs/shoes01/shoes01_cc0.zip",
+   "sha256": "ded3f70428505eabbf1f6d7b5f61196a7366ef20757103d276ad0ed336c35ada",
+   "label": "Shoes 01"
+  }
+ },
+ "items": [
+  {
+   "id": "tee",
+   "slot": "top",
+   "label": "Casual Tee",
+   "pack": "shirts01",
+   "mhclo": "clothes/toigo_basic_tucked_t-shirt/toigo_basic_tucked_t-shirt.mhclo"
+  },
+  {
+   "id": "sweater",
+   "slot": "top",
+   "label": "Fisherman Sweater",
+   "pack": "shirts01",
+   "mhclo": "clothes/toigo_fisherman_sweater/toigo_fisherman_sweater.mhclo"
+  },
+  {
+   "id": "jacket",
+   "slot": "top",
+   "label": "Tailored Jacket",
+   "pack": "suits01",
+   "mhclo": "clothes/toigo_male_suit_tie_and_jacket/toigo_male_suit_tie_and_jacket.mhclo",
+   "dropBelowY": 0.5
+  },
+  {
+   "id": "polo",
+   "slot": "top",
+   "label": "Polo Shirt",
+   "pack": "shirts01",
+   "mhclo": "clothes/namuhekam_male_polo_shirt/namuhekam_male_polo_shirt.mhclo"
+  },
+  {
+   "id": "tank",
+   "slot": "top",
+   "label": "Tank Top",
+   "pack": "shirts01",
+   "mhclo": "clothes/toigo_keyhole_tank_top/toigo_keyhole_tank_top.mhclo"
+  },
+  {
+   "id": "shorts",
+   "slot": "bottom",
+   "label": "Denim Shorts",
+   "pack": "pants01",
+   "mhclo": "clothes/cortu_jeans_shorts/cortu_jeans_shorts.mhclo"
+  },
+  {
+   "id": "pants",
+   "slot": "bottom",
+   "label": "Tailored Pants",
+   "pack": "pants01",
+   "mhclo": "clothes/toigo_wool_pants/toigo_wool_pants.mhclo"
+  },
+  {
+   "id": "cargo",
+   "slot": "bottom",
+   "label": "Cargo Pants",
+   "pack": "pants01",
+   "mhclo": "clothes/cortu_cargo_pants/cortu_cargo_pants.mhclo"
+  },
+  {
+   "id": "skirt",
+   "slot": "bottom",
+   "label": "Draped Skirt",
+   "pack": "skirts01",
+   "mhclo": "clothes/toigo_long_full_skirt/toigo_long_full_skirt.mhclo"
+  },
+  {
+   "id": "tiered-skirt",
+   "slot": "bottom",
+   "label": "Tiered Skirt",
+   "pack": "skirts01",
+   "mhclo": "clothes/toigo_tiered_skirt/toigo_tiered_skirt.mhclo"
+  },
+  {
+   "id": "dress-shoes",
+   "slot": "shoes",
+   "label": "Dress Shoes",
+   "pack": "makehuman_system_assets",
+   "mhclo": "clothes/shoes01/shoes01.mhclo"
+  },
+  {
+   "id": "boots",
+   "slot": "shoes",
+   "label": "Boots",
+   "pack": "makehuman_system_assets",
+   "mhclo": "clothes/shoes03/shoes03.mhclo"
+  },
+  {
+   "id": "sneakers",
+   "slot": "shoes",
+   "label": "Sneakers",
+   "pack": "makehuman_system_assets",
+   "mhclo": "clothes/shoes06/shoes06.mhclo"
+  },
+  {
+   "id": "flats",
+   "slot": "shoes",
+   "label": "Ballet Flats",
+   "pack": "shoes01",
+   "mhclo": "clothes/toigo_ballet_flats/toigo_ballet_flats.mhclo"
+  },
+  {
+   "id": "hat",
+   "slot": "hat",
+   "label": "Fedora Hat",
+   "pack": "makehuman_system_assets",
+   "mhclo": "clothes/fedora01/fedora01.mhclo"
+  },
+  {
+   "id": "short-clean",
+   "slot": "hair",
+   "label": "Short Clean",
+   "pack": "makehuman_system_assets",
+   "mhclo": "hair/short02/short02.mhclo"
+  },
+  {
+   "id": "short-messy",
+   "slot": "hair",
+   "label": "Short Messy",
+   "pack": "hair01",
+   "mhclo": "hair/cortu_short_messy_hair/cortu_short_messy_hair.mhclo"
+  },
+  {
+   "id": "medium-clean",
+   "slot": "hair",
+   "label": "Shoulder-Length Clean",
+   "pack": "hair01",
+   "mhclo": "hair/toigo_blunt_bob/toigo_blunt_bob.mhclo"
+  },
+  {
+   "id": "medium-messy",
+   "slot": "hair",
+   "label": "Shoulder-Length Messy",
+   "pack": "hair01",
+   "mhclo": "hair/cortu_shaggy_green_hair/cortu_shaggy_green_hair.mhclo"
+  },
+  {
+   "id": "long-clean",
+   "slot": "hair",
+   "label": "Long Clean",
+   "pack": "makehuman_system_assets",
+   "mhclo": "hair/long01/long01.mhclo"
+  },
+  {
+   "id": "long-messy",
+   "slot": "hair",
+   "label": "Long Messy",
+   "pack": "hair01",
+   "mhclo": "hair/culturalibre_hair_06/culturalibre_hair_06.mhclo"
+  },
+  {
+   "id": "ponytail-short",
+   "slot": "hair",
+   "label": "Short Ponytail",
+   "pack": "makehuman_system_assets",
+   "mhclo": "hair/ponytail01/ponytail01.mhclo"
+  },
+  {
+   "id": "ponytail-long",
+   "slot": "hair",
+   "label": "Long Braid",
+   "pack": "makehuman_system_assets",
+   "mhclo": "hair/braid01/braid01.mhclo"
+  }
+ ]
+}

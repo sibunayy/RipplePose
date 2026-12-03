@@ -21,6 +21,8 @@ export interface BodyShape {
   positions: Float32Array;
   normals: Float32Array;
   heads: Float32Array;
+  /** all 19,158 hm08 vertices in the same frame (garments hang off them); absent in old callers */
+  mhPositions?: Float32Array;
 }
 
 /** Read-only float copy of a skinned mesh's bind geometry; shared by every instance of it. */
@@ -394,6 +396,34 @@ function bake(
     mesh.bindMatrix.copy(mesh.matrixWorld);
     mesh.bindMatrixInverse.copy(mesh.matrixWorld).invert();
   }
+}
+
+/**
+ * Bakes another mesh's rest positions (same mesh space as the body, e.g. a fitted garment) under
+ * the body's last proportion pose, so garments follow the anime/chibi/heroic proportions exactly
+ * like the skin under them. `skinIndex` holds skeleton bone indices. Returns false before the
+ * body's first bake.
+ */
+export function bakeLikeBody(bind: BindData, src: Float32Array, skinIndex: ArrayLike<number>, skinWeight: ArrayLike<number>, out: Float32Array): boolean {
+  const st = states.get(bind);
+  if (!st || !st.key) return false;
+  const skin = st.skin;
+  for (let v = 0, o = 0; o < src.length; v++, o += 3) {
+    const x = src[o]!, y = src[o + 1]!, z = src[o + 2]!;
+    let sx = 0, sy = 0, sz = 0, wsum = 0;
+    for (let j = v * 4, je = j + 4; j < je; j++) {
+      const w = skinWeight[j]!;
+      if (!w) continue;
+      wsum += w;
+      const e = skin[skinIndex[j]!]!.elements;
+      sx += w * (e[0]! * x + e[4]! * y + e[8]! * z + e[12]!);
+      sy += w * (e[1]! * x + e[5]! * y + e[9]! * z + e[13]!);
+      sz += w * (e[2]! * x + e[6]! * y + e[10]! * z + e[14]!);
+    }
+    if (wsum > 0) (out[o] = sx / wsum), (out[o + 1] = sy / wsum), (out[o + 2] = sz / wsum);
+    else (out[o] = x), (out[o + 1] = y), (out[o + 2] = z);
+  }
+  return true;
 }
 
 /**

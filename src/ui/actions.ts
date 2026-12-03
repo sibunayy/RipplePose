@@ -338,6 +338,8 @@ export function applyClothingPresetAction(clothing: ClothingConfig, objectId?: s
       bottom: clothing.bottom,
       outer: clothing.outer,
       color: clothing.color ?? o.clothing?.color ?? DEFAULT_CLOTHING.color,
+      // presets are tops + bottoms; shoes stay as they are
+      ...(o.clothing?.shoes ? { shoes: o.clothing.shoes, shoesColor: o.clothing.shoesColor } : {}),
     };
   });
 }

@@ -6,11 +6,14 @@ export type Quat = [number, number, number, number];
 
 export type BodyStyle = 'realistic' | 'anime' | 'chibi' | 'heroic';
 
-export const CLOTHING_TOPS = ['none', 'tee', 'sweater', 'jacket'] as const;
+export const CLOTHING_TOPS = ['none', 'tee', 'sweater', 'jacket', 'polo', 'tank'] as const;
 export type ClothingTop = (typeof CLOTHING_TOPS)[number];
 
-export const CLOTHING_BOTTOMS = ['none', 'shorts', 'pants', 'skirt'] as const;
+export const CLOTHING_BOTTOMS = ['none', 'shorts', 'pants', 'cargo', 'skirt', 'tiered-skirt'] as const;
 export type ClothingBottom = (typeof CLOTHING_BOTTOMS)[number];
+
+export const CLOTHING_SHOES = ['none', 'sneakers', 'dress-shoes', 'boots', 'flats'] as const;
+export type ClothingShoes = (typeof CLOTHING_SHOES)[number];
 
 export const CLOTHING_OUTERS = ['none', 'cape'] as const;
 export type ClothingOuter = (typeof CLOTHING_OUTERS)[number];
@@ -20,6 +23,9 @@ export interface ClothingConfig {
   bottom: ClothingBottom;
   outer: ClothingOuter;
   color: string;
+  /** added in Phase 4 of the MakeHuman port; older saves have none */
+  shoes?: ClothingShoes;
+  shoesColor?: string;
 }
 
 export const HAIR_STYLES = [
