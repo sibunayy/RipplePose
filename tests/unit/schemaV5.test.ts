@@ -10,9 +10,9 @@ import { CURRENT_SCHEMA, parseLook, parseSceneDoc } from '../../src/doc/schema';
 
 describe('schema v5 — look & migrations', () => {
   it('creates v5 defaults with default look', () => {
-    expect(CURRENT_SCHEMA).toBe(6);
+    expect(CURRENT_SCHEMA).toBe(7);
     const doc = createDefaultDoc();
-    expect(doc.schemaVersion).toBe(6);
+    expect(doc.schemaVersion).toBe(7);
     expect(doc.look).toEqual(createDefaultLook());
   });
 
@@ -33,7 +33,7 @@ describe('schema v5 — look & migrations', () => {
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(r.migrated).toBe(true);
-    expect(r.doc.schemaVersion).toBe(6);
+    expect(r.doc.schemaVersion).toBe(7);
     expect(r.doc.look).toEqual(createDefaultLook());
     expect(r.doc.lighting).toEqual(v4.lighting);
     expect(r.doc.camera).toEqual(v4.camera);
@@ -53,7 +53,7 @@ describe('schema v5 — look & migrations', () => {
     expect(r3.ok).toBe(true);
     if (r3.ok) {
       expect(r3.migrated).toBe(true);
-      expect(r3.doc.schemaVersion).toBe(6);
+      expect(r3.doc.schemaVersion).toBe(7);
       expect(r3.doc.environment).toBe('street');
       expect(r3.doc.grid).toBe(false);
       expect(r3.doc.look).toEqual(createDefaultLook());
@@ -79,7 +79,7 @@ describe('schema v5 — look & migrations', () => {
     expect(r1.ok).toBe(true);
     if (r1.ok) {
       expect(r1.migrated).toBe(true);
-      expect(r1.doc.schemaVersion).toBe(6);
+      expect(r1.doc.schemaVersion).toBe(7);
       expect(r1.doc.look).toEqual(createDefaultLook());
     }
   });

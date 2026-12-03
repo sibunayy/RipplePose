@@ -13,9 +13,9 @@ import { useUi } from '../../src/ui/uiStore';
 
 describe('schema v4 — light & camera', () => {
   it('creates v4 defaults with studio-3point lighting and 33mm camera', () => {
-    expect(CURRENT_SCHEMA).toBe(6);
+    expect(CURRENT_SCHEMA).toBe(7);
     const doc = createDefaultSceneDoc();
-    expect(doc.schemaVersion).toBe(6);
+    expect(doc.schemaVersion).toBe(7);
     expect(doc).toEqual(createDefaultDoc());
     expect(doc.camera.focalLengthMm).toBe(33);
     expect(doc.camera.projection).toBe('perspective');
@@ -43,7 +43,7 @@ describe('schema v4 — light & camera', () => {
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(r.migrated).toBe(true);
-    expect(r.doc.schemaVersion).toBe(6);
+    expect(r.doc.schemaVersion).toBe(7);
     expect(r.doc.camera.focalLengthMm).toBe(33);
     expect((r.doc.camera as unknown as Record<string, unknown>).fovDeg).toBeUndefined();
     expect(r.doc.camera.projection).toBe('perspective');
@@ -176,7 +176,7 @@ describe('schema v4 — light & camera', () => {
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(r.migrated).toBe(true);
-    expect(r.doc.schemaVersion).toBe(6);
+    expect(r.doc.schemaVersion).toBe(7);
     expect(r.doc.camera.focalLengthMm).toBe(33);
     expect(r.doc.lighting.lights).toHaveLength(3);
   });

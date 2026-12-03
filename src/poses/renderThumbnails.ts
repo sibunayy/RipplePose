@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { createStore, get as idbGet, set as idbSet } from 'idb-keyval';
 import { applyBody, type RigManifest } from '../character/applyBody';
-import { createMannequinInstance, loadMannequinGltf, loadRigManifest, type MannequinInstance } from '../character/mannequinAsset';
+import { MANNEQUIN_RIG, createMannequinInstance, loadMannequin, type MannequinInstance } from '../character/mannequinAsset';
 import { DEFAULT_BODY, RELAXED_POSE } from '../doc/defaults';
 import type { Quat, Vec3 } from '../doc/types';
 import type { HumanBone } from '../rig/humanBones';
@@ -145,7 +145,8 @@ async function ensureContext(): Promise<RendererContext | null> {
   if (ctxFailed || typeof document === 'undefined') return null;
 
   try {
-    const [gltf, manifest] = await Promise.all([loadMannequinGltf(), loadRigManifest()]);
+    const engine = await loadMannequin();
+    const manifest = MANNEQUIN_RIG;
     const renderer = new THREE.WebGLRenderer({
       alpha: true,
       antialias: true,
@@ -170,7 +171,7 @@ async function ensureContext(): Promise<RendererContext | null> {
     const fillLight = new THREE.DirectionalLight(0xb8c8e0, 0.7);
     scene.add(keyLight, keyLight.target, rimLight, rimLight.target, fillLight, fillLight.target);
 
-    const inst = createMannequinInstance(gltf.scene, manifest);
+    const inst = createMannequinInstance(engine);
     (inst.mesh.material as THREE.MeshStandardMaterial).dispose();
     inst.mesh.material = new THREE.MeshStandardMaterial({
       color: '#68707d',

@@ -32,9 +32,9 @@ export const HAIR_SWATCHES = [
   { id: 'silver', label: 'Silver / Clay', color: '#c9cdd4' },
 ] as const;
 
-export function defaultHairForSex(sex: number): HairConfig {
+export function defaultHairForGender(gender: number): HairConfig {
   return {
-    style: sex < 0.4 ? 'medium-clean' : 'short-clean',
+    style: gender < 0.4 ? 'medium-clean' : 'short-clean',
     color: DEFAULT_HAIR_COLOR,
   };
 }
@@ -81,16 +81,18 @@ export const IDENTITY_ROTATION: Vec3 = [0, 0, 0];
 export const UNIT_SCALE: Vec3 = [1, 1, 1];
 
 export const DEFAULT_BODY: BodyParams = {
-  sex: 0.5,
-  age: 0.4,
-  weight: 0,
-  muscle: 0,
-  height: 0,
+  gender: 0.5,
+  age: 0.5,
+  muscle: 0.5,
+  weight: 0.5,
+  height: 0.5,
+  proportions: 0.5,
+  cupsize: 0.5,
+  firmness: 0.5,
+  details: {},
   headSize: 0,
   style: 'realistic',
   styleAmount: 0,
-  breast: 0.5,
-  gut: 0.5,
 };
 
 /**
@@ -248,7 +250,7 @@ export function createDefaultCharacter(
   name = 'Character 1',
   body: BodyParams = DEFAULT_BODY,
 ): CharacterObject {
-  const nextBody = { ...body };
+  const nextBody = { ...body, details: { ...body.details } };
   return {
     kind: 'character',
     id,
@@ -263,13 +265,13 @@ export function createDefaultCharacter(
     poseRootOffset: [0, 0, 0],
     pins: {},
     ikPoles: {},
-    hair: defaultHairForSex(nextBody.sex),
+    hair: defaultHairForGender(nextBody.gender),
   };
 }
 
 export function createDefaultDoc(): SceneDoc {
   return {
-    schemaVersion: 6,
+    schemaVersion: 7,
     objects: {
       'char-1': createDefaultCharacter('char-1', 'Character 1'),
     },

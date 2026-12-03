@@ -99,25 +99,24 @@ test('portrait drawer, Work/Preview toggle and Settings camera smoothing', async
   expect(errors).toEqual([]);
 });
 
-test('Body sex, breast, gut and glutes, clothing presets, and the six cat poses', async ({ page }) => {
+test('Body figure type and breast size, clothing presets, and the six cat poses', async ({ page }) => {
   const errors = await boot(page);
 
-  // #7: Figure type + Breast / Gut / Glutes.
+  // #7: Figure type + Breast size (MakeHuman's cupsize). Gut and Glutes sliders are retired.
   await openTab(page, 'body');
-  await page.getByTestId('body-sex-female').click();
-  await expect.poll(() => page.evaluate(() => window.__ripple!.getCharacter('char-1')!.body.sex)).toBe(0);
-  await page.getByTestId('body-sex-male').click();
-  await expect.poll(() => page.evaluate(() => window.__ripple!.getCharacter('char-1')!.body.sex)).toBe(1);
-  await page.getByTestId('body-sex-female').click();
-  await expect.poll(() => page.evaluate(() => window.__ripple!.getCharacter('char-1')!.body.sex)).toBe(0);
+  await page.getByTestId('body-gender-female').click();
+  await expect.poll(() => page.evaluate(() => window.__ripple!.getCharacter('char-1')!.body.gender)).toBe(0);
+  await page.getByTestId('body-gender-male').click();
+  await expect.poll(() => page.evaluate(() => window.__ripple!.getCharacter('char-1')!.body.gender)).toBe(1);
+  await page.getByTestId('body-gender-female').click();
+  await expect.poll(() => page.evaluate(() => window.__ripple!.getCharacter('char-1')!.body.gender)).toBe(0);
 
-  await page.getByTestId('slider-body-breast').scrollIntoViewIfNeeded();
-  await page.getByTestId('slider-body-breast').fill('0.8');
-  await expect.poll(() => page.evaluate(() => window.__ripple!.getCharacter('char-1')!.body.breast)).toBeCloseTo(0.8, 2);
-  await expect(page.getByTestId('slider-body-gut')).toHaveCount(0); // Gut slider retired
-  await page.getByTestId('slider-body-glutes').scrollIntoViewIfNeeded();
-  await page.getByTestId('slider-body-glutes').fill('0.2');
-  await expect.poll(() => page.evaluate(() => window.__ripple!.getCharacter('char-1')!.body.glutes)).toBeCloseTo(0.2, 2);
+  await page.getByTestId('slider-body-cupsize').scrollIntoViewIfNeeded();
+  await page.getByTestId('slider-body-cupsize').fill('0.8');
+  await expect.poll(() => page.evaluate(() => window.__ripple!.getCharacter('char-1')!.body.cupsize)).toBeCloseTo(0.8, 2);
+  await expect(page.getByTestId('slider-body-firmness')).toBeVisible(); // female figure: firmness offered
+  await expect(page.getByTestId('slider-body-gut')).toHaveCount(0);
+  await expect(page.getByTestId('slider-body-glutes')).toHaveCount(0);
 
   // QOL-6 / QOL-10: outfit preset + swatch inside Selected -> Style -> Clothes.
   await openStyleSubTab(page, 'clothes');

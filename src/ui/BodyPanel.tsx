@@ -6,7 +6,7 @@ import {
   DEFAULT_CLOTHING,
   DEFAULT_WEARABLES,
   HAIR_SWATCHES,
-  defaultHairForSex,
+  defaultHairForGender,
 } from '../doc/defaults';
 import type {
   BodyParams,
@@ -55,7 +55,7 @@ const STYLE_SUB_TABS: readonly { id: StyleSubTab; label: string; testId: string 
   { id: 'wearables', label: 'Wearables', testId: 'subtab-wearables' },
 ];
 
-type NumKey = Exclude<keyof BodyParams, 'style'>;
+type NumKey = Exclude<keyof BodyParams, 'style' | 'details'>;
 
 interface SliderSpec {
   key: NumKey;
@@ -65,23 +65,39 @@ interface SliderSpec {
   fallback?: number;
   testId?: string;
   ends?: [string, string];
+  /** shown only when this returns true for the current body */
+  when?: (b: BodyParams) => boolean;
 }
 
-const FIGURE_TYPES: { id: 'female' | 'neutral' | 'male'; label: string; sex: number }[] = [
-  { id: 'female', label: 'Female', sex: 0 },
-  { id: 'neutral', label: 'Neutral', sex: 0.5 },
-  { id: 'male', label: 'Male', sex: 1 },
+const FIGURE_TYPES: { id: 'female' | 'neutral' | 'male'; label: string; gender: number }[] = [
+  { id: 'female', label: 'Female', gender: 0 },
+  { id: 'neutral', label: 'Neutral', gender: 0.5 },
+  { id: 'male', label: 'Male', gender: 1 },
 ];
 
+/**
+ * MakeHuman's main (macro) sliders with their full 0…1 range, like MPFB's Model panel. Breast
+ * firmness is only offered while the figure leans female.
+ */
 const SLIDERS: SliderSpec[] = [
-  { key: 'age', label: 'Age', min: 0, max: 1, testId: 'slider-body-age', ends: ['Young', 'Mature'] },
-  { key: 'weight', label: 'Weight', min: -1, max: 1 },
-  { key: 'muscle', label: 'Muscle', min: -1, max: 1 },
-  { key: 'breast', label: 'Breast', min: 0, max: 1, fallback: 0.5, testId: 'slider-body-breast', ends: ['Small', 'Full'] },
-  { key: 'glutes', label: 'Glutes', min: 0, max: 1, fallback: 0.5, testId: 'slider-body-glutes', ends: ['Slim', 'Full'] },
-  { key: 'height', label: 'Height', min: -1, max: 1 },
-  { key: 'headSize', label: 'Head size', min: -1, max: 1 },
+  { key: 'gender', label: 'Gender', min: 0, max: 1, testId: 'slider-body-gender', ends: ['Female', 'Male'] },
+  { key: 'age', label: 'Age', min: 0, max: 1, testId: 'slider-body-age', ends: ['Baby', 'Old'] },
+  { key: 'muscle', label: 'Muscle', min: 0, max: 1, testId: 'slider-body-muscle', ends: ['Minimum', 'Maximum'] },
+  { key: 'weight', label: 'Weight', min: 0, max: 1, testId: 'slider-body-weight', ends: ['Minimum', 'Maximum'] },
+  { key: 'height', label: 'Height', min: 0, max: 1, testId: 'slider-body-height', ends: ['Short', 'Tall'] },
+  { key: 'proportions', label: 'Proportions', min: 0, max: 1, testId: 'slider-body-proportions', ends: ['Uncommon', 'Ideal'] },
+  { key: 'cupsize', label: 'Breast size', min: 0, max: 1, testId: 'slider-body-cupsize', ends: ['Small', 'Large'] },
+  {
+    key: 'firmness',
+    label: 'Breast firmness',
+    min: 0,
+    max: 1,
+    testId: 'slider-body-firmness',
+    ends: ['Soft', 'Firm'],
+    when: (b) => b.gender < 0.5,
+  },
 ];
+const HEAD_SIZE: SliderSpec = { key: 'headSize', label: 'Head size', min: -1, max: 1, testId: 'slider-body-headsize' };
 const STYLE_AMOUNT: SliderSpec = { key: 'styleAmount', label: 'Style strength', min: 0, max: 1 };
 
 const STYLES: { value: BodyStyle; label: string }[] = [
@@ -118,7 +134,7 @@ function setBody<K extends keyof BodyParams>(id: string, key: K, value: BodyPara
 function resetBodyAction(id: string): void {
   useScene.getState().edit((d) => {
     const o = characterIn(d, id);
-    if (o) o.body = { ...DEFAULT_BODY };
+    if (o) o.body = { ...DEFAULT_BODY, details: {} };
   });
 }
 
@@ -131,7 +147,7 @@ function format(spec: SliderSpec, v: number): string {
 const DOUBLE_TAP_MS = 350;
 
 function BodySlider({ id, spec }: { id: string; spec: SliderSpec }) {
-  const fallback = DEFAULT_BODY[spec.key] ?? spec.fallback ?? 0;
+  const fallback = spec.fallback ?? DEFAULT_BODY[spec.key];
   const value = useScene((s) => characterIn(s.doc, id)?.body[spec.key] ?? fallback);
   const inputId = useId();
   const dragging = useRef(false);
@@ -232,15 +248,15 @@ function BodySlider({ id, spec }: { id: string; spec: SliderSpec }) {
 }
 
 function FigureTypeControl({ id }: { id: string }) {
-  const sex = useScene((s) => characterIn(s.doc, id)?.body.sex ?? DEFAULT_BODY.sex);
+  const gender = useScene((s) => characterIn(s.doc, id)?.body.gender ?? DEFAULT_BODY.gender);
   const labelId = useId();
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
-  const activeId: 'female' | 'neutral' | 'male' = sex <= 0.25 ? 'female' : sex >= 0.75 ? 'male' : 'neutral';
+  const activeId: 'female' | 'neutral' | 'male' = gender <= 0.25 ? 'female' : gender >= 0.75 ? 'male' : 'neutral';
   const current = FIGURE_TYPES.findIndex((f) => f.id === activeId);
   const choose = (i: number) => {
     const idx = (i + FIGURE_TYPES.length) % FIGURE_TYPES.length;
     const next = FIGURE_TYPES[idx]!;
-    setBody(id, 'sex', next.sex);
+    setBody(id, 'gender', next.gender);
     refs.current[idx]?.focus();
   };
   return (
@@ -276,8 +292,8 @@ function FigureTypeControl({ id }: { id: string }) {
             aria-label={f.label}
             tabIndex={f.id === activeId ? 0 : -1}
             className="segment"
-            data-testid={`body-sex-${f.id}`}
-            onClick={() => setBody(id, 'sex', f.sex)}
+            data-testid={`body-gender-${f.id}`}
+            onClick={() => setBody(id, 'gender', f.gender)}
           >
             {f.label}
           </button>
@@ -375,8 +391,8 @@ const shortPresetLabel = (label: string) => label.replace(/\s*\(.*\)\s*$/, '');
 
 function HairControls({ id }: { id: string }) {
   const storedHair = useScene((s) => characterIn(s.doc, id)?.hair);
-  const sex = useScene((s) => characterIn(s.doc, id)?.body.sex ?? DEFAULT_BODY.sex);
-  const hair = storedHair ?? defaultHairForSex(sex);
+  const gender = useScene((s) => characterIn(s.doc, id)?.body.gender ?? DEFAULT_BODY.gender);
+  const hair = storedHair ?? defaultHairForGender(gender);
   const colorLabelId = useId();
   const activeColor = hair.color.toLowerCase();
 
@@ -743,6 +759,7 @@ export function BodyControls({ mode = 'shape' }: { mode?: BodyPanelMode }) {
             <FigureTypeControl id={id} />
             <StyleControl id={id} />
             {obj.body.style !== 'realistic' && <BodySlider id={id} spec={STYLE_AMOUNT} />}
+            <BodySlider id={id} spec={HEAD_SIZE} />
           </div>
 
           <div className="studio-card rp-card" style={{ marginTop: 0, padding: '0 12px', gap: 0 }}>
@@ -762,7 +779,7 @@ export function BodyControls({ mode = 'shape' }: { mode?: BodyPanelMode }) {
                 </button>
               }
             >
-              {SLIDERS.map((spec) => (
+              {SLIDERS.filter((spec) => !spec.when || spec.when(obj.body)).map((spec) => (
                 <BodySlider key={spec.key} id={id} spec={spec} />
               ))}
               <p className="panel-hint" style={{ margin: 0 }}>

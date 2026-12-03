@@ -1,5 +1,29 @@
 # Changelog
 
+## MakeHuman port — Phase 2 (new body engine)
+
+### What's new
+
+- **The figure is now MakeHuman's real body.** Instead of blending 8 pre-made shapes, the app builds the body from MakeHuman's own data, the same way the Blender add-on does (checked against it on 30 bodies: within 0.034 mm, the limit is 0.1 mm).
+- **New Body sliders with MakeHuman's full range:** Gender, Age (baby to elderly), Muscle, Weight, Height, Proportions, Breast size, and Breast firmness (shown when the figure leans female). The old Breast and Glutes sliders are replaced; Gut stays gone.
+- **Your projects still open.** Old bodies are converted: same age, same build; Glutes becomes MakeHuman's buttocks setting.
+- **Styles still work:** Anime, Chibi and Heroic now stretch the new body's bones.
+- **Poses, hand shapes and joint limits are unchanged** — the skeleton is the same.
+- **Works offline:** the starting body comes with the app; other bodies are saved on the device once used.
+- **Speed:** a slider change takes about 2 ms to compute, off the main screen thread, so dragging stays smooth.
+- Clothes and hair are still the old ones, fitted to the new body; MakeHuman's own clothes come in Phase 4.
+- Report with numbers and before/after pictures: `docs/makehuman-port.md` section 11 and `docs/images/makehuman-phase2/`.
+
+### Try this on your iPad
+
+1. Open https://sibunayy.github.io/RipplePose/ → **Selected → Body** and drag each slider end to end. It should feel smooth.
+2. Slide Gender towards Female: **Breast firmness** appears.
+3. Pose an arm, then change Weight: the pose stays put.
+4. Try Anime, Chibi and Heroic.
+5. Open a project saved before this update: it should look close to before.
+6. Use the app once, turn on Airplane mode, reload: the figure still appears.
+7. Optional: open https://sibunayy.github.io/RipplePose/?perf, drag a few sliders and send me a screenshot of the readout in the bottom-left corner.
+
 ## MakeHuman port — Phase 1 (foundations)
 
 ### What's new

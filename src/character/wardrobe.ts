@@ -4,7 +4,7 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import type { ClothingBottom, ClothingOuter, ClothingTop, HairStyle } from '../doc/types';
 import { DEFAULT_HAIR_COLOR, DEFAULT_WEARABLES } from '../doc/defaults';
 import { buildCapeMesh, refitCapeMesh } from './clothing';
-import { prepareMannequinSource } from './mannequinAsset';
+import { prepareSkinnedSource } from './dequantize';
 
 export type WardrobeSlot = 'top' | 'bottom' | 'outer' | 'hair' | 'hat' | 'glasses';
 export type WardrobeCategory = 'clothing' | 'hair';
@@ -143,7 +143,7 @@ function extractWardrobeAsset(
   id: string,
 ): WardrobeAssetData {
   scene.updateMatrixWorld(true);
-  prepareMannequinSource(scene);
+  prepareSkinnedSource(scene);
 
   let mesh: THREE.SkinnedMesh | undefined;
   scene.traverse((o) => {

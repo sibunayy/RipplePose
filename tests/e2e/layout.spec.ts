@@ -39,13 +39,13 @@ test('Ctrl+Z / Ctrl+Shift+Z undo and redo a slider change', async ({ page, isMob
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('ArrowRight');
   const changed = (await body(page)).weight;
-  expect(changed).toBeGreaterThan(0);
+  expect(changed).toBeGreaterThan(0.5);
   // Each key press is its own step: one undo leaves the first one.
   await page.keyboard.press('ControlOrMeta+z');
-  await expect.poll(async () => (await body(page)).weight).toBeGreaterThan(0);
+  await expect.poll(async () => (await body(page)).weight).toBeGreaterThan(0.5);
   await expect.poll(async () => (await body(page)).weight).toBeLessThan(changed);
   await page.keyboard.press('ControlOrMeta+z');
-  await expect.poll(async () => (await body(page)).weight).toBe(0);
+  await expect.poll(async () => (await body(page)).weight).toBe(0.5);
   await page.keyboard.press('ControlOrMeta+Shift+z');
   await page.keyboard.press('Control+y');
   await expect.poll(async () => (await body(page)).weight).toBeCloseTo(changed);
@@ -237,19 +237,19 @@ test('slider drag is one undo step', async ({ page }) => {
   await slider.scrollIntoViewIfNeeded();
   const b = (await slider.boundingBox())!;
   const y = b.y + b.height / 2;
-  const x0 = b.x + b.width / 2; // weight 0 sits mid-track, under the thumb
+  const x0 = b.x + b.width / 2; // the default weight (0.5) sits mid-track, under the thumb
   await page.mouse.move(x0, y);
   await page.mouse.down();
   for (let i = 1; i <= 8; i++) await page.mouse.move(x0 + i * 10, y);
   await page.mouse.up();
   const dragged = (await body(page)).weight;
-  expect(dragged).toBeGreaterThan(0.1);
+  expect(dragged).toBeGreaterThan(0.6);
   // The live value is shown beside the label.
-  await expect(page.getByTestId('value-weight')).toHaveText(`+${Math.round(dragged * 100)}`);
+  await expect(page.getByTestId('value-weight')).toHaveText(String(Math.round(dragged * 100)));
 
   const undo = page.getByRole('button', { name: 'Undo', exact: true });
   await undo.click();
-  await expect.poll(async () => (await body(page)).weight).toBe(0);
+  await expect.poll(async () => (await body(page)).weight).toBe(0.5);
   await expect(undo).toBeDisabled();
   await page.getByRole('button', { name: 'Redo', exact: true }).click();
   await expect.poll(async () => (await body(page)).weight).toBeCloseTo(dragged);
@@ -259,12 +259,12 @@ test('slider drag is one undo step', async ({ page }) => {
 test('double-tap a slider label resets it in one undo step', async ({ page }) => {
   const errors = await boot(page);
   await openBody(page);
-  await page.getByRole('slider', { name: 'Height' }).fill('0.5');
-  await expect.poll(async () => (await body(page)).height).toBeCloseTo(0.5);
+  await page.getByRole('slider', { name: 'Height' }).fill('0.8');
+  await expect.poll(async () => (await body(page)).height).toBeCloseTo(0.8);
   await page.getByText('Height', { exact: true }).dblclick();
-  await expect.poll(async () => (await body(page)).height).toBe(0);
+  await expect.poll(async () => (await body(page)).height).toBe(0.5);
   await page.evaluate(() => window.__ripple!.undo());
-  await expect.poll(async () => (await body(page)).height).toBeCloseTo(0.5);
+  await expect.poll(async () => (await body(page)).height).toBeCloseTo(0.8);
   expect(errors).toEqual([]);
 });
 

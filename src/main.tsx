@@ -8,6 +8,7 @@ import { useScene } from './store/sceneStore';
 import { initTheme } from './platform/theme';
 import { registerPwa } from './platform/pwa';
 import { installTestHooks } from './testHooks';
+import { MakeHumanPerfPanel, showMakeHumanPerf } from './ui/MakeHumanPerfPanel';
 import { Notice } from './ui/Notice';
 import { notify } from './ui/notify';
 
@@ -32,6 +33,7 @@ async function boot() {
     <StrictMode>
       <App />
       <Notice />
+      {showMakeHumanPerf() && <MakeHumanPerfPanel />}
     </StrictMode>,
   );
 

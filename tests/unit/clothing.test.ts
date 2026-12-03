@@ -28,7 +28,7 @@ import {
   DEFAULT_CLOTHING,
   DEFAULT_HAIR_COLOR,
   DEFAULT_WEARABLES,
-  defaultHairForSex,
+  defaultHairForGender,
   HAIR_SWATCHES,
 } from '../../src/doc/defaults';
 import { parseSceneDoc } from '../../src/doc/schema';
@@ -188,14 +188,14 @@ describe('wardrobe schema, defaults & hair QOL-9/QOL-10', () => {
     });
   });
 
-  it('defaults hair to medium-clean for Female (sex < 0.4) and short-clean for Neutral/Male (sex >= 0.4)', () => {
-    expect(defaultHairForSex(0)).toEqual({ style: 'medium-clean', color: DEFAULT_HAIR_COLOR });
-    expect(defaultHairForSex(0.39)).toEqual({ style: 'medium-clean', color: DEFAULT_HAIR_COLOR });
-    expect(defaultHairForSex(0.4)).toEqual({ style: 'short-clean', color: DEFAULT_HAIR_COLOR });
-    expect(defaultHairForSex(0.5)).toEqual({ style: 'short-clean', color: DEFAULT_HAIR_COLOR });
-    expect(defaultHairForSex(1)).toEqual({ style: 'short-clean', color: DEFAULT_HAIR_COLOR });
+  it('defaults hair to medium-clean for Female (gender < 0.4) and short-clean for Neutral/Male (gender >= 0.4)', () => {
+    expect(defaultHairForGender(0)).toEqual({ style: 'medium-clean', color: DEFAULT_HAIR_COLOR });
+    expect(defaultHairForGender(0.39)).toEqual({ style: 'medium-clean', color: DEFAULT_HAIR_COLOR });
+    expect(defaultHairForGender(0.4)).toEqual({ style: 'short-clean', color: DEFAULT_HAIR_COLOR });
+    expect(defaultHairForGender(0.5)).toEqual({ style: 'short-clean', color: DEFAULT_HAIR_COLOR });
+    expect(defaultHairForGender(1)).toEqual({ style: 'short-clean', color: DEFAULT_HAIR_COLOR });
 
-    const femaleChar = createDefaultCharacter('char-f', 'Female', { ...DEFAULT_BODY, sex: 0 });
+    const femaleChar = createDefaultCharacter('char-f', 'Female', { ...DEFAULT_BODY, gender: 0 });
     expect(femaleChar.hair).toEqual({ style: 'medium-clean', color: DEFAULT_HAIR_COLOR });
 
     const defaultDoc = createDefaultDoc();
@@ -209,7 +209,7 @@ describe('wardrobe schema, defaults & hair QOL-9/QOL-10', () => {
     const doc = createDefaultDoc();
     const rawNoHair = JSON.parse(JSON.stringify(doc));
     delete rawNoHair.objects['char-1'].hair;
-    rawNoHair.objects['char-1'].body.sex = 0;
+    rawNoHair.objects['char-1'].body.gender = 0;
 
     const parsedFemale = parseSceneDoc(rawNoHair);
     expect(parsedFemale.ok).toBe(true);
@@ -254,7 +254,7 @@ describe('wardrobe schema, defaults & hair QOL-9/QOL-10', () => {
     expect(parsedV5.ok).toBe(true);
     expect(parsedV5.ok && parsedV5.migrated).toBe(true);
     if (parsedV5.ok) {
-      expect(parsedV5.doc.schemaVersion).toBe(6);
+      expect(parsedV5.doc.schemaVersion).toBe(7);
       expect(characterIn(parsedV5.doc, 'char-1')?.hair).toEqual({
         style: 'short-clean',
         color: DEFAULT_HAIR_COLOR,
@@ -576,7 +576,7 @@ describe('built wardrobe GLB contracts on disk (unquantized metric + region-lock
       .registerDependencies({ 'meshopt.decoder': MeshoptDecoder });
 
     const modelsDir = path.resolve(process.cwd(), 'public/models');
-    const mannequinDoc = await io.read(path.join(modelsDir, 'mannequin.glb'));
+    const mannequinDoc = await io.read(path.resolve(process.cwd(), 'scripts/assets/reference/mannequin-v6.glb'));
     const mannequinSkin = mannequinDoc.getRoot().listSkins()[0]!;
     const jointNames = mannequinSkin.listJoints().map((j) => j.getName());
     const jIdx = (name: string) => jointNames.indexOf(name);

@@ -53,7 +53,7 @@ function objectSubtitle(obj: SceneObject, memberCount: number): string {
       if (obj.customAsset) {
         return obj.customAsset.originalFilename.replace(/\.[^.]+$/, '') || 'Custom Figure';
       }
-      const sex = obj.body.sex <= 0.25 ? 'Female' : obj.body.sex >= 0.75 ? 'Male' : 'Neutral';
+      const sex = obj.body.gender <= 0.25 ? 'Female' : obj.body.gender >= 0.75 ? 'Male' : 'Neutral';
       const style = obj.body.style.charAt(0).toUpperCase() + obj.body.style.slice(1);
       return `${sex} · ${style}`;
     }

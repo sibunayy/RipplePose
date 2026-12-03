@@ -178,7 +178,8 @@ export function CustomCharacter({ objectId }: { objectId: string }) {
     }
   }, [objectId, loaded, failed, parentChainKey]);
 
-  const heightScale = body ? 1 + 0.15 * THREE.MathUtils.clamp(body.height, -1, 1) : 1;
+  // Custom figures keep a plain scale: 0…1 maps to the old −15%…+15% (v6 −1…1 → v7 (h + 1) / 2).
+  const heightScale = body ? 1 + 0.3 * (THREE.MathUtils.clamp(body.height, 0, 1) - 0.5) : 1;
 
   useEffect(() => {
     if (!loaded) return;

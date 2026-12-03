@@ -39,6 +39,8 @@ import * as THREE from 'three';
 const here = dirname(fileURLToPath(import.meta.url));
 const rootDir = resolve(here, '../..');
 const modelsDir = resolve(rootDir, 'public/models');
+/** The pre-MakeHuman-engine mannequin the legacy garments are fitted to (build/test reference only, not shipped). */
+const LEGACY_MANNEQUIN = resolve(rootDir, 'scripts/assets/reference/mannequin-v6.glb');
 const sourceDir = process.env.SOURCE_DIR ?? '';
 if (!sourceDir) {
   console.error(
@@ -490,7 +492,7 @@ interface MannequinRef {
 }
 
 async function loadMannequin(io: NodeIO): Promise<MannequinRef> {
-  const doc = await io.read(resolve(modelsDir, 'mannequin.glb'));
+  const doc = await io.read(LEGACY_MANNEQUIN);
   const root = doc.getRoot();
   const skin = root.listSkins()[0]!;
   const joints = skin.listJoints();
@@ -1635,7 +1637,7 @@ async function buildAsset(
   }
 
   // Reuse mannequin.glb as the base document so the 53-joint skeleton + skin match 1:1
-  const doc = await io.read(resolve(modelsDir, 'mannequin.glb'));
+  const doc = await io.read(LEGACY_MANNEQUIN);
   doc.disposeExtension('EXT_meshopt_compression');
   doc.disposeExtension('KHR_mesh_quantization');
   const root = doc.getRoot();

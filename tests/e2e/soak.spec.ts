@@ -102,7 +102,7 @@ test(`soak: ${MINUTES} min of mixed interaction, no leaks and no errors`, async 
       case 3: // body sliders in the panel / sheet
         await setBodyPanel(page, true);
         for (const name of SLIDERS) {
-          await page.getByRole('slider', { name }).fill(String(Number((Math.random() * (name === 'Age' ? 1 : 2) - (name === 'Age' ? 0 : 1)).toFixed(2))));
+          await page.getByRole('slider', { name }).fill(String(Number((Math.random() * (name === 'Head size' ? 2 : 1) - (name === 'Head size' ? 1 : 0)).toFixed(2))));
         }
         await setBodyPanel(page, false);
         break;

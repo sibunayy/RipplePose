@@ -1,3 +1,4 @@
+import { migrateBodyV6 } from './bodyMigration';
 import {
   createDefaultCamera,
   createDefaultLighting,
@@ -6,7 +7,7 @@ import {
   DEFAULT_CLOTHING,
   DEFAULT_POSING,
   DEFAULT_WEARABLES,
-  defaultHairForSex,
+  defaultHairForGender,
   IDENTITY_ROTATION,
   UNIT_SCALE,
 } from './defaults';
@@ -82,7 +83,7 @@ import {
 } from './types';
 import { HUMAN_BONES, type HumanBone } from '../rig/humanBones';
 
-export const CURRENT_SCHEMA = 6;
+export const CURRENT_SCHEMA = 7;
 
 const isObj = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -197,6 +198,18 @@ export const MIGRATIONS: Record<number, (d: any) => any> = {
     ...d,
     schemaVersion: 6,
   }),
+  /**
+   * v6 → v7: MakeHuman body sliders (gender, age, muscle, weight, height, proportions, cupsize,
+   * firmness, details). See bodyMigration.ts for the mapping.
+   */
+  6: (d) => {
+    if (!isObj(d?.objects)) return { ...d, schemaVersion: 7 };
+    const nextObjects: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(d.objects)) {
+      nextObjects[k] = isObj(v) && (v.kind ?? 'character') === 'character' ? { ...v, body: migrateBodyV6(v.body) } : v;
+    }
+    return { ...d, schemaVersion: 7, objects: nextObjects };
+  },
 };
 
 export type ParseResult =
@@ -356,26 +369,32 @@ function parsePosing(raw: unknown): PosingSettings {
   };
 }
 
+/** "<section>/<category>" with an optional ":left" / ":right". */
+const DETAIL_KEY = /^[a-z0-9-]+\/[a-z0-9-]+(?::(?:left|right))?$/;
+
 function parseBody(raw: unknown): BodyParams {
   const b = isObj(raw) ? raw : {};
   const d = DEFAULT_BODY;
-  const out: BodyParams = {
-    sex: clamp(b.sex, 0, 1, d.sex),
+  const details: Record<string, number> = {};
+  if (isObj(b.details)) {
+    for (const [k, v] of Object.entries(b.details)) {
+      if (DETAIL_KEY.test(k) && isNum(v) && v !== 0) details[k] = Math.min(1, Math.max(-1, v));
+    }
+  }
+  return {
+    gender: clamp(b.gender, 0, 1, d.gender),
     age: clamp(b.age, 0, 1, d.age),
-    weight: clamp(b.weight, -1, 1, d.weight),
-    muscle: clamp(b.muscle, -1, 1, d.muscle),
-    height: clamp(b.height, -1, 1, d.height),
+    muscle: clamp(b.muscle, 0, 1, d.muscle),
+    weight: clamp(b.weight, 0, 1, d.weight),
+    height: clamp(b.height, 0, 1, d.height),
+    proportions: clamp(b.proportions, 0, 1, d.proportions),
+    cupsize: clamp(b.cupsize, 0, 1, d.cupsize),
+    firmness: clamp(b.firmness, 0, 1, d.firmness),
+    details,
     headSize: clamp(b.headSize, -1, 1, d.headSize),
     style: STYLES.includes(b.style as BodyStyle) ? (b.style as BodyStyle) : d.style,
     styleAmount: clamp(b.styleAmount, 0, 1, d.styleAmount),
   };
-  // The Gut slider was a misplaced chest sculpt and has been retired (MakeHuman port, Phase 1):
-  // any saved `gut` / legacy `bust` is ignored and the figure loads with it neutral. `breast`
-  // starts neutral (0.5) on the true upper chest.
-  out.breast = clamp(b.breast, 0, 1, 0.5);
-  out.gut = 0.5;
-  if (b.glutes !== undefined) out.glutes = clamp(b.glutes, 0, 1, 0.5);
-  return out;
 }
 
 function parsePose(raw: unknown): CharacterObject['pose'] {
@@ -600,7 +619,7 @@ function parseClothing(raw: unknown): ClothingConfig {
 }
 
 function parseHair(raw: unknown, sex: number): HairConfig {
-  const fallback = defaultHairForSex(sex);
+  const fallback = defaultHairForGender(sex);
   const h = isObj(raw) ? raw : {};
   return {
     style: typeof h.style === 'string' && HAIR_STYLE_SET.has(h.style) ? (h.style as HairStyle) : fallback.style,
@@ -739,9 +758,9 @@ function parseObject(key: string, o: Record<string, unknown>): SceneObject | nul
         character.clothing = parseClothing(o.clothing);
       }
       if (o.hair !== undefined) {
-        character.hair = parseHair(o.hair, character.body.sex);
+        character.hair = parseHair(o.hair, character.body.gender);
       } else if (!character.customAsset) {
-        character.hair = defaultHairForSex(character.body.sex);
+        character.hair = defaultHairForGender(character.body.gender);
       }
       if (o.wearables !== undefined) {
         character.wearables = parseWearables(o.wearables);

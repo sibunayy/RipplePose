@@ -32,7 +32,7 @@ describe('schema v6 — custom assets & migrations', () => {
     if (!r.ok) return;
     expect(r.migrated).toBe(true);
     expect(r.doc.schemaVersion).toBe(CURRENT_SCHEMA);
-    expect(r.doc.schemaVersion).toBe(6);
+    expect(r.doc.schemaVersion).toBe(7);
     expect(r.doc.look).toEqual(doc6.look);
     expect(r.doc.lighting).toEqual(doc6.lighting);
   });

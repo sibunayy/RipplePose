@@ -169,21 +169,18 @@ test('Body sliders: Breast, Gut, Glutes update doc and Body panel has no "Child"
   const { errors } = await boot(page);
   await openTab(page, 'body');
 
-  const breast = page.getByTestId('slider-body-breast');
+  const breast = page.getByTestId('slider-body-cupsize');
   const gut = page.getByTestId('slider-body-gut');
   const glutes = page.getByTestId('slider-body-glutes');
 
   await breast.scrollIntoViewIfNeeded();
   await expect(breast).toBeVisible();
   await breast.fill('0.85');
-  await expect.poll(() => page.evaluate(() => window.__ripple!.getCharacter('char-1')!.body.breast)).toBeCloseTo(0.85, 2);
+  await expect.poll(() => page.evaluate(() => window.__ripple!.getCharacter('char-1')!.body.cupsize)).toBeCloseTo(0.85, 2);
 
   await expect(gut).toHaveCount(0); // Gut slider retired
 
-  await glutes.scrollIntoViewIfNeeded();
-  await expect(glutes).toBeVisible();
-  await glutes.fill('0.3');
-  await expect.poll(() => page.evaluate(() => window.__ripple!.getCharacter('char-1')!.body.glutes)).toBeCloseTo(0.3, 2);
+  await expect(glutes).toHaveCount(0); // Glutes slider retired (MakeHuman detail target later)
 
   const bodyText = await page.getByTestId('body-panel').innerText();
   expect(bodyText).not.toMatch(/\bchild\b/i);

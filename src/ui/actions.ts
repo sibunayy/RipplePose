@@ -26,7 +26,7 @@ import type {
   WearablesConfig,
 } from '../doc/types';
 import { characterIn } from '../doc/types';
-import { DEFAULT_CLOTHING, DEFAULT_WEARABLES, defaultHairForSex } from '../doc/defaults';
+import { DEFAULT_CLOTHING, DEFAULT_WEARABLES, defaultHairForGender } from '../doc/defaults';
 import { shareOrDownloadPng } from '../export/quickPng';
 import {
   MAX_LIGHTS,
@@ -349,7 +349,7 @@ export function setHairAction(patch: Partial<HairConfig>, objectId?: string): vo
   useScene.getState().edit((d) => {
     const o = characterIn(d, id);
     if (!o) return;
-    const base = o.hair ?? defaultHairForSex(o.body.sex);
+    const base = o.hair ?? defaultHairForGender(o.body.gender);
     o.hair = { ...base, ...patch };
   });
 }

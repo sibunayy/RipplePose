@@ -1,34 +1,33 @@
 import * as THREE from 'three';
 import type { BodyParams, Quat, Vec3 } from '../doc/types';
 import type { HumanBone } from '../rig/humanBones';
-import {
-  MORPH_NAMES,
-  bodyMorphKey,
-  bodyToMorphWeights,
-  bodyToProportions,
-  bodyToSculptParams,
-  type MorphName,
-  type SculptParams,
-} from './bodyParams';
+import { bodyToProportions } from './bodyParams';
 
-/** Contract of `public/models/mannequin.rig.json` (see scripts/assets/README.md). */
+/** HumanBone -> skeleton bone name. */
 export interface RigManifest {
   version: 1;
-  /** HumanBone → glTF node name. Optional bones may be absent. */
+  /** HumanBone → bone name. Optional bones may be absent. */
   bones: Partial<Record<HumanBone, string>>;
-  morphs: MorphName[];
-  /** Bone-head deltas at weight 1, in the model's bind space (metres, Y-up). Missing = no move. */
-  jointOffsets: Partial<Record<MorphName, Partial<Record<HumanBone, Vec3>>>>;
 }
 
-/** Read-only float copy of a skinned mesh's bind geometry and morphs; shared by every instance of it. */
+/**
+ * One MakeHuman body from the engine, in the mesh space of the figure's skinned mesh (metres,
+ * Y up, feet on the ground): vertex positions and normals in render-vertex order, and every
+ * bone's head indexed like `skeleton.bones`.
+ */
+export interface BodyShape {
+  /** changes whenever the shape changes */
+  key: string;
+  positions: Float32Array;
+  normals: Float32Array;
+  heads: Float32Array;
+}
+
+/** Read-only float copy of a skinned mesh's bind geometry; shared by every instance of it. */
 export interface BakeSource {
   count: number;
   basePos: Float32Array;
   baseNrm: Float32Array | null;
-  /** Indexed like MORPH_NAMES; null when the mesh lacks that morph. */
-  morphPos: (Float32Array | null)[];
-  morphNrm: (Float32Array | null)[];
   skinIndex: Uint16Array;
   skinWeight: Float32Array;
 }
@@ -89,15 +88,6 @@ function bakeSourceOf(mesh: THREE.SkinnedMesh): BakeSource {
   if (src) return src;
   const pos = geo.getAttribute('position');
   const nrm = geo.getAttribute('normal');
-  const dict = mesh.morphTargetDictionary ?? {};
-  const morph = (kind: 'position' | 'normal') =>
-    MORPH_NAMES.map((m) => {
-      const a = dict[m] !== undefined ? geo.morphAttributes[kind]?.[dict[m]] : undefined;
-      return a ? floatCopy(a) : null;
-    });
-  if (!geo.morphTargetsRelative && geo.morphAttributes.position?.length) {
-    throw new Error('applyBody: absolute morph targets are not supported');
-  }
   const si = geo.getAttribute('skinIndex');
   const skinIndex = new Uint16Array(si.count * 4);
   for (let i = 0; i < si.count * 4; i++) skinIndex[i] = si.getComponent(i >> 2, i & 3);
@@ -105,8 +95,6 @@ function bakeSourceOf(mesh: THREE.SkinnedMesh): BakeSource {
     count: pos.count,
     basePos: floatCopy(pos),
     baseNrm: nrm ? floatCopy(nrm) : null,
-    morphPos: morph('position'),
-    morphNrm: morph('normal'),
     skinIndex,
     skinWeight: floatCopy(geo.getAttribute('skinWeight')),
   };
@@ -115,9 +103,8 @@ function bakeSourceOf(mesh: THREE.SkinnedMesh): BakeSource {
 }
 
 /**
- * Gives the mesh its own render geometry: position + normal written by the CPU bake, its own copy
- * of the index and skin attributes (so disposing one instance never frees another's GPU buffers),
- * and no GPU morph attributes, since morphs are baked.
+ * Gives the mesh its own render geometry: position + normal written by the CPU bake, and its own
+ * copy of the index and skin attributes (so disposing one instance never frees another's GPU buffers).
  */
 function takeOverGeometry(mesh: THREE.SkinnedMesh, src: BakeSource): void {
   const old = mesh.geometry;
@@ -180,17 +167,14 @@ export function captureBindData(
 /** Per-instance scratch state; every array is allocated once and reused by each bake. */
 interface BodyState {
   manifest: RigManifest;
-  /** Key of the last bake (morph weights + proportions). */
+  /** Key of the last bake (shape + proportions). */
   key: string;
   humans: Map<HumanBone, THREE.Bone>;
-  /** HumanBone of each bone index (null if unmapped), for jointOffsets lookups. */
-  humanOfIndex: (HumanBone | null)[];
   /** Per-bone (sx, sy, sz) proportion scale. */
   scaleOf: Float64Array;
   inHipsTree: Uint8Array;
   feet: number[];
-  /** Root-space: morph delta, morph-offset joint J and proportioned joint P (xyz per bone). */
-  delta: Float64Array;
+  /** Root-space: body joint J and proportioned joint P (xyz per bone). */
   joint: Float64Array;
   prop: Float64Array;
   /** Per-bone mesh-space skin matrix and normal matrix of the proportion pose. */
@@ -213,8 +197,6 @@ function makeState(skel: THREE.Skeleton, manifest: RigManifest): BodyState {
     const bone = byName.get(node);
     if (bone) humans.set(human, bone);
   }
-  const humanOfIndex: (HumanBone | null)[] = skel.bones.map(() => null);
-  for (const [h, b] of humans) humanOfIndex[skel.bones.indexOf(b)] = h;
   const hips = humans.get('hips');
   const inHipsTree = new Uint8Array(n);
   skel.bones.forEach((b, i) => {
@@ -224,11 +206,9 @@ function makeState(skel: THREE.Skeleton, manifest: RigManifest): BodyState {
     manifest,
     key: '',
     humans,
-    humanOfIndex,
     scaleOf: new Float64Array(n * 3),
     inHipsTree,
     feet: FEET.map((f) => humans.get(f)).filter((b): b is THREE.Bone => !!b).map((b) => skel.bones.indexOf(b)),
-    delta: new Float64Array(n * 3),
     joint: new Float64Array(n * 3),
     prop: new Float64Array(n * 3),
     skin: skel.bones.map(() => new THREE.Matrix4()),
@@ -238,40 +218,20 @@ function makeState(skel: THREE.Skeleton, manifest: RigManifest): BodyState {
   };
 }
 
-/** Vertex loop: morphs, then linear-blend skinning under the proportion pose. Allocation-free. */
-function bakeMesh(b: MeshBake, st: BodyState, weights: Record<MorphName, number>): void {
+/** Vertex loop: linear-blend skinning of the body under the proportion pose. Allocation-free. */
+function bakeMesh(b: MeshBake, st: BodyState, srcPos: Float32Array, srcNrm: Float32Array | null): void {
   const { src } = b;
   const posAttr = b.mesh.geometry.getAttribute('position') as THREE.BufferAttribute;
   const nrmAttr = b.mesh.geometry.getAttribute('normal') as THREE.BufferAttribute | undefined;
   const out = posAttr.array as Float32Array;
   const outN = nrmAttr ? (nrmAttr.array as Float32Array) : null;
-  const { basePos, baseNrm, skinIndex, skinWeight } = src;
-  // Active morphs only.
-  let mc = 0;
-  for (let k = 0; k < MORPH_NAMES.length; k++) {
-    const w = weights[MORPH_NAMES[k]!];
-    if (w && src.morphPos[k]) {
-      activeW[mc] = w;
-      activeP[mc] = src.morphPos[k]!;
-      activeN[mc] = src.morphNrm[k] ?? null;
-      mc++;
-    }
-  }
+  const { skinIndex, skinWeight } = src;
   const skin = st.skin;
   const nm = st.normal;
   for (let v = 0, o = 0; v < src.count; v++, o += 3) {
-    let x = basePos[o]!, y = basePos[o + 1]!, z = basePos[o + 2]!;
+    const x = srcPos[o]!, y = srcPos[o + 1]!, z = srcPos[o + 2]!;
     let nx = 0, ny = 0, nz = 0;
-    if (baseNrm) (nx = baseNrm[o]!), (ny = baseNrm[o + 1]!), (nz = baseNrm[o + 2]!);
-    for (let k = 0; k < mc; k++) {
-      const w = activeW[k]!;
-      const d = activeP[k]!;
-      x += w * d[o]!;
-      y += w * d[o + 1]!;
-      z += w * d[o + 2]!;
-      const dn = activeN[k];
-      if (dn) (nx += w * dn[o]!), (ny += w * dn[o + 1]!), (nz += w * dn[o + 2]!);
-    }
+    if (srcNrm) (nx = srcNrm[o]!), (ny = srcNrm[o + 1]!), (nz = srcNrm[o + 2]!);
     let sx = 0, sy = 0, sz = 0, tx = 0, ty = 0, tz = 0;
     for (let j = v * 4, je = j + 4; j < je; j++) {
       const w = skinWeight[j]!;
@@ -298,342 +258,43 @@ function bakeMesh(b: MeshBake, st: BodyState, weights: Record<MorphName, number>
   }
   posAttr.needsUpdate = true;
   if (nrmAttr) nrmAttr.needsUpdate = true;
-}
-const activeW = new Float64Array(MORPH_NAMES.length);
-const activeP: Float32Array[] = [];
-const activeN: (Float32Array | null)[] = [];
-
-const smoothstep = (e0: number, e1: number, x: number): number => {
-  const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0 || 1)));
-  return t * t * (3 - 2 * t);
-};
-
-const tmpBoneA = new THREE.Vector3();
-const tmpBoneB = new THREE.Vector3();
-const tmpBoneC = new THREE.Vector3();
-const tmpBoneD = new THREE.Vector3();
-
-/** Clamps to [0,1]. */
-const clamp01 = (v: number): number => (v <= 0 ? 0 : v >= 1 ? 1 : v);
-
-/**
- * Anchor positions (mesh space, metres) the breast + gut sculpts key off. `gutY` is the abdominal
- * dome centre; the rest delimit the anterior chest band. Pure and unit-testable.
- */
-export interface BodySculptAnchors {
-  chestZ: number;
-  gutY: number;
-  upperChestY: number;
-  upperChestZ: number;
-  neckY: number;
-  /** Optional proportional scale factor (defaults to 1 in mannequin bind space). */
-  scale?: number;
-}
-
-/**
- * Displacement of one mesh-space vertex under the breast sculpt; `amount` is −1 (flat) … 1 (full).
- * Bilateral mounds centred at x = ±0.092·scale, y = upperChest + 0.365·(neck − upperChest), gated
- * strictly to the anterior upper chest so it never touches the belly or the back.
- */
-export function breastDisplacement(
-  vx: number,
-  vy: number,
-  vz: number,
-  a: BodySculptAnchors,
-  amount: number,
-): [number, number, number] {
-  if (amount === 0) return [0, 0, 0];
-  const scale = a.scale ?? 1;
-  const minY = a.upperChestY + 0.055 * scale;
-  const maxY = a.neckY - 0.1 * scale;
-  // Strict gates: anterior upper chest only — never the belly (below upperChest + 0.055) or the back.
-  if (vz <= a.upperChestZ + 0.045 * scale) return [0, 0, 0];
-  if (vy <= minY || vy >= maxY) return [0, 0, 0];
-
-  const breastY = a.upperChestY + 0.365 * (a.neckY - a.upperChestY);
-  const breastX = 0.092 * scale;
-  const sigmaX = 0.056 * scale;
-  const sigmaY = 0.052 * scale;
-  const gxL = Math.exp(-((vx + breastX) * (vx + breastX)) / (2 * sigmaX * sigmaX));
-  const gxR = Math.exp(-((vx - breastX) * (vx - breastX)) / (2 * sigmaX * sigmaX));
-  const gx = Math.max(gxL, gxR);
-  const dy = vy - breastY;
-  const edgeY =
-    smoothstep(minY, minY + 0.025 * scale, vy) * smoothstep(maxY, maxY - 0.025 * scale, vy);
-  const gy = Math.exp(-(dy * dy) / (2 * sigmaY * sigmaY)) * edgeY;
-  const gz = smoothstep(a.upperChestZ + 0.045 * scale, a.upperChestZ + 0.14 * scale, vz);
-  const w = gx * gy * gz;
-  if (w < 1e-4) return [0, 0, 0];
-  const push = w * amount * 0.045 * scale;
-  const side = vx >= 0 ? 1 : -1;
-  // Push forward (+Z), slightly outward (±X) and subtly rounded downward (−Y) at larger sizes.
-  const droop = amount > 0 ? -push * 0.18 : 0;
-  return [side * push * 0.14, droop, push];
-}
-
-/**
- * Displacement of one mesh-space vertex under the gut sculpt; `amount` is −1 (flat) … 1 (full).
- * A single smooth anterior abdominal dome centred at (0, gutY), gated to the anterior skin and a
- * vertical belly band, pushing forward with a slight downward droop at larger sizes.
- */
-export function gutDisplacement(
-  vx: number,
-  vy: number,
-  vz: number,
-  a: BodySculptAnchors,
-  amount: number,
-): [number, number, number] {
-  if (amount === 0) return [0, 0, 0];
-  const scale = a.scale ?? 1;
-  const minY = a.gutY - 0.115 * scale;
-  const maxY = a.gutY + 0.102 * scale;
-  // Strict gates: anterior skin only, plus a vertical band so it never reaches the chest or hips.
-  if (vz <= a.chestZ + 0.035 * scale) return [0, 0, 0];
-  if (vy <= minY || vy >= maxY) return [0, 0, 0];
-
-  const sigmaX = 0.115 * scale;
-  const sigmaY = 0.095 * scale;
-  const dx = vx;
-  const dy = vy - a.gutY;
-  const gx = Math.exp(-(dx * dx) / (2 * sigmaX * sigmaX));
-  const edgeY =
-    smoothstep(minY, minY + 0.03 * scale, vy) * smoothstep(maxY, maxY - 0.03 * scale, vy);
-  const gy = Math.exp(-(dy * dy) / (2 * sigmaY * sigmaY)) * edgeY;
-  const gz = smoothstep(a.chestZ + 0.035 * scale, a.chestZ + 0.13 * scale, vz);
-  const w = gx * gy * gz;
-  if (w < 1e-4) return [0, 0, 0];
-  const push = w * amount * 0.05 * scale;
-  // Push forward (+Z); at larger sizes it droops slightly downward; negative amount tucks inward.
-  const droop = amount > 0 ? -0.12 * push : 0;
-  return [0, droop, push];
-}
-
-/**
- * Smooth, symmetric procedural vertex deformations (breast, gut, glutes, spherical chibi head)
- * applied in proportioned mesh space, followed by vertex normal recomputation.
- */
-function applySculptDeformations(
-  mb: MeshBake,
-  skel: THREE.Skeleton,
-  st: BodyState,
-  sculpt: SculptParams,
-  headScale: number,
-  breast: number,
-  gut: number,
-): void {
-  const breastAmount = (breast - 0.5) * 2;
-  const gutAmount = (gut - 0.5) * 2;
-  if (breastAmount === 0 && gutAmount === 0 && sculpt.glutes === 0 && sculpt.chibiHead <= 0) return;
-
-  const posAttr = mb.mesh.geometry.getAttribute('position') as THREE.BufferAttribute;
-  const out = posAttr.array as Float32Array;
-  const count = mb.src.count;
-
-  const boneMeshPos = (human: HumanBone, outV: THREE.Vector3): boolean => {
-    const bone = st.humans.get(human);
-    if (!bone) return false;
-    const idx = skel.bones.indexOf(bone);
-    if (idx < 0) return false;
-    outV.set(st.prop[idx * 3]!, st.prop[idx * 3 + 1]!, st.prop[idx * 3 + 2]!).applyMatrix4(mb.rootToMesh);
-    return true;
-  };
-
-  if (breastAmount !== 0 || gutAmount !== 0) {
-    // Shared anchors (mesh space) with sane fallbacks for rigs that omit the optional `upperChest`.
-    const hasSpine = boneMeshPos('spine', tmpBoneA);
-    const hasChest = boneMeshPos('chest', tmpBoneB);
-    const hasUpper = boneMeshPos('upperChest', tmpBoneC);
-    const hasNeck = boneMeshPos('neck', tmpBoneD);
-    const spineY = hasSpine ? tmpBoneA.y : hasChest ? tmpBoneB.y - 0.14 : 0;
-    const chestY = hasChest ? tmpBoneB.y : spineY;
-    const chestZ = hasChest ? tmpBoneB.z : 0;
-    const upperChestY = hasUpper ? tmpBoneC.y : chestY + 0.1;
-    const upperChestZ = hasUpper ? tmpBoneC.z : chestZ;
-    const neckY = hasNeck ? tmpBoneD.y : upperChestY + 0.3;
-    const anchors: BodySculptAnchors = {
-      chestZ,
-      gutY: hasUpper ? spineY + 0.45 * (upperChestY - spineY) : chestY,
-      upperChestY,
-      upperChestZ,
-      neckY,
-    };
-
-    // 1. Gut (single smooth anterior abdominal dome, centred mid-torso).
-    if (gutAmount !== 0) {
-      for (let v = 0, o = 0; v < count; v++, o += 3) {
-        const d = gutDisplacement(out[o]!, out[o + 1]!, out[o + 2]!, anchors, gutAmount);
-        if (d[0] === 0 && d[1] === 0 && d[2] === 0) continue;
-        out[o] += d[0];
-        out[o + 1] += d[1];
-        out[o + 2] += d[2];
-      }
-    }
-
-    // 2. Breast (bilateral anatomical mounds, above the stomach, below the clavicles).
-    if (breastAmount !== 0) {
-      for (let v = 0, o = 0; v < count; v++, o += 3) {
-        const d = breastDisplacement(out[o]!, out[o + 1]!, out[o + 2]!, anchors, breastAmount);
-        if (d[0] === 0 && d[1] === 0 && d[2] === 0) continue;
-        out[o] += d[0];
-        out[o + 1] += d[1];
-        out[o + 2] += d[2];
-      }
-    }
-  }
-
-  // 2. Glute size (posterior pelvis bilateral Gaussian)
-  if (sculpt.glutes !== 0 && boneMeshPos('hips', tmpBoneA)) {
-    const hipsX = tmpBoneA.x;
-    const hipsY = tmpBoneA.y;
-    const hipsZ = tmpBoneA.z;
-    let legHalfSpan = 0.095;
-    let gluteY = hipsY - 0.04;
-    if (boneMeshPos('leftUpperLeg', tmpBoneB) && boneMeshPos('rightUpperLeg', tmpBoneC)) {
-      legHalfSpan = Math.max(0.05, Math.abs(tmpBoneB.x - tmpBoneC.x) * 0.5);
-      const legY = (tmpBoneB.y + tmpBoneC.y) * 0.5;
-      gluteY = hipsY + (legY - hipsY) * 0.7;
-    }
-    const gluteX = legHalfSpan * 0.72;
-    const sigmaX = legHalfSpan * 0.55;
-    const sigmaY = 0.075;
-    const inv2sx2 = 1 / (2 * sigmaX * sigmaX);
-    const inv2sy2 = 1 / (2 * sigmaY * sigmaY);
-    const amount = sculpt.glutes * 0.045;
-
-    for (let v = 0, o = 0; v < count; v++, o += 3) {
-      const vx = out[o]!;
-      const vy = out[o + 1]!;
-      const vz = out[o + 2]!;
-      const dzBack = hipsZ - vz;
-      if (dzBack <= 0.005) continue;
-      const dxAbs = Math.abs(vx - hipsX) - gluteX;
-      const dy = vy - gluteY;
-      const gx = Math.exp(-(dxAbs * dxAbs) * inv2sx2);
-      const gy = Math.exp(-(dy * dy) * inv2sy2);
-      const gz = smoothstep(0.005, 0.055, dzBack);
-      const w = gx * gy * gz;
-      if (w < 1e-4) continue;
-      const dispZ = Math.max(-dzBack * 0.65, w * amount);
-      out[o + 2] = vz - dispZ;
-      const side = vx - hipsX;
-      if (Math.abs(side) > 1e-4) {
-        out[o] = vx + Math.sign(side) * w * (sculpt.glutes * 0.008);
-      }
-    }
-  }
-
-  // 3. Stylised spherical chibi head (preserves neck seam)
-  if (sculpt.chibiHead > 0 && boneMeshPos('head', tmpBoneA) && boneMeshPos('neck', tmpBoneB)) {
-    const neckY = tmpBoneB.y;
-    const hs = Math.max(0.5, headScale);
-    const neckCutoff = neckY + 0.015 * hs;
-
-    let minX = Infinity, maxX = -Infinity;
-    let minY = Infinity, maxY = -Infinity;
-    let minZ = Infinity, maxZ = -Infinity;
-    let headVertCount = 0;
-    for (let v = 0, o = 0; v < count; v++, o += 3) {
-      const vy = out[o + 1]!;
-      if (vy <= neckCutoff) continue;
-      const vx = out[o]!;
-      const vz = out[o + 2]!;
-      if (vx < minX) minX = vx;
-      if (vx > maxX) maxX = vx;
-      if (vy < minY) minY = vy;
-      if (vy > maxY) maxY = vy;
-      if (vz < minZ) minZ = vz;
-      if (vz > maxZ) maxZ = vz;
-      headVertCount++;
-    }
-
-    if (headVertCount > 0) {
-      const cx = (minX + maxX) * 0.5;
-      const cy = (minY + maxY) * 0.5;
-      const cz = (minZ + maxZ) * 0.5;
-      let sumR = 0;
-      for (let v = 0, o = 0; v < count; v++, o += 3) {
-        const vy = out[o + 1]!;
-        if (vy <= neckCutoff) continue;
-        sumR += Math.hypot(out[o]! - cx, vy - cy, out[o + 2]! - cz);
-      }
-      const meanR = sumR / headVertCount;
-      const targetSphereR = meanR * 1.05;
-      const blendStrength = sculpt.chibiHead * 0.65;
-      const seamEnd = neckY + 0.045 * hs;
-
-      for (let v = 0, o = 0; v < count; v++, o += 3) {
-        const vy = out[o + 1]!;
-        if (vy <= neckY) continue;
-        const tNeck = smoothstep(neckY + 0.005, seamEnd, vy);
-        if (tNeck < 1e-4) continue;
-        const vx = out[o]!;
-        const vz = out[o + 2]!;
-        const dx = vx - cx;
-        const dy = vy - cy;
-        const dz = vz - cz;
-        const r = Math.hypot(dx, dy, dz);
-        if (r < 1e-5) continue;
-        const targetR = r + (targetSphereR - r) * 0.55;
-        const scale = targetR / r;
-        const sx = cx + dx * scale;
-        const sy = cy + dy * scale;
-        const sz = cz + dz * scale;
-        const w = blendStrength * tNeck;
-        out[o] = vx + (sx - vx) * w;
-        out[o + 1] = vy + (sy - vy) * w;
-        out[o + 2] = vz + (sz - vz) * w;
-      }
-    }
-  }
-
-  posAttr.needsUpdate = true;
-  mb.mesh.geometry.computeVertexNormals();
+  b.mesh.geometry.computeBoundingBox();
+  b.mesh.geometry.computeBoundingSphere();
 }
 
 /**
  * Bakes the body into the bind geometry and re-binds:
- * 1. morphed vertices; morph-offset joints J (parent-relative jointOffsets),
+ * 1. body joints J: the engine's bone heads (or the rest joints when there is no shape),
  * 2. proportion pose in bind orientation: limb/torso bones scaled along their own +Y about their
  *    head, head uniformly; child heads placed at the parent's scaled end (no inherited scale);
- *    feet re-grounded; vertices linear-blend skinned under it,
+ *    feet re-grounded; body vertices linear-blend skinned under it,
  * 3. bones moved to the proportioned joints (scale 1), world update, `calculateInverses()`.
+ * Bone orientations stay the rest frames, so a pose means the same on every body.
  */
 function bake(
   skel: THREE.Skeleton,
   bind: BindData,
   st: BodyState,
-  weights: Record<MorphName, number>,
+  shape: BodyShape | undefined,
   limb: number,
   torso: number,
   head: number,
-  sculpt: SculptParams,
-  breast: number,
-  gut: number,
 ): void {
   const { restModel, parentIndex, order } = bind;
-  const { delta, joint, prop, scaleOf } = st;
+  const { joint, prop, scaleOf } = st;
   const n = skel.bones.length;
 
-  // Morph deltas (root space): mapped bones from jointOffsets, unmapped ones ride with the parent.
-  for (let oi = 0; oi < n; oi++) {
-    const i = order[oi]!;
-    const human = st.humanOfIndex[i];
-    const p = parentIndex[i]!;
-    let dx = 0, dy = 0, dz = 0;
-    if (human) {
-      for (const morph of MORPH_NAMES) {
-        const w = weights[morph];
-        const off = w ? st.manifest.jointOffsets[morph]?.[human] : undefined;
-        if (off) (dx += w * off[0]), (dy += w * off[1]), (dz += w * off[2]);
-      }
-    } else if (p >= 0) (dx = delta[p * 3]!), (dy = delta[p * 3 + 1]!), (dz = delta[p * 3 + 2]!);
-    delta[i * 3] = dx;
-    delta[i * 3 + 1] = dy;
-    delta[i * 3 + 2] = dz;
-    const e = restModel[i]!.elements;
-    joint[i * 3] = e[12]! + dx;
-    joint[i * 3 + 1] = e[13]! + dy;
-    joint[i * 3 + 2] = e[14]! + dz;
+  for (let i = 0; i < n; i++) {
+    if (shape) {
+      joint[i * 3] = shape.heads[i * 3]!;
+      joint[i * 3 + 1] = shape.heads[i * 3 + 1]!;
+      joint[i * 3 + 2] = shape.heads[i * 3 + 2]!;
+    } else {
+      const e = restModel[i]!.elements;
+      joint[i * 3] = e[12]!;
+      joint[i * 3 + 1] = e[13]!;
+      joint[i * 3 + 2] = e[14]!;
+    }
     scaleOf[i * 3] = scaleOf[i * 3 + 1] = scaleOf[i * 3 + 2] = 1;
   }
   const setScale = (h: HumanBone, sx: number, sy: number, sz: number) => {
@@ -705,8 +366,8 @@ function bake(
       k.premultiply(mb.rootToMesh).multiply(mb.meshToRoot);
       st.normal[i]!.getNormalMatrix(k);
     }
-    bakeMesh(mb, st, weights);
-    applySculptDeformations(mb, skel, st, sculpt, head, breast, gut);
+    const own = shape && shape.positions.length === mb.src.count * 3;
+    bakeMesh(mb, st, own ? shape.positions : mb.src.basePos, own ? shape.normals : mb.src.baseNrm);
   }
 
   // Bones at the proportioned joints, rest orientation, unit scale.
@@ -746,10 +407,11 @@ export function getFootSoleOffset(bind: BindData): number {
 }
 
 /**
- * Applies body sliders, an optional character-root hips offset, and a pose. When the morph weights
- * or proportions change, the body is baked into the bind geometry and the skeleton re-bound;
- * `rootScale` (height) is a root scale; `poseRootOffset` translates the hips without a re-bind;
- * the pose is rotations only (`bone.quaternion = restQuat * poseQuat`), never a re-bind.
+ * Applies a body (the engine's MakeHuman shape plus the style proportion layer), an optional
+ * character-root hips offset, and a pose. When the shape or proportions change, the body is
+ * baked into the bind geometry and the skeleton re-bound; the style's `rootScale` is a root
+ * scale; `poseRootOffset` translates the hips without a re-bind; the pose is rotations only
+ * (`bone.quaternion = restQuat * poseQuat`), never a re-bind and never an engine run.
  */
 export function applyBody(
   skel: THREE.Skeleton,
@@ -758,7 +420,8 @@ export function applyBody(
   b: BodyParams,
   pose: Partial<Record<HumanBone, Quat>>,
   poseRootOffset?: Vec3,
-): { rootScale: number; footSoleOffset: number } {
+  shape?: BodyShape,
+): { rootScale: number; footSoleOffset: number; rebaked: boolean } {
   let st = states.get(bind);
   if (!st || st.manifest !== manifest) {
     st = makeState(skel, manifest);
@@ -770,16 +433,11 @@ export function applyBody(
     bone.scale.set(1, 1, 1);
   }
 
-  const weights = bodyToMorphWeights(b);
   const p = bodyToProportions(b);
-  const sculpt = bodyToSculptParams(b);
-  const breast = clamp01(b.breast ?? 0.5);
-  const gut = clamp01(b.gut ?? b.bust ?? 0.5);
-  // `bodyMorphKey` covers morphs, proportions, glutes and chibi; breast and gut are appended so a
-  // change to either still re-bakes (and `bodyToSculptParams`'s deprecated `bust` stays neutral).
-  const key = `${bodyMorphKey(b)}|breast:${breast}|gut:${gut}`;
-  if (key !== st.key) {
-    bake(skel, bind, st, weights, p.limbLength, p.torsoLength, p.headScale, sculpt, breast, gut);
+  const key = `${shape?.key ?? 'rest'}|${p.limbLength},${p.torsoLength},${p.headScale}`;
+  const rebaked = key !== st.key;
+  if (rebaked) {
+    bake(skel, bind, st, shape, p.limbLength, p.torsoLength, p.headScale);
     st.key = key;
   } else {
     skel.bones.forEach((bone, i) => bone.position.copy(st.rebound[i]!));
@@ -806,5 +464,5 @@ export function applyBody(
 
   bind.root.updateMatrixWorld(true);
 
-  return { rootScale: p.rootScale, footSoleOffset: st.footSoleOffset * p.rootScale };
+  return { rootScale: p.rootScale, footSoleOffset: st.footSoleOffset * p.rootScale, rebaked };
 }
