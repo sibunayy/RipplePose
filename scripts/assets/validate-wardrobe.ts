@@ -162,7 +162,8 @@ async function main(): Promise<void> {
     .registerDependencies({ 'meshopt.decoder': MeshoptDecoder });
 
   // Load mannequin.glb joint list & dequantized metric rest surface as authoritative reference
-  const mannequinPath = resolve(modelsDir, 'mannequin.glb');
+  // The pre-MakeHuman-engine mannequin the legacy garments are fitted to (reference only, not shipped).
+  const mannequinPath = resolve(publicDir, '../scripts/assets/reference/mannequin-v6.glb');
   if (!existsSync(mannequinPath)) {
     fail(`Missing reference mannequin GLB: ${mannequinPath}`);
     return;

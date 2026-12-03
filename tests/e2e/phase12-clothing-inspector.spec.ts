@@ -82,10 +82,10 @@ test('1. Unwarped draped clothing & anti-clip morph riding across outfits, body 
   await page.getByTestId('clothing-bottom-pants').click();
 
   await openTab(page, 'body');
-  const breast = page.getByTestId('slider-body-breast');
+  const breast = page.getByTestId('slider-body-cupsize');
   await breast.scrollIntoViewIfNeeded();
   await breast.fill('0.9');
-  await expect.poll(() => page.evaluate(() => window.__ripple!.getCharacter('char-1')!.body.breast)).toBeCloseTo(0.9, 2);
+  await expect.poll(() => page.evaluate(() => window.__ripple!.getCharacter('char-1')!.body.cupsize)).toBeCloseTo(0.9, 2);
 
   const weight = page.getByRole('slider', { name: 'Weight' });
   await weight.scrollIntoViewIfNeeded();

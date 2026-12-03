@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { DEFAULT_BODY, defaultHairForSex } from '../doc/defaults';
+import { DEFAULT_BODY, defaultHairForGender } from '../doc/defaults';
 import { MAX_CHARACTERS, countCharacters } from '../doc/objectOps';
 import { characterIn } from '../doc/types';
 import { ACCEPTED_MODEL_EXTENSIONS } from '../import/types';
@@ -86,11 +86,11 @@ const ADD_TABS: readonly { id: AddSubTab; label: string; testId: string }[] = [
   { id: 'import', label: 'Import', testId: 'scene-subtab-import' },
 ];
 
-const FIGURE_STARTERS: readonly { id: string; label: string; sex: number; style: 'realistic' | 'anime' | 'chibi' | 'heroic' }[] = [
-  { id: 'female', label: 'Female', sex: 0, style: 'realistic' },
-  { id: 'neutral', label: 'Neutral', sex: 0.5, style: 'realistic' },
-  { id: 'male', label: 'Male', sex: 1, style: 'realistic' },
-  { id: 'anime', label: 'Anime', sex: 0.2, style: 'anime' },
+const FIGURE_STARTERS: readonly { id: string; label: string; gender: number; style: 'realistic' | 'anime' | 'chibi' | 'heroic' }[] = [
+  { id: 'female', label: 'Female', gender: 0, style: 'realistic' },
+  { id: 'neutral', label: 'Neutral', gender: 0.5, style: 'realistic' },
+  { id: 'male', label: 'Male', gender: 1, style: 'realistic' },
+  { id: 'anime', label: 'Anime', gender: 0.2, style: 'anime' },
 ];
 
 const CARD_STYLE = {
@@ -106,7 +106,7 @@ const CARD_TITLE_STYLE = {
   color: 'var(--text-muted)',
 };
 
-function addStarterFigure(sex: number, style: 'realistic' | 'anime' | 'chibi' | 'heroic'): void {
+function addStarterFigure(gender: number, style: 'realistic' | 'anime' | 'chibi' | 'heroic'): void {
   const id = addCharacterToScene();
   if (!id) return;
   useScene.getState().edit((d) => {
@@ -114,11 +114,11 @@ function addStarterFigure(sex: number, style: 'realistic' | 'anime' | 'chibi' | 
     if (!o) return;
     o.body = {
       ...DEFAULT_BODY,
-      sex,
+      gender,
       style,
       styleAmount: style === 'realistic' ? 0 : 0.75,
     };
-    o.hair = defaultHairForSex(sex);
+    o.hair = defaultHairForGender(gender);
   });
 }
 
@@ -244,7 +244,7 @@ export function ScenePanel() {
                     className="action-btn"
                     data-testid={`add-figure-preset-${preset.id}`}
                     disabled={charCount >= MAX_CHARACTERS}
-                    onClick={() => addStarterFigure(preset.sex, preset.style)}
+                    onClick={() => addStarterFigure(preset.gender, preset.style)}
                   >
                     <PlusIcon />
                     <span>{preset.label}</span>

@@ -1,9 +1,27 @@
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
+import { existsSync, readFileSync } from 'node:fs';
+
+/**
+ * The MakeHuman files the first visit needs (base mesh, rig, weights, the neutral body's targets),
+ * from public/mh/manifest.json written by scripts/mh-pack/install.ts. Precached with the app shell,
+ * revisioned by their sha256. Without an installed pack (fresh clone) nothing is added; the app
+ * then shows its load error instead of a figure.
+ */
+function makeHumanPrecache(): { url: string; revision: string }[] {
+  const path = 'public/mh/manifest.json';
+  if (!existsSync(path)) return [];
+  const m = JSON.parse(readFileSync(path, 'utf8')) as { files: Record<string, string>; precache: string[] };
+  return [
+    { url: 'mh/manifest.json', revision: m.files['base.bin.gz'] ?? '0' },
+    ...m.precache.map((p) => ({ url: `mh/${p}`, revision: m.files[p]! })),
+  ];
+}
 
 export default defineConfig({
   base: '/RipplePose/',
+  worker: { format: 'es' },
   plugins: [
     react(),
     VitePWA({
@@ -27,9 +45,15 @@ export default defineConfig({
         ],
       },
       workbox: {
-        // App shell (html, js, css, icons) plus the mannequin, animals and wardrobe (models/clothing,
-        // models/hair) GLBs and their manifests, so every built-in works offline.
+        // App shell (html, js, css, icons) plus the animals and wardrobe (models/clothing,
+        // models/hair) GLBs and their manifests, and the MakeHuman first-load files, so every
+        // built-in works offline.
         globPatterns: ['**/*.{html,js,css,svg,png,webmanifest}', 'models/**/*.glb', 'models/**/*.json', 'hdri/*.hdr'],
+        // The rest of the MakeHuman pack is cached by the engine worker as it is fetched.
+        globIgnores: ['mh/**'],
+        additionalManifestEntries: makeHumanPrecache(),
+        // packLoader adds ?v=<sha> to every pack URL; the precache is revisioned by the same sha.
+        ignoreURLParametersMatching: [/^v$/, /^utm_/, /^fbclid$/],
         maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
         // The first visit's worker takes control at once; later versions wait for Reload (prompt).
         clientsClaim: true,

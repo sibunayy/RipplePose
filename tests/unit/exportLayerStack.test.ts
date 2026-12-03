@@ -10,7 +10,7 @@ import {
 
 function makeTestDoc(): SceneDoc {
   return {
-    schemaVersion: 6,
+    schemaVersion: 7,
     objects: {
       grp1: {
         id: 'grp1',
@@ -53,11 +53,15 @@ function makeTestDoc(): SceneDoc {
         visible: true,
         locked: false,
         body: {
-          sex: 0.5,
-          age: 0.4,
-          weight: 0,
-          muscle: 0.2,
-          height: 0,
+          gender: 0.5,
+          age: 0.5,
+          muscle: 0.6,
+          weight: 0.5,
+          height: 0.5,
+          proportions: 0.5,
+          cupsize: 0.5,
+          firmness: 0.5,
+          details: {},
           headSize: 0,
           style: 'realistic',
           styleAmount: 0,

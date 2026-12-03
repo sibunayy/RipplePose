@@ -39,7 +39,7 @@ describe('projectFile (.ripplepose)', () => {
     expect(res.doc).toEqual(doc);
     expect(res.manifest.format).toBe('ripplepose');
     expect(res.manifest.formatVersion).toBe(1);
-    expect(res.manifest.schemaVersion).toBe(6);
+    expect(res.manifest.schemaVersion).toBe(7);
     expect(res.manifest.projectName).toBe('Hero Pose');
     expect(res.manifest.createdAt).toBe(1000);
     expect(res.manifest.updatedAt).toBe(2000);
@@ -87,7 +87,7 @@ describe('projectFile (.ripplepose)', () => {
     expect(res.ok).toBe(true);
     if (!res.ok) return;
 
-    expect(res.doc.schemaVersion).toBe(6);
+    expect(res.doc.schemaVersion).toBe(7);
     expect(characterIn(res.doc, 'char-1')?.rotation[1]).toBe(0.5);
     expect(res.doc.look).toBeDefined();
     expect(res.doc.lighting).toBeDefined();
@@ -99,7 +99,7 @@ describe('projectFile (.ripplepose)', () => {
     const resV4 = await unpackProjectFile(bytesV4);
     expect(resV4.ok).toBe(true);
     if (!resV4.ok) return;
-    expect(resV4.doc.schemaVersion).toBe(6);
+    expect(resV4.doc.schemaVersion).toBe(7);
     expect(resV4.doc.look.style).toBe('shaded');
   });
 

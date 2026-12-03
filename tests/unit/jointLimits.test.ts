@@ -15,6 +15,7 @@ import {
   isWithinJointLimits,
 } from '../../src/rig/jointLimits';
 import { mirrorQuat } from '../../src/rig/poseOps';
+import { VRM_TO_GAME_ENGINE } from '../../src/makehuman/vrmBones';
 
 interface RigManifest {
   bones: Partial<Record<HumanBone, string>>;
@@ -33,15 +34,19 @@ function expectSameRotation(a: Quat, b: Quat, eps = 1e-5): void {
   }
 }
 
-const modelsDir = fileURLToPath(new URL('../../public/models/', import.meta.url));
-const manifest = JSON.parse(readFileSync(modelsDir + 'mannequin.rig.json', 'utf8')) as RigManifest;
+/**
+ * The pre-engine mannequin: its rest skeleton is the MakeHuman engine's neutral skeleton (checked in
+ * mannequinAsset.test.ts), so it stands in for it here without needing a built pack.
+ */
+const LEGACY_GLB = fileURLToPath(new URL('../../scripts/assets/reference/mannequin-v6.glb', import.meta.url));
+const manifest: RigManifest = { bones: VRM_TO_GAME_ENGINE };
 
 let glbScene: THREE.Group;
 let bonesByHuman: Map<HumanBone, THREE.Bone>;
 let restQuats: Map<HumanBone, THREE.Quaternion>;
 
 beforeAll(async () => {
-  const buf = readFileSync(modelsDir + 'mannequin.glb');
+  const buf = readFileSync(LEGACY_GLB);
   const loader = new GLTFLoader();
   loader.setMeshoptDecoder(MeshoptDecoder);
   const gltf = await loader.parseAsync(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength), '');

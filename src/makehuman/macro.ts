@@ -12,7 +12,7 @@
  * strict `>`/`<` against the range ends, tiny gaps between ranges, Python's `round(x, 4)`,
  * the loop order (it decides the order of the stack), and the exclusion rules.
  */
-import macroConfig from './macro.json';
+import macroConfig from './macro.json' with { type: 'json' };
 
 export type MacroName = 'gender' | 'age' | 'muscle' | 'weight' | 'proportions' | 'height' | 'cupsize' | 'firmness';
 

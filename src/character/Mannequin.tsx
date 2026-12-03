@@ -5,9 +5,10 @@ import { useScene } from '../store/sceneStore';
 import type { HumanBone } from '../rig/humanBones';
 import type { SkeletonRetarget } from '../rig/skeletonRetarget';
 import { characterIn, type SceneObject } from '../doc/types';
-import { DEFAULT_CLOTHING, DEFAULT_HAIR_COLOR, DEFAULT_WEARABLES, defaultHairForSex } from '../doc/defaults';
-import { applyBody, type BindData } from './applyBody';
-import { bodyMorphKey } from './bodyParams';
+import { DEFAULT_BODY, DEFAULT_CLOTHING, DEFAULT_HAIR_COLOR, DEFAULT_WEARABLES, defaultHairForGender } from '../doc/defaults';
+import { bodyShapeKey, bodyToInput } from '../makehuman/body';
+import { cancelBody, recordMainThread, requestBody } from '../makehuman/client';
+import { applyBody, type BindData, type BodyShape } from './applyBody';
 import {
   buildWardrobeInstance,
   disposeWardrobeGroup,
@@ -19,7 +20,7 @@ import {
   type WardrobeInstance,
   type WardrobeSelection,
 } from './wardrobe';
-import { createMannequinInstance, loadMannequinGltf, loadRigManifest, type MannequinInstance } from './mannequinAsset';
+import { MANNEQUIN_RIG, createMannequinInstance, loadMannequin, toBodyShape, type MannequinInstance } from './mannequinAsset';
 
 export interface CharacterRig {
   root: THREE.Object3D;
@@ -161,12 +162,12 @@ export function getCharacterRig(objectId: string): CharacterRig | null {
 
 /** The skinned mannequin for one character object, driven by its body sliders and pose. */
 export function Mannequin({ objectId }: { objectId: string }) {
-  const gltf = use(loadMannequinGltf());
-  const manifest = use(loadRigManifest());
+  const engine = use(loadMannequin());
+  const manifest = MANNEQUIN_RIG;
   // Created (and disposed) in an effect so StrictMode's double mount never shares or leaks an instance.
   const [inst, setInst] = useState<MannequinInstance | null>(null);
   useLayoutEffect(() => {
-    const created = createMannequinInstance(gltf.scene, manifest);
+    const created = createMannequinInstance(engine);
     setInst(created);
     return () => {
       (created.mesh.material as THREE.Material).dispose();
@@ -174,10 +175,9 @@ export function Mannequin({ objectId }: { objectId: string }) {
       created.skeleton.dispose();
       setInst((cur) => (cur === created ? null : cur));
     };
-  }, [gltf.scene, manifest]);
+  }, [engine]);
   const rigMetricsRef = useRef({ rootScale: 1, footSoleOffset: 0 });
   const wardrobeRef = useRef<WardrobeInstance | null>(null);
-  const lastFittedBodyKeyRef = useRef('');
   const lastFittedInstRef = useRef<MannequinInstance | null>(null);
   const groupRef = useRef<THREE.Group>(null);
   const obj = useScene((s) => characterIn(s.doc, objectId));
@@ -185,13 +185,25 @@ export function Mannequin({ objectId }: { objectId: string }) {
   const pose = obj?.pose;
   const poseRootOffset = obj?.poseRootOffset;
   const clothing = obj?.clothing ?? DEFAULT_CLOTHING;
-  const hair = obj?.hair ?? defaultHairForSex(body?.sex ?? 0.5);
+  const hair = obj?.hair ?? defaultHairForGender(body?.gender ?? 0.5);
   const wearables = obj?.wearables ?? DEFAULT_WEARABLES;
-  const fullBodyKey = body
-    ? `${bodyMorphKey(body)}|breast:${body.breast ?? 0.5}|gut:${body.gut ?? body.bust ?? 0.5}`
-    : '';
-  const fullBodyKeyRef = useRef(fullBodyKey);
-  fullBodyKeyRef.current = fullBodyKey;
+  // The MakeHuman shape comes from the engine worker; until it arrives the figure keeps its last
+  // shape (the neutral body at first). Posing never asks the engine for anything.
+  const shapeKey = body ? bodyShapeKey(body) : '';
+  const neutralKey = useRef(bodyShapeKey(DEFAULT_BODY));
+  const [shape, setShape] = useState<BodyShape>(() => toBodyShape(neutralKey.current, engine.neutral));
+  const bodyRef = useRef(body);
+  bodyRef.current = body;
+  useEffect(() => {
+    const b = bodyRef.current;
+    if (!b || shapeKey === shape.key) return;
+    if (shapeKey === neutralKey.current) {
+      setShape(toBodyShape(shapeKey, engine.neutral));
+      return;
+    }
+    requestBody(objectId, bodyToInput(b), (r) => setShape(toBodyShape(shapeKey, r)));
+  }, [objectId, engine, shapeKey, shape.key]);
+  useEffect(() => () => cancelBody(objectId), [objectId]);
   const wardrobeSlotsKey = `${clothing.top}|${clothing.bottom}|${clothing.outer}|${hair.style}|${wearables.hat ? 1 : 0}|${wearables.glasses ? 1 : 0}`;
   const wardrobeColors: WardrobeColors = {
     clothing: clothing.color,
@@ -229,15 +241,16 @@ export function Mannequin({ objectId }: { objectId: string }) {
 
   useLayoutEffect(() => {
     if (inst && body && pose) {
-      const metrics = applyBody(inst.skeleton, inst.bind, manifest, body, pose, poseRootOffset);
+      const t0 = performance.now();
+      const metrics = applyBody(inst.skeleton, inst.bind, manifest, body, pose, poseRootOffset, shape);
       rigMetricsRef.current = metrics;
-      if (lastFittedInstRef.current !== inst || fullBodyKey !== lastFittedBodyKeyRef.current) {
+      if (lastFittedInstRef.current !== inst || metrics.rebaked) {
         lastFittedInstRef.current = inst;
-        lastFittedBodyKeyRef.current = fullBodyKey;
         refitWardrobeInstance(wardrobeRef.current, inst.mesh, inst.bind.bakes[0]?.src.basePos);
       } else {
         syncWardrobeBindMatrix(wardrobeRef.current, inst.mesh);
       }
+      if (metrics.rebaked) recordMainThread(performance.now() - t0);
       const entry = registry.get(objectId);
       if (entry && entry.skeleton === inst.skeleton) {
         entry.rootScale = metrics.rootScale;
@@ -245,7 +258,7 @@ export function Mannequin({ objectId }: { objectId: string }) {
       }
       skeletonVersion++;
     }
-  }, [objectId, inst, manifest, body, pose, poseRootOffset, fullBodyKey]);
+  }, [objectId, inst, manifest, body, pose, poseRootOffset, shape]);
 
   useEffect(() => {
     return () => {
@@ -318,7 +331,6 @@ export function Mannequin({ objectId }: { objectId: string }) {
         parent.add(built.group);
         wardrobeRef.current = built;
         lastFittedInstRef.current = inst;
-        lastFittedBodyKeyRef.current = fullBodyKeyRef.current;
         const entry = registry.get(objectId);
         if (entry && entry.skeleton === inst.skeleton) {
           entry.meshes = [inst.mesh, ...built.meshes];

@@ -25,7 +25,8 @@ import type {
   ViewportStyle,
 } from './doc/types';
 import { parseSceneDoc } from './doc/schema';
-import { characterIn } from './doc/types';
+import { characterIn, type BodyParams } from './doc/types';
+import { makeHumanIdle, mhPerf } from './makehuman/client';
 import { makeExportFilename } from './export/shareFile';
 import type { ColourIdLegendEntry, ExportOptions } from './export/types';
 import type { ImportAnalysis } from './import/types';
@@ -137,6 +138,12 @@ export type IkEffectorName = IkHandleEffector;
 
 export interface RippleHooks {
   getDoc(): SceneDoc;
+  /** Sets body values on a character as one undoable edit (MakeHuman sliders, style layer). */
+  setBody(objectId: string, patch: Partial<BodyParams>): void;
+  /** Live MakeHuman engine numbers (engine/main-thread ms, cache, bytes fetched). */
+  getMakeHumanPerf(): typeof mhPerf;
+  /** Resolves once the figure shows the engine's body for its current settings. */
+  makeHumanIdle(): Promise<void>;
   /** The character at `objectId` (pose, body, pins) or null when the id names another kind. */
   getCharacter(objectId: string): CharacterObject | null;
   /** Adds a character through the app action (respects the scene cap). Returns its id. */
@@ -309,6 +316,13 @@ let loseExt: WEBGL_lose_context | null = null;
 export function installTestHooks(): void {
   window.__ripple = {
     getDoc: () => useScene.getState().doc,
+    setBody: (objectId, patch) =>
+      useScene.getState().edit((d) => {
+        const o = characterIn(d, objectId);
+        if (o) Object.assign(o.body, patch);
+      }),
+    getMakeHumanPerf: () => ({ ...mhPerf }),
+    makeHumanIdle: () => makeHumanIdle(),
     getCharacter: (objectId) => characterIn(useScene.getState().doc, objectId) ?? null,
     addCharacter: () => addCharacterToScene(),
     duplicateSelected: () => duplicateActiveCharacter(),

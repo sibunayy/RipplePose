@@ -48,29 +48,36 @@ export interface WearablesConfig {
 }
 
 export interface BodyParams {
+  /*
+   * MakeHuman macro sliders, MPFB's own 0…1 range (no clamping beyond it). 0.5 is MPFB's default.
+   * Race is not stored: it stays at MPFB's default (0.33 each), see docs/makehuman-port.md.
+   */
   /** 0 female … 1 male */
-  sex: number;
-  /** 0 child (8y) … 0.4 adult (25y) … 1 elderly (80y) */
+  gender: number;
+  /** 0 = 1 year, 0.1875 = 11, 0.5 = 25, 1 = 90 (MakeHuman's age curve) */
   age: number;
-  /** -1…1 */
-  weight: number;
-  /** -1…1 */
+  /** 0 min … 0.5 average … 1 max muscle */
   muscle: number;
-  /** -1…1 → ±15% */
+  /** 0 min … 0.5 average … 1 max weight */
+  weight: number;
+  /** 0 short … 1 tall */
   height: number;
-  /** -1…1 → ×0.85…×1.25 */
+  /** 0 uncommon … 1 ideal proportions */
+  proportions: number;
+  /** 0 small … 1 large breasts (female side only, like MakeHuman) */
+  cupsize: number;
+  /** 0 soft … 1 firm breasts */
+  firmness: number;
+  /**
+   * MakeHuman detail modifiers, "<section>/<category>" (plus ":left" / ":right" for one side),
+   * each −1…1 for two-way modifiers. Absent = 0.
+   */
+  details: Record<string, number>;
+  /** Stylisation layer on top of the MakeHuman body (bone proportions only). −1…1 → ×0.85…×1.25 */
   headSize: number;
   style: BodyStyle;
   /** 0…1 */
   styleAmount: number;
-  /** 0…1 (0.5 neutral). True upper-chest breast mounds. Optional in JSON for backwards compatibility. */
-  breast?: number;
-  /** 0…1 (0.5 neutral). Anterior abdominal (gut) dome. Optional in JSON for backwards compatibility. */
-  gut?: number;
-  /** 0…1 (0.5 neutral). Optional in JSON for backwards compatibility with v6 scenes. */
-  glutes?: number;
-  /** @deprecated Migrated to `gut` when `gut` is missing. Kept optional so old v6 saves never crash. */
-  bust?: number;
 }
 
 export type PinEffector = 'leftHand' | 'rightHand' | 'leftFoot' | 'rightFoot';
@@ -395,7 +402,7 @@ export interface CharacterObject extends SceneObjectBase {
   customAsset?: CustomCharacterAssetRef;
   /** Optional draped clothing worn by the mannequin. */
   clothing?: ClothingConfig;
-  /** Optional sculpted hair worn by the mannequin (defaults to defaultHairForSex when omitted). */
+  /** Optional sculpted hair worn by the mannequin (defaults to defaultHairForGender when omitted). */
   hair?: HairConfig;
   /** Optional wearables (glasses, hat) worn by the mannequin. */
   wearables?: WearablesConfig;
@@ -438,7 +445,7 @@ export interface CameraState {
 }
 
 export interface SceneDoc {
-  schemaVersion: 6;
+  schemaVersion: 7;
   objects: Record<string, SceneObject>;
   order: string[];
   camera: CameraState;

@@ -6,6 +6,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import type { Quat, Vec3 } from '../../src/doc/types';
 import { HUMAN_BONES, type HumanBone } from '../../src/rig/humanBones';
+import { VRM_TO_GAME_ENGINE } from '../../src/makehuman/vrmBones';
 import { clampBoneRotation, decomposeSwingTwist } from '../../src/rig/jointLimits';
 import {
   EFFECTOR_TO_LIMB,
@@ -120,11 +121,9 @@ function createTestRig(): {
 }
 
 async function loadMannequinIkRig(): Promise<IkRigData> {
-  const modelsDir = fileURLToPath(new URL('../../public/models/', import.meta.url));
-  const manifest = JSON.parse(readFileSync(modelsDir + 'mannequin.rig.json', 'utf8')) as {
-    bones: Partial<Record<HumanBone, string>>;
-  };
-  const buf = readFileSync(modelsDir + 'mannequin.glb');
+  // The pre-engine mannequin: same rest skeleton as the engine's neutral body (mannequinAsset.test.ts).
+  const manifest = { bones: VRM_TO_GAME_ENGINE as Partial<Record<HumanBone, string>> };
+  const buf = readFileSync(fileURLToPath(new URL('../../scripts/assets/reference/mannequin-v6.glb', import.meta.url)));
   const loader = new GLTFLoader();
   loader.setMeshoptDecoder(MeshoptDecoder);
   const gltf = await loader.parseAsync(

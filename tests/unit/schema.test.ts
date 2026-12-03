@@ -44,7 +44,8 @@ describe('parseSceneDoc', () => {
           name: 'Hero',
           position: [1, 0, -2],
           rotationY: 0.75,
-          body: { ...DEFAULT_BODY, sex: 0.9, height: 0.5 },
+          // a v1-era body (sex/age/weight/muscle/height in the old ranges)
+          body: { sex: 0.9, age: 0.4, weight: 0, muscle: 0, height: 0.5, headSize: 0, style: 'realistic', styleAmount: 0 },
           pose: { head: [0, 0.5, 0, 0.5] },
         },
       },
@@ -57,7 +58,7 @@ describe('parseSceneDoc', () => {
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(r.migrated).toBe(true);
-    expect(r.doc.schemaVersion).toBe(6);
+    expect(r.doc.schemaVersion).toBe(7);
     expect(r.doc.posing).toEqual(DEFAULT_POSING);
     expect(r.doc.camera.position).toEqual(v1.camera.position);
     expect(r.doc.camera.target).toEqual(v1.camera.target);
@@ -67,8 +68,10 @@ describe('parseSceneDoc', () => {
     expect(ch.name).toBe('Hero');
     expect(ch.position).toEqual([1, 0, -2]);
     expect(ch.rotation).toEqual([0, 0.75, 0]);
-    expect(ch.body.sex).toBe(0.9);
-    expect(ch.body.height).toBe(0.5);
+    // v6 -> v7: sex becomes gender, height −1…1 becomes 0…1, 25 years stays 25 years
+    expect(ch.body.gender).toBe(0.9);
+    expect(ch.body.height).toBe(0.75);
+    expect(ch.body.age).toBe(0.5);
     expect(ch.pose).toEqual({ head: [0, 0.5, 0, 0.5] });
     expect(ch.poseRootOffset).toEqual([0, 0, 0]);
     expect(ch.pins).toEqual({});
@@ -95,13 +98,13 @@ describe('parseSceneDoc', () => {
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(r.migrated).toBe(true);
-    expect(r.doc.schemaVersion).toBe(6);
+    expect(r.doc.schemaVersion).toBe(7);
     expect(r.doc.objects['char-1']?.kind).toBe('character');
     expect(r.doc.objects['char-1']?.name).toBe('Legacy');
   });
 
   it('rejects future schemaVersion', () => {
-    const r = parseSceneDoc({ ...createDefaultDoc(), schemaVersion: 7 });
+    const r = parseSceneDoc({ ...createDefaultDoc(), schemaVersion: 8 });
     expect(r.ok).toBe(false);
   });
 
@@ -114,7 +117,7 @@ describe('parseSceneDoc', () => {
   it('clamps out-of-range body params', () => {
     const raw: any = createDefaultDoc();
     Object.assign(raw.objects['char-1'].body, {
-      sex: 5,
+      gender: 5,
       age: -2,
       weight: 9,
       muscle: -9,
@@ -122,16 +125,18 @@ describe('parseSceneDoc', () => {
       headSize: 1.5,
       style: 'bogus',
       styleAmount: 3,
+      details: { 'buttocks/buttocks-volume-decr-incr': 4, 'bad key': 1, 'nose/nose-scale': 'x' },
     });
     const r = parseSceneDoc(JSON.parse(JSON.stringify(raw, (_k, v) => (Number.isNaN(v) ? null : v))));
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     const b = characterIn(r.doc, 'char-1')!.body;
-    expect(b.sex).toBe(1);
+    expect(b.gender).toBe(1);
     expect(b.age).toBe(0);
     expect(b.weight).toBe(1);
-    expect(b.muscle).toBe(-1);
+    expect(b.muscle).toBe(0);
     expect(b.height).toBe(DEFAULT_BODY.height);
+    expect(b.details).toEqual({ 'buttocks/buttocks-volume-decr-incr': 1 });
     expect(b.headSize).toBe(1);
     expect(b.style).toBe('realistic');
     expect(b.styleAmount).toBe(1);
@@ -269,7 +274,7 @@ describe('schema v3 — scene objects', () => {
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(r.migrated).toBe(true);
-    expect(r.doc.schemaVersion).toBe(6);
+    expect(r.doc.schemaVersion).toBe(7);
     const ch = characterIn(r.doc, 'char-1')!;
     expect(ch.rotation).toEqual([0, 0.75, 0]);
     expect(ch.scale).toEqual([1, 1, 1]);

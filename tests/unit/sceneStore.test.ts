@@ -32,7 +32,7 @@ describe('sceneStore active object', () => {
   });
 
   it('never records the active figure in history', () => {
-    st().edit((d) => void (characterIn(d, 'char-1')!.body.weight = 0.5));
+    st().edit((d) => void (characterIn(d, 'char-1')!.body.weight = 0.7));
     st().setActiveObject('char-1');
     expect(st().canUndo).toBe(true);
     st().undo();
@@ -45,7 +45,7 @@ describe('sceneStore canUndo / canRedo', () => {
 
   it('tracks history availability', () => {
     expect([st().canUndo, st().canRedo]).toEqual([false, false]);
-    st().edit((d) => void (characterIn(d, 'char-1')!.body.weight = 0.5));
+    st().edit((d) => void (characterIn(d, 'char-1')!.body.weight = 0.7));
     expect([st().canUndo, st().canRedo]).toEqual([true, false]);
     st().undo();
     expect([st().canUndo, st().canRedo]).toEqual([false, true]);
@@ -63,7 +63,7 @@ describe('sceneStore canUndo / canRedo', () => {
     st().commitEdit('Body: Weight');
     expect(st().canUndo).toBe(true);
     st().undo();
-    expect(characterIn(st().doc, 'char-1')!.body.weight).toBe(0);
+    expect(characterIn(st().doc, 'char-1')!.body.weight).toBe(0.5);
     expect(st().canUndo).toBe(false);
   });
 
@@ -119,7 +119,7 @@ describe('editing flag', () => {
       }),
     ).toThrow('boom');
     expect(st().editing).toBe(false);
-    expect(characterIn(st().doc, 'char-1')!.body.weight).toBe(0);
+    expect(characterIn(st().doc, 'char-1')!.body.weight).toBe(0.5);
     expect(st().canUndo).toBe(false);
   });
 });

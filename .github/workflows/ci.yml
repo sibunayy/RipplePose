@@ -15,7 +15,6 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm run validate:mannequin
       - run: npm run validate:animals
       - run: npm run validate:wardrobe
       - run: npm run validate:props
