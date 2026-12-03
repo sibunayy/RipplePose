@@ -1,0 +1,23 @@
+# Golden references (`scripts/mh-golden`)
+
+`make_golden.py` asks **MPFB itself** what the answer is, so the TypeScript engine can be tested against
+MakeHuman rather than against our own opinion. It needs Blender as a Python module and the pinned MPFB:
+
+```sh
+W=/tmp/ripplepose-mh
+node scripts/mh-pack/fetch.ts $W                                  # verified MPFB zip -> $W/download
+python3.13 -m venv $W/venv && $W/venv/bin/pip install bpy==5.3.0
+mkdir -p $W/blender-user
+BLENDER_USER_RESOURCES=$W/blender-user $W/venv/bin/python -I scripts/mh-golden/make_golden.py \
+  $W/download/add-on-mpfb-v2.0.18.zip tests/golden/fixtures
+```
+
+Phase 1 writes 30 body settings (neutral; every main slider at 0 and 1; 10 extreme mixes; 3 seeded random).
+Per case: all 19,158 morphed vertices, MPFB's macro target stack, and every `game_engine` bone's head, tail,
+roll and rest matrix. Numbers are metres, Y up, +Z front, feet on the ground. Output is byte-identical
+between runs.
+
+Regenerate **only** when the MPFB pin changes or cases are added: use the manual GitHub workflow
+"Regenerate golden fixtures", then review the artifact and copy it in. Tolerances live in
+`tests/golden/lib.ts` (vertices 0.1 mm, joints 0.5 mm, roll 0.5°, garments 0.5 mm, poses 0.5°). If a test
+can't pass, do not loosen them; describe the case in the phase report.

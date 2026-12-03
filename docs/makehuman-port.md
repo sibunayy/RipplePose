@@ -1,6 +1,6 @@
 # MakeHuman engine port — Phase 0 report
 
-Status: **Phase 0 (recon) — waiting for the owner's answers.** No app code has changed except the licence commit.
+Status: **Phase 0 done, owner answered Q1–Q3. Phase 1 (below, section 10) is ready for review.**
 
 All facts below were checked against the pinned **MPFB 2.0.18** zip (sha256 `c075b3e9…2dad`, the same file `scripts/assets/README.md` pins). Line numbers are for that exact version, so they can differ from `master`. "MH space" means MakeHuman's own space: Y up, +Z toward the front, decimetres.
 
@@ -38,7 +38,7 @@ All facts below were checked against the pinned **MPFB 2.0.18** zip (sha256 `c07
 
 ## 3. Corrections to the brief
 
-1. **Target total.** MPFB 2.0.18 contains **1,258** `.target.gz` files, not 1,477. The four macro families match (96/144/108/228).
+1. **Target total.** MPFB 2.0.18 contains **1,258** `.target.gz` files, not 1,477. Macro core (96), height (144) and proportions (108) match. The `breast/` folder holds 228 files, but only **216** are the cup × firmness macro blend (3⁵ − 27 forbidden average/average files); the other 12 are ordinary detail targets (`breast-dist-*`, `nipple-point-*` …).
 2. **Max active macro files.** The brief says about 124. Height and proportions each have only **one** non-empty side at any slider value (the "average" end is the base mesh and has no file). The most files at once is therefore 12 race + 16 universal + 16 height + 16 proportions + 32 breast = **92**. Over 20,000 random slider settings (simulating the MPFB algorithm exactly) the largest stack seen was **84**, and every target file it asked for exists on disk. The neutral body needs only **8** files (6 race-gender-age + 2 universal). That is good news for the 4 MB first-load budget.
 3. **Height and proportions don't blend two neighbours.** Slider values between 0.49 and 0.51 (height) and exactly 0.5 (proportions) produce **no** component at all; the base mesh is used. `macro.json` also has tiny gaps (e.g. age `0.49998–0.49999` gives no components). The port must copy these boundaries literally, because the golden tests will check them.
 4. **Race sliders are independent.** MPFB does not rescale them to add up to 1 (the default 0.33 × 3 = 0.99). I found no normalising code in MPFB. See question Q3.
@@ -137,3 +137,34 @@ Licence check: every pack above lists CC0 per asset on its MakeHuman page. CC-BY
 1. Open https://sibunayy.github.io/RipplePose/ once this branch is deployed (nothing else about the app should look different).
 2. Tap the gear → scroll to **About & Device Info** → open **Source & Licences**. You should see the licence sentence and a link to the GitHub page. The link should open the repository in a new tab.
 3. Close Settings and confirm posing, sliders and the library all work exactly as before.
+
+## 10. Phase 1 report — quick fix + foundations
+
+Owner's answers: Q1 41 poses is enough; Q2 author expression presets only if MakeHuman's own data can't supply them; Q3 copy MPFB's race behaviour exactly and keep the three ancestry sliders hidden at the MPFB default.
+
+### Done
+- **Gut slider removed.** Hidden from the Body panel; every old save loads with Gut neutral (0.5), whatever it stored (`src/doc/schema.ts`). The two stale unit tests and three e2e specs were updated.
+- **Pack pipeline (`scripts/mh-pack/`).** `sources.json` pins the MPFB zip and the later phases' packs (poses, face units, system assets) with sha256 and URL; `fetch.ts` downloads and verifies; `build.ts` writes `base.bin` (all 19,158 vertices, 18,486 quads, UVs, mirror table), `base.meta.json` (144 vertex groups, face groups), 1,258 per-target `.bin.gz` files, macro/target JSON, the rig and the skin weights (`.bin`), and a hashed `manifest.json`; `validate.ts` checks them. Output is 38 MB in total (targets are fetched lazily, never all at once). Builds are byte-identical (CI builds twice and diffs).
+- **Golden harness (`scripts/mh-golden/make_golden.py`).** Drives MPFB's own `HumanService` + `game_engine` rig and writes 30 cases (neutral; each main slider at 0 and 1; 10 extreme mixes; 3 seeded random) to `tests/golden/fixtures/` (5.6 MB gzip): all 19,158 morphed vertices, MPFB's target stack, and every bone's head, tail, roll and rest matrix. Output is byte-identical between runs.
+- **Golden tests (`tests/golden/`).** Fixtures are hash-checked; with `MH_PACK_DIR` set, the packed base mesh + targets, summed with MPFB's own stack, reproduce MPFB's body in all 30 cases. **Worst error 0.034 mm** (tolerance 0.1 mm), found in `x-baby-minweight`. The tolerances table from Part 7 is in `tests/golden/lib.ts`; failures print the worst vertex with both values.
+- **CI.** `check` now caches the pinned download, builds the packs twice, diffs, validates, runs the golden tests with `MH_PACK_DIR`, and uploads the pack as an artifact. A manual workflow `golden-regenerate.yml` regenerates fixtures and uploads them (it never commits).
+- **Windows paths gone.** `build-wardrobe.ts`, `build-animals.ts`, `build-props.ts` no longer contain `C:\Users\Nathan\…`; they require `SOURCE_DIR` and use the OS temp folder.
+
+### Not done / honest gaps
+- **Animal and prop sources are not pinned downloads.** Those scripts need hand-collected GLBs (Quaternius, Kenney, poly.pizza) and I don't hold the original files to hash. They now fail fast with a clear message. The wardrobe builder is retired in Phase 4 and its replacement will use the pinned CC0 packs. Say if you want me to pin the animal/prop downloads now.
+- **No engine yet,** so the golden tests prove the *data and file format*, not `macro.ts`. The stack-from-sliders check is Phase 2's first test.
+- **Joints, roll, garments, poses, expressions** have no fixtures yet beyond the bone data already in the 30 body cases.
+- **No perf numbers or screenshots** yet (nothing runs in the app). The perf panel and spec arrive with the engine in Phase 2.
+- Not run locally: the WebKit e2e projects (CI runs them).
+
+### New findings
+- **Race weights really are unnormalised** (supports your Q3 answer). My first random test cases had race weights adding up to 2.1, and MPFB produced a 0.18 m "baby". I normalised the random cases to add up to 1; the engine copies MPFB exactly and the sliders stay hidden at 0.33 each (sum 0.99).
+- The old app's neutral body used race 1/3 each; MPFB's default is 0.33 each. Phase 2 uses 0.33, so the new neutral differs from the old neutral by about 1%.
+- **Breast folder:** 216 macro files + 12 detail targets (corrects section 3, item 1).
+- Heights at the extremes (MPFB, young adult): min 1.30 m, max 2.37 m (neutral 1.66 m); tallest tested mix 2.43 m.
+- MakeHuman bodies are about 1.66 m tall at neutral, so the old app's "limbs never long enough" is the 8-morph approximation, not the data.
+
+### iPad test list
+1. Open the app → Selected → Body. The **Gut** slider is gone; Breast, Glutes, Weight, Muscle still work.
+2. Open an old project that used Gut (any saved figure): it opens with a normal belly and no errors.
+3. Nothing else should look different (the new body engine arrives in Phase 2).

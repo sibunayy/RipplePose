@@ -1,5 +1,23 @@
 # Changelog
 
+## MakeHuman port — Phase 1 (foundations)
+
+### What's new
+
+- **The Gut slider is gone.** It was really a lump on the chest. Old projects open with a normal belly. Real stomach controls come with the new body engine.
+- **Behind the scenes** (nothing else changes on screen yet):
+  - A reproducible "data pack" builder turns MakeHuman's official body data into small files the app can load a few at a time.
+  - A "golden reference" generator asks MakeHuman's Blender add-on (MPFB) what 30 different bodies should look like (neutral, every slider at both ends, 10 extreme mixes, 3 random ones). The new engine will be tested against these.
+  - Tests already confirm the packed data rebuilds all 30 bodies to within 0.034 mm of MPFB (limit: 0.1 mm).
+  - Build scripts no longer depend on files from a specific Windows computer.
+- **Report:** `docs/makehuman-port.md` section 10 has details, gaps and findings.
+
+### Try this on your iPad
+
+1. Open https://sibunayy.github.io/RipplePose/ → **Selected → Body**: Gut is gone; Breast, Glutes, Weight and Muscle still move the figure.
+2. Open a project you saved earlier: it should load normally.
+3. Nothing else should look different.
+
 ## MakeHuman port — Phase 0 (research only, no body changes)
 
 ### What's new

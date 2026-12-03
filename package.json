@@ -14,7 +14,10 @@
     "validate:mannequin": "node scripts/assets/validate-mannequin.ts",
     "validate:animals": "node scripts/assets/validate-animals.ts",
     "validate:wardrobe": "node scripts/assets/validate-wardrobe.ts",
-    "validate:props": "node scripts/assets/validate-props.ts"
+    "validate:props": "node scripts/assets/validate-props.ts",
+    "mh:fetch": "node scripts/mh-pack/fetch.ts",
+    "mh:build": "node scripts/mh-pack/build.ts",
+    "validate:mh-pack": "node scripts/mh-pack/validate.ts"
   },
   "dependencies": {
     "@react-three/drei": "~10.7",

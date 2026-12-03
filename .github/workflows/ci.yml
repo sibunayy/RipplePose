@@ -19,8 +19,27 @@ jobs:
       - run: npm run validate:animals
       - run: npm run validate:wardrobe
       - run: npm run validate:props
+      - name: Cache pinned MakeHuman downloads
+        uses: actions/cache@v5
+        with:
+          path: ${{ runner.temp }}/mh-work/download
+          key: mh-download-${{ hashFiles('scripts/mh-pack/sources.json') }}
+      - name: Build MakeHuman packs (twice, to prove they are reproducible)
+        run: |
+          node scripts/mh-pack/build.ts "$RUNNER_TEMP/mh-work" "$RUNNER_TEMP/mh-pack-a"
+          node scripts/mh-pack/build.ts "$RUNNER_TEMP/mh-work" "$RUNNER_TEMP/mh-pack-b"
+          diff -r "$RUNNER_TEMP/mh-pack-a" "$RUNNER_TEMP/mh-pack-b"
+      - run: npm run validate:mh-pack -- "$RUNNER_TEMP/mh-pack-a"
       - run: npm run typecheck
-      - run: npm test
+      - name: Unit + golden tests
+        run: npm test
+        env:
+          MH_PACK_DIR: ${{ runner.temp }}/mh-pack-a
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mh-pack
+          path: ${{ runner.temp }}/mh-pack-a
+          retention-days: 14
       - run: npm run build
       - uses: actions/upload-pages-artifact@v5
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'

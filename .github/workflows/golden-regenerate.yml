@@ -1,0 +1,35 @@
+name: Regenerate golden fixtures
+
+# Manual only. Run when the MPFB pin changes (scripts/mh-pack/sources.json) or a new golden case is added.
+# It never commits anything: download the `golden-fixtures` artifact, review it, and copy it into
+# tests/golden/fixtures/ yourself.
+on:
+  workflow_dispatch:
+
+jobs:
+  golden:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - run: npm ci
+      - name: Download and verify the pinned MPFB
+        run: node scripts/mh-pack/fetch.ts "$RUNNER_TEMP/mh-work"
+      - name: Install Blender as a Python module
+        run: |
+          python -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install 'bpy==5.3.0'
+      - name: Generate fixtures with MPFB
+        run: |
+          mkdir -p "$RUNNER_TEMP/blender-user"
+          BLENDER_USER_RESOURCES="$RUNNER_TEMP/blender-user" "$RUNNER_TEMP/venv/bin/python" -I \
+            scripts/mh-golden/make_golden.py "$RUNNER_TEMP/mh-work/download/add-on-mpfb-v2.0.18.zip" "$RUNNER_TEMP/golden"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: golden-fixtures
+          path: ${{ runner.temp }}/golden

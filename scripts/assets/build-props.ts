@@ -3,8 +3,7 @@
  * and generates public/models/props.manifest.json.
  *
  * Run: node scripts/assets/build-props.ts
- * Requires: downloaded source GLBs in C:\Users\Nathan\AppData\Local\Temp\opencode\props-src\
- *   (or pass SOURCE_DIR=<path>).
+ * Requires: SOURCE_DIR=<folder> holding the downloaded Kenney / Quaternius source GLBs (see CREDITS.md).
  *
  * Pipeline per prop:
  *   1. Reads raw CC0 1.0 GLB (stripping any external texture URIs safely).
@@ -111,8 +110,13 @@ const here = dirname(fileURLToPath(import.meta.url));
 const rootDir = resolve(here, '../..');
 const modelsDir = resolve(rootDir, 'public/models');
 const propsOutDir = resolve(modelsDir, 'props');
-const sourceDir =
-  process.env.SOURCE_DIR ?? 'C:\\Users\\Nathan\\AppData\\Local\\Temp\\opencode\\props-src';
+const sourceDir = process.env.SOURCE_DIR ?? '';
+if (!sourceDir) {
+  console.error(
+    'Set SOURCE_DIR=<folder holding the Kenney / Quaternius prop source GLBs>. Where each source file comes from is listed in CREDITS.md.',
+  );
+  process.exit(2);
+}
 
 const round4 = (n: number): number => {
   const v = Math.abs(n) < 1e-6 ? 0 : Number(n.toFixed(4));
@@ -708,9 +712,7 @@ async function buildOneProp(io: NodeIO, spec: PropBuildSpec): Promise<PropManife
   }
 
   // Write raw temp GLB and meshopt-compress into public/models/props/<id>.glb
-  const workTmp = existsSync('C:\\Users\\Nathan\\AppData\\Local\\Temp\\opencode')
-    ? 'C:\\Users\\Nathan\\AppData\\Local\\Temp\\opencode'
-    : tmpdir();
+  const workTmp = tmpdir();
   const tmpRaw = resolve(workTmp, `ripplepose-prop-${spec.id}-raw.glb`);
   const outGlb = resolve(propsOutDir, `${spec.id}.glb`);
   const cliJs = resolve(rootDir, 'node_modules/@gltf-transform/cli/bin/cli.js');
