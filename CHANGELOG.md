@@ -1,5 +1,20 @@
 # Changelog
 
+## MakeHuman port — Phase 7 (speed and cleanup)
+
+### What's new
+
+- **Tidier, lighter app.** The old clothes and hair from before MakeHuman are gone for good (about 1.1 MB of models and 4,600 lines of code). Everything you wear now comes from MakeHuman; the cape and glasses are still RipplePose's own.
+- **Switching expressions is instant** once the face has one: the other expressions are loaded quietly in the background.
+- Checked again after the cleanup: bodies still match MakeHuman to within 0.04 mm (the limit is 0.1 mm), and a 10-minute non-stop workout of the app shows no memory build-up and no errors.
+- Report: `docs/makehuman-port.md` section 16.
+
+### Try this on your iPad
+
+1. **Wardrobe**: try a few tops, bottoms, shoes, hair, the cape and glasses. All of them should fit and follow poses.
+2. **Pose → Controls → Expression**: tap Smile, then Frown, Surprise and Eyes shut quickly. Each one should change straight away.
+3. Use the app for a few minutes (posing, sliders, clothes): it should stay smooth.
+
 ## MakeHuman port — Phase 6 (facial expressions)
 
 ### What's new
