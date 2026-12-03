@@ -141,7 +141,7 @@ function Pose3DThumb({
           load();
         }
       },
-      { rootMargin: '120px' },
+      { rootMargin: '300px' },
     );
     observer.observe(host);
     return () => {

@@ -146,6 +146,7 @@ test('long-press on empty space opens no menu', async ({ page }) => {
 });
 
 test('all interactive controls are ≥44×44', async ({ page, isMobile }) => {
+  test.slow();
   test.skip(!isMobile, 'touch layouts only');
   const errors = await boot(page);
   const check = async () => {

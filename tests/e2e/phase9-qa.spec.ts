@@ -277,11 +277,13 @@ test('pose and hand thumbnails are real 3D cutouts', async ({ page }) => {
   const errors = await boot(page);
 
   await openTab(page, 'hands');
+  await page.locator('.hand-thumb3d').first().scrollIntoViewIfNeeded();
   const handImg = page.locator('.hand-thumb3d img.pose-thumb-img').first();
   await expect(handImg).toBeAttached({ timeout: 45_000 });
   await expect(handImg).toHaveAttribute('src', /^data:image\//);
 
   await openTab(page, 'library');
+  await page.locator('.pose-thumb3d').first().scrollIntoViewIfNeeded();
   const poseImg = page.locator('.pose-thumb3d img.pose-thumb-img').first();
   await expect(poseImg).toBeAttached({ timeout: 45_000 });
   await expect(poseImg).toHaveAttribute('src', /^data:image\//);
