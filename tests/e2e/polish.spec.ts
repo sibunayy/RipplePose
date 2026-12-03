@@ -31,8 +31,8 @@ async function waitFrames(page: Page, count = 2) {
   );
 }
 
-async function openStudioCamera(page: Page) {
-  await openStudio(page, 'camera');
+async function openStudioCamera(page: Page, sub: 'lens' | 'focus' | 'shots' = 'lens') {
+  await openStudio(page, 'camera', sub);
   await expect(page.getByTestId('camera-panel')).toBeVisible();
 }
 
@@ -94,7 +94,7 @@ test('Settings modal: Graphics Quality, Switch Quality shortcut & >=44px touch t
   await page.getByTestId('settings-modal-close').click();
   await expect(modal).toHaveCount(0);
 
-  await openStudioCamera(page);
+  await openStudioCamera(page, 'focus');
   await expandSection(page, 'section-camera-dof');
   const switchBtn = page.getByTestId('btn-switch-quality').first();
   await switchBtn.scrollIntoViewIfNeeded();

@@ -1,10 +1,114 @@
 /*
- * Shared inspector controls in the Procreate / Apple-minimal style: the compact inline slider row,
- * collapsible hairline sections and segmented pills. Everything reads from tokens.css, so dark and
- * light both work, and every transition uses --dur (0ms under prefers-reduced-motion).
+ * Shared inspector controls — Apple Studio Warm Minimal (SwiftUI + iPadOS HIG):
+ * compact inline slider rows, state-preserving hairline sections, grouped inset cards,
+ * context headers, and sleek Apple segmented sub-pills. All values come from tokens.css.
  */
 
-/* ---------- Slider row: label left, value right, a slim track right under them ---------- */
+/* ---------- Tabular numerals for every numeric readout ---------- */
+
+output,
+.rp-num {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Grouped iOS / SwiftUI inset cards ---------- */
+
+.rp-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--sp-2);
+  min-width: 0;
+  max-width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  background: var(--surface);
+  box-sizing: border-box;
+}
+.rp-card > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.rp-group {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--sp-2);
+  min-width: 0;
+  max-width: 100%;
+}
+.rp-group > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.rp-group-title {
+  margin: 0;
+  padding: 0 2px;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  line-height: 14px;
+  text-transform: uppercase;
+}
+
+.rp-row-divider {
+  display: block;
+  width: 100%;
+  height: 1px;
+  margin: 2px 0;
+  border: 0;
+  background: var(--border);
+}
+
+/* ---------- Signature Context Header card (Selected tab) ---------- */
+
+.rp-context-head,
+.selected-object-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--sp-2);
+  min-width: 0;
+  max-width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+  box-sizing: border-box;
+}
+
+.rp-context-badge {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 20px;
+  padding: 0 7px;
+  border: 1px solid var(--accent-border);
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  line-height: 14px;
+  white-space: nowrap;
+}
+
+.rp-context-actions {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--sp-1);
+  padding-top: var(--sp-2);
+  border-top: 1px solid var(--border);
+}
+.rp-context-actions > button {
+  min-width: var(--hit);
+  min-height: var(--hit);
+}
+
+/* ---------- Slider row: label left, value right, slim track right under them ---------- */
 
 .slider-row {
   position: relative;
@@ -181,7 +285,6 @@ button.slider-value:focus-visible {
 
 .rp-section {
   min-width: 0;
-  /* Section.tsx sets a colour-mix border inline; the token hairline wins in both themes. */
   border-top: 1px solid var(--border) !important;
 }
 .rp-section:first-child {
@@ -200,18 +303,19 @@ button.slider-value:focus-visible {
   outline-offset: -2px;
 }
 .rp-section__title {
-  color: var(--text-muted);
-  font-size: 11px !important;
+  color: var(--muted);
+  font-size: var(--fs-xs) !important;
   font-weight: 600 !important;
   letter-spacing: 0.06em !important;
   opacity: 1 !important;
 }
 .rp-section__badge {
-  color: var(--text-muted);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
   opacity: 1 !important;
 }
 .rp-section__chevron {
-  color: var(--text-muted);
+  color: var(--muted);
   transition: transform var(--dur) var(--ease) !important;
 }
 @media (hover: hover) {
@@ -223,38 +327,41 @@ button.slider-value:focus-visible {
 .rp-section__body {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-2);
+  gap: var(--sp-2);
   min-width: 0;
-  padding-bottom: var(--space-3) !important;
+  padding-bottom: var(--sp-3) !important;
 }
 .rp-section__body > * {
   min-width: 0;
 }
 
-/* ---------- Segmented pills (e.g. Controls | Library | Hands) ---------- */
+/* ---------- Segmented pills & Apple Studio sub-pills ---------- */
 
 .rp-pills {
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: minmax(0, 1fr);
   gap: 2px;
-  margin: 0 0 var(--space-2);
+  margin: 0 0 var(--sp-2);
   padding: 3px;
-  border-radius: 12px;
+  border-radius: var(--radius-m);
   background: var(--seg-track);
+  box-shadow: inset 0 0 0 1px var(--border);
+  min-width: 0;
+  max-width: 100%;
 }
 .rp-pill {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 5px;
   min-width: 0;
   min-height: var(--hit);
-  padding: 0 var(--space-2);
+  padding: 0 var(--sp-2);
   border: 0;
   border-radius: 9px;
   background: transparent;
-  color: var(--text-muted);
+  color: var(--muted);
   font: inherit;
   font-size: var(--fs-s);
   font-weight: 600;
@@ -263,13 +370,22 @@ button.slider-value:focus-visible {
   text-overflow: ellipsis;
   cursor: pointer;
   touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
   transition:
     background-color var(--dur) var(--ease),
     color var(--dur) var(--ease),
     box-shadow var(--dur) var(--ease);
 }
+.rp-pill svg {
+  flex: none;
+  color: var(--muted);
+  transition: color var(--dur) var(--ease);
+}
 @media (hover: hover) {
   .rp-pill:hover {
+    color: var(--text);
+  }
+  .rp-pill:hover svg {
     color: var(--text);
   }
 }
@@ -280,9 +396,79 @@ button.slider-value:focus-visible {
   background: var(--seg-on);
   color: var(--text);
   box-shadow:
-    0 1px 3px rgba(0, 0, 0, 0.22),
+    0 1px 2px rgba(0, 0, 0, 0.18),
     inset 0 0 0 1px var(--border);
+}
+.rp-pill[aria-selected='true'] svg,
+.rp-pill[aria-pressed='true'] svg,
+.rp-pill[aria-checked='true'] svg,
+.rp-pill[data-active='true'] svg {
+  color: var(--accent-text);
 }
 .rp-pill:focus-visible {
   outline-offset: -2px;
+}
+
+/* Compact secondary segmented track inside cards/panels (44px touch targets preserved) */
+.rp-subpills {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 2px;
+  margin: 0;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  box-shadow: inset 0 0 0 1px var(--border);
+  min-width: 0;
+  max-width: 100%;
+}
+.rp-subpills .rp-pill,
+.rp-subpill {
+  min-height: var(--hit);
+  padding: 0 6px;
+  border-radius: var(--radius-s);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+.rp-subpills .rp-pill[aria-selected='true'],
+.rp-subpills .rp-pill[aria-pressed='true'],
+.rp-subpills .rp-pill[aria-checked='true'],
+.rp-subpills .rp-pill[data-active='true'],
+.rp-subpill[aria-selected='true'],
+.rp-subpill[aria-pressed='true'],
+.rp-subpill[aria-checked='true'],
+.rp-subpill[data-active='true'] {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.16),
+    inset 0 0 0 1px var(--border-strong);
+}
+:root[data-theme='dark'] .rp-subpills,
+:root:not([data-theme='light']) .rp-subpills {
+  background: var(--seg-track);
+}
+:root[data-theme='dark'] .rp-subpills .rp-pill[aria-selected='true'],
+:root[data-theme='dark'] .rp-subpills .rp-pill[aria-pressed='true'],
+:root[data-theme='dark'] .rp-subpills .rp-pill[aria-checked='true'],
+:root[data-theme='dark'] .rp-subpills .rp-pill[data-active='true'],
+:root[data-theme='dark'] .rp-subpill[aria-selected='true'],
+:root[data-theme='dark'] .rp-subpill[aria-pressed='true'],
+:root[data-theme='dark'] .rp-subpill[aria-checked='true'],
+:root[data-theme='dark'] .rp-subpill[data-active='true'],
+:root:not([data-theme='light']) .rp-subpills .rp-pill[aria-selected='true'],
+:root:not([data-theme='light']) .rp-subpills .rp-pill[aria-pressed='true'],
+:root:not([data-theme='light']) .rp-subpills .rp-pill[aria-checked='true'],
+:root:not([data-theme='light']) .rp-subpills .rp-pill[data-active='true'],
+:root:not([data-theme='light']) .rp-subpill[aria-selected='true'],
+:root:not([data-theme='light']) .rp-subpill[aria-pressed='true'],
+:root:not([data-theme='light']) .rp-subpill[aria-checked='true'],
+:root:not([data-theme='light']) .rp-subpill[data-active='true'] {
+  background: var(--surface-2);
+  color: var(--text);
+  box-shadow:
+    0 1px 3px rgba(0, 0, 0, 0.28),
+    inset 0 0 0 1px var(--border-strong);
 }

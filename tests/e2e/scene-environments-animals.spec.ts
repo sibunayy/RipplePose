@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import type { AnimalObject, EnvironmentId, PropKind, Quat } from '../../src/doc/types';
 import { dispatchSteps, type Pt, type Step } from './helpers/pointers';
-import { closeDrawerIfPortrait, openTab } from './helpers/ui';
+import { closeDrawerIfPortrait, openSceneAdd, openSceneSubTab } from './helpers/ui';
 
 test.describe.configure({ timeout: 90_000 });
 
@@ -35,8 +35,8 @@ async function waitFrames(page: Page, count = 2) {
   );
 }
 
-async function openSceneTab(page: Page) {
-  await openTab(page, 'scene');
+async function openSceneTab(page: Page, sub: 'layers' | 'add' | 'stage' = 'layers') {
+  await openSceneSubTab(page, sub);
   await expect(page.getByTestId('scene-panel')).toBeVisible();
 }
 
@@ -102,7 +102,7 @@ test('switch backdrops and grid toggle (camera stays put, persists across reload
   const errors = await boot(page);
   const initialCam = await page.evaluate(() => window.__ripple!.getCameraState());
 
-  await openSceneTab(page);
+  await openSceneTab(page, 'stage');
 
   for (const env of ['room', 'forest', 'rooftop', 'none', 'grid', 'studio'] as const satisfies readonly EnvironmentId[]) {
     const btn = page.getByTestId(`env-btn-${env}`);
@@ -156,12 +156,7 @@ test('switch backdrops and grid toggle (camera stays put, persists across reload
 
 test('rigged animals: bird Perched vs Wings Spread and cat FK bone posing', async ({ page }) => {
   const errors = await boot(page);
-  await openSceneTab(page);
-
-  const animalsTab = page.getByTestId('add-tab-animals');
-  await animalsTab.scrollIntoViewIfNeeded();
-  await animalsTab.click();
-  await expect(animalsTab).toHaveAttribute('aria-selected', 'true');
+  await openSceneAdd(page, 'animals');
 
   const addBird = page.getByTestId('add-animal-bird');
   await addBird.scrollIntoViewIfNeeded();
@@ -214,6 +209,7 @@ test('rigged animals: bird Perched vs Wings Spread and cat FK bone posing', asyn
   expect(afterUndo2.leftWingInner).toBeUndefined();
 
   // Add cat, frame it so all joints & gizmo sit comfortably on screen, and pose via RotateGizmo.
+  await openSceneAdd(page, 'animals');
   const addCat = page.getByTestId('add-animal-cat');
   await addCat.scrollIntoViewIfNeeded();
   await addCat.click();

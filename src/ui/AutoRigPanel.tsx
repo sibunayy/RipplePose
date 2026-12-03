@@ -141,7 +141,7 @@ export function AutoRigPanel() {
             <div key={node.id} role="listitem" className="autorig-chip is-placed">
               <span
                 className="autorig-dot"
-                style={{ backgroundColor: '#38bdf8' }}
+                style={{ backgroundColor: 'var(--accent)' }}
                 aria-hidden="true"
               />
               <span>{node.label}</span>
@@ -182,7 +182,7 @@ export function AutoRigPanel() {
             <div key={ex.id} className="autorig-chip is-placed">
               <span
                 className="autorig-dot"
-                style={{ backgroundColor: '#38bdf8' }}
+                style={{ backgroundColor: 'var(--accent)' }}
                 aria-hidden="true"
               />
               <span>{ex.label}</span>

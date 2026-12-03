@@ -13,6 +13,7 @@ import {
   disposeWardrobeGroup,
   hasAnyWardrobeItems,
   refitWardrobeInstance,
+  syncWardrobeBindMatrix,
   updateWardrobeColors,
   type WardrobeColors,
   type WardrobeInstance,
@@ -177,6 +178,7 @@ export function Mannequin({ objectId }: { objectId: string }) {
   const rigMetricsRef = useRef({ rootScale: 1, footSoleOffset: 0 });
   const wardrobeRef = useRef<WardrobeInstance | null>(null);
   const lastFittedBodyKeyRef = useRef('');
+  const lastFittedInstRef = useRef<MannequinInstance | null>(null);
   const groupRef = useRef<THREE.Group>(null);
   const obj = useScene((s) => characterIn(s.doc, objectId));
   const body = obj?.body;
@@ -188,6 +190,8 @@ export function Mannequin({ objectId }: { objectId: string }) {
   const fullBodyKey = body
     ? `${bodyMorphKey(body)}|breast:${body.breast ?? 0.5}|gut:${body.gut ?? body.bust ?? 0.5}`
     : '';
+  const fullBodyKeyRef = useRef(fullBodyKey);
+  fullBodyKeyRef.current = fullBodyKey;
   const wardrobeSlotsKey = `${clothing.top}|${clothing.bottom}|${clothing.outer}|${hair.style}|${wearables.hat ? 1 : 0}|${wearables.glasses ? 1 : 0}`;
   const wardrobeColors: WardrobeColors = {
     clothing: clothing.color,
@@ -227,9 +231,12 @@ export function Mannequin({ objectId }: { objectId: string }) {
     if (inst && body && pose) {
       const metrics = applyBody(inst.skeleton, inst.bind, manifest, body, pose, poseRootOffset);
       rigMetricsRef.current = metrics;
-      if (fullBodyKey !== lastFittedBodyKeyRef.current) {
+      if (lastFittedInstRef.current !== inst || fullBodyKey !== lastFittedBodyKeyRef.current) {
+        lastFittedInstRef.current = inst;
         lastFittedBodyKeyRef.current = fullBodyKey;
         refitWardrobeInstance(wardrobeRef.current, inst.mesh, inst.bind.bakes[0]?.src.basePos);
+      } else {
+        syncWardrobeBindMatrix(wardrobeRef.current, inst.mesh);
       }
       const entry = registry.get(objectId);
       if (entry && entry.skeleton === inst.skeleton) {
@@ -305,8 +312,13 @@ export function Mannequin({ objectId }: { objectId: string }) {
           disposeWardrobeGroup(prev.group);
         }
         const parent = inst.mesh.parent ?? inst.root;
+        built.group.position.copy(inst.mesh.position);
+        built.group.quaternion.copy(inst.mesh.quaternion);
+        built.group.scale.copy(inst.mesh.scale);
         parent.add(built.group);
         wardrobeRef.current = built;
+        lastFittedInstRef.current = inst;
+        lastFittedBodyKeyRef.current = fullBodyKeyRef.current;
         const entry = registry.get(objectId);
         if (entry && entry.skeleton === inst.skeleton) {
           entry.meshes = [inst.mesh, ...built.meshes];

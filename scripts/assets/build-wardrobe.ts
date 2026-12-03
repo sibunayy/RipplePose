@@ -10,30 +10,30 @@
  * No Blender is used. The converter:
  *   1. Parses each MakeHuman .mhclo + .obj and evaluates the exact .mhclo barycentric
  *      vertex mapping against hm08_base.obj so assets sculpted on different character
- *      macros (tall male, petite female, etc.) all refit to the canonical hm08 neutral mesh.
+ *      macros all refit to the canonical hm08 neutral mesh.
  *   2. Applies the exact affine transform mapping hm08_base.obj onto public/models/mannequin.glb's
- *      bind pose (feet at y = 0, crown at y = 1.6594, head/chest Z aligned to < 1 mm).
+ *      dequantized metric bind pose (feet at y = 0, crown at y = 1.6594, head/chest Z aligned to < 1 mm).
  *   3. Optionally strips lower-body connected components (e.g. pants from a suit pack)
  *      when building standalone tops like the tailored jacket.
- *   4. Nudges clothing vertices to +3 mm skin clearance along the mannequin's outward surface normal.
- *   5. Transfers skin weights:
- *      - Clothing: k = 4 nearest mannequin rest vertices (inverse-distance weighted, top-4).
- *      - Hat: 100% head joint.
- *      - Hair: 100% head above neck, smoothly blending neck_01 / spine_03 / spine_02 on long tips
- *        so long hair drapes naturally when tilting the head without snagging on arms.
- *   6. Builds a skinned GLB whose 53-joint skeleton (names, order, bind pose) is copied
- *      from mannequin.glb, with extras.jointNames stored for direct runtime Skeleton binding.
- *   7. Simplifies any garment over the 8,000-triangle budget, then meshopt-compresses + quantizes.
+ *   4. Simplifies any garment over the 8,000-triangle budget BEFORE clearance, winding & skinning.
+ *   5. Enforces generous skin clearance on clothing (>= 7 mm baseline, >= 9.5 mm on high-flex
+ *      zones: shoulders, elbows, hips, knees, chest/belly) along the mannequin's outward normal.
+ *   6. Verifies every clothing triangle's outward winding against the vector from the nearest
+ *      mannequin surface point (flipping any inverted triangle indices), then recomputes smooth
+ *      area-weighted vertex normals.
+ *   7. Transfers region-locked skin weights (zero head bleed on tops, zero foot/ball bleed on
+ *      bottoms/skirt, strict 0% L+R leg isolation on pants/shorts, sleeve-to-arm isolation on tops)
+ *      followed by 3 passes of mesh-adjacency Laplacian smoothing, top-4 truncation & normalization.
+ *   8. Writes unquantized Float32 metric GLBs (ZERO KHR_mesh_quantization!) with exact identity
+ *      bind-pose IBMs and lossless EXT_meshopt_compression (FILTER) buffer compression.
  */
-import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Document, Node, NodeIO, Primitive } from '@gltf-transform/core';
-import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
-import { simplify } from '@gltf-transform/functions';
-import { MeshoptDecoder, MeshoptSimplifier } from 'meshoptimizer';
+import { ALL_EXTENSIONS, EXTMeshoptCompression } from '@gltf-transform/extensions';
+import { prune, reorder, simplify } from '@gltf-transform/functions';
+import { MeshoptDecoder, MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer';
 import * as THREE from 'three';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -43,12 +43,15 @@ const sourceDir =
   process.env.SOURCE_DIR ?? 'C:\\Users\\Nathan\\AppData\\Local\\Temp\\opencode\\wardrobe-src';
 
 const MAX_TRIANGLES = 8000;
-const SKIN_CLEARANCE = 0.003; // 3 mm outward clothing clearance
+const BASE_SKIN_CLEARANCE = 0.0075; // 7.5 mm baseline outward clearance on torso/legs
+const FLEX_SKIN_CLEARANCE = 0.0098; // 9.8 mm outward clearance on high-flex zones
 const CLAY_COLOR: [number, number, number, number] = [0.78, 0.76, 0.73, 1.0];
 
 // ---------------------------------------------------------------------------
 // Asset table (every bundled garment, hat and hairstyle + its CC0 provenance)
 // ---------------------------------------------------------------------------
+
+type SkinRole = 'top' | 'bottom' | 'skirt' | 'hat' | 'hair-short' | 'hair-long';
 
 interface WardrobeSpec {
   id: string;
@@ -59,10 +62,10 @@ interface WardrobeSpec {
   author: string;
   sourceUrl: string;
   pack: string;
-  /** outward skin clearance in metres (0 for hair/hat, which may hug the scalp) */
-  clearance: number;
-  /** skinning mode */
-  skinMode: 'transfer' | 'hat' | 'hair';
+  /** whether generous outward skin clearance & winding verification apply */
+  applyClothingClearance: boolean;
+  /** region-locked skinning profile */
+  skinRole: SkinRole;
   /** drop any connected mesh component whose minY (metres) is below this threshold */
   minComponentY?: number;
 }
@@ -78,8 +81,8 @@ const WARDROBE: readonly WardrobeSpec[] = [
     author: 'MargaretToigo',
     sourceUrl: 'http://www.makehumancommunity.org/node/1203',
     pack: 'Shirts 01',
-    clearance: SKIN_CLEARANCE,
-    skinMode: 'transfer',
+    applyClothingClearance: true,
+    skinRole: 'top',
   },
   {
     id: 'sweater',
@@ -90,8 +93,8 @@ const WARDROBE: readonly WardrobeSpec[] = [
     author: 'MargaretToigo',
     sourceUrl: 'http://www.makehumancommunity.org/node/1187',
     pack: 'Shirts 01',
-    clearance: SKIN_CLEARANCE,
-    skinMode: 'transfer',
+    applyClothingClearance: true,
+    skinRole: 'top',
   },
   {
     id: 'jacket',
@@ -102,8 +105,8 @@ const WARDROBE: readonly WardrobeSpec[] = [
     author: 'MargaretToigo',
     sourceUrl: 'http://www.makehumancommunity.org/node/1265',
     pack: 'Suits 01',
-    clearance: SKIN_CLEARANCE,
-    skinMode: 'transfer',
+    applyClothingClearance: true,
+    skinRole: 'top',
     minComponentY: 0.5, // strip pants component (minY ~0.07), keep jacket + lapels + tie + buttons
   },
   {
@@ -115,8 +118,8 @@ const WARDROBE: readonly WardrobeSpec[] = [
     author: 'Cortu',
     sourceUrl: 'http://www.makehumancommunity.org/node/2800',
     pack: 'Pants 01',
-    clearance: SKIN_CLEARANCE,
-    skinMode: 'transfer',
+    applyClothingClearance: true,
+    skinRole: 'bottom',
   },
   {
     id: 'pants',
@@ -127,8 +130,8 @@ const WARDROBE: readonly WardrobeSpec[] = [
     author: 'MargaretToigo',
     sourceUrl: 'http://www.makehumancommunity.org/node/1194',
     pack: 'Pants 01',
-    clearance: SKIN_CLEARANCE,
-    skinMode: 'transfer',
+    applyClothingClearance: true,
+    skinRole: 'bottom',
   },
   {
     id: 'skirt',
@@ -139,8 +142,8 @@ const WARDROBE: readonly WardrobeSpec[] = [
     author: 'MargaretToigo',
     sourceUrl: 'http://www.makehumancommunity.org/node/1727',
     pack: 'Skirts 01',
-    clearance: SKIN_CLEARANCE,
-    skinMode: 'transfer',
+    applyClothingClearance: true,
+    skinRole: 'skirt',
   },
   {
     id: 'hat',
@@ -151,8 +154,8 @@ const WARDROBE: readonly WardrobeSpec[] = [
     author: 'MakeHuman Project',
     sourceUrl: 'https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html',
     pack: 'MakeHuman system assets',
-    clearance: 0,
-    skinMode: 'hat',
+    applyClothingClearance: false,
+    skinRole: 'hat',
   },
   // --- Hair ---
   {
@@ -164,8 +167,8 @@ const WARDROBE: readonly WardrobeSpec[] = [
     author: 'MakeHuman Project',
     sourceUrl: 'https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html',
     pack: 'MakeHuman system assets',
-    clearance: 0,
-    skinMode: 'hair',
+    applyClothingClearance: false,
+    skinRole: 'hair-short',
   },
   {
     id: 'short-messy',
@@ -176,8 +179,8 @@ const WARDROBE: readonly WardrobeSpec[] = [
     author: 'Cortu',
     sourceUrl: 'http://www.makehumancommunity.org/node/2809',
     pack: 'Hair 01',
-    clearance: 0,
-    skinMode: 'hair',
+    applyClothingClearance: false,
+    skinRole: 'hair-short',
   },
   {
     id: 'medium-clean',
@@ -188,8 +191,8 @@ const WARDROBE: readonly WardrobeSpec[] = [
     author: 'MargaretToigo',
     sourceUrl: 'http://www.makehumancommunity.org/node/1669',
     pack: 'Hair 01',
-    clearance: 0,
-    skinMode: 'hair',
+    applyClothingClearance: false,
+    skinRole: 'hair-short',
   },
   {
     id: 'medium-messy',
@@ -200,8 +203,8 @@ const WARDROBE: readonly WardrobeSpec[] = [
     author: 'Cortu',
     sourceUrl: 'http://www.makehumancommunity.org/node/2811',
     pack: 'Hair 01',
-    clearance: 0,
-    skinMode: 'hair',
+    applyClothingClearance: false,
+    skinRole: 'hair-short',
   },
   {
     id: 'long-clean',
@@ -212,8 +215,8 @@ const WARDROBE: readonly WardrobeSpec[] = [
     author: 'MakeHuman Project',
     sourceUrl: 'https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html',
     pack: 'MakeHuman system assets',
-    clearance: 0,
-    skinMode: 'hair',
+    applyClothingClearance: false,
+    skinRole: 'hair-long',
   },
   {
     id: 'long-messy',
@@ -224,8 +227,8 @@ const WARDROBE: readonly WardrobeSpec[] = [
     author: 'punkduck',
     sourceUrl: 'http://www.makehumancommunity.org/node/1471',
     pack: 'Hair 01',
-    clearance: 0,
-    skinMode: 'hair',
+    applyClothingClearance: false,
+    skinRole: 'hair-long',
   },
   {
     id: 'ponytail-short',
@@ -236,8 +239,8 @@ const WARDROBE: readonly WardrobeSpec[] = [
     author: 'MakeHuman Project',
     sourceUrl: 'https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html',
     pack: 'MakeHuman system assets',
-    clearance: 0,
-    skinMode: 'hair',
+    applyClothingClearance: false,
+    skinRole: 'hair-short',
   },
   {
     id: 'ponytail-long',
@@ -248,8 +251,8 @@ const WARDROBE: readonly WardrobeSpec[] = [
     author: 'MakeHuman Project',
     sourceUrl: 'https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html',
     pack: 'MakeHuman system assets',
-    clearance: 0,
-    skinMode: 'hair',
+    applyClothingClearance: false,
+    skinRole: 'hair-long',
   },
 ];
 
@@ -417,8 +420,55 @@ function filterComponentsByMinY(pos: Float32Array, indices: Uint32Array, minComp
   return { positions: new Float32Array(newPos), indices: new Uint32Array(newIdx) };
 }
 
+/** Simplifies raw geometry BEFORE clearance, winding fix, and skin weight transfer. */
+async function simplifyGeometry(
+  mesh: ObjMesh,
+  targetTriangles: number,
+  lockBorder: boolean,
+): Promise<ObjMesh> {
+  const curTris = mesh.indices.length / 3;
+  if (curTris <= targetTriangles) return mesh;
+
+  const tmpDoc = new Document();
+  const prim = tmpDoc.createPrimitive().setMode(Primitive.Mode.TRIANGLES);
+  prim.setAttribute(
+    'POSITION',
+    tmpDoc.createAccessor('pos').setType('VEC3').setArray(mesh.positions.slice() as Float32Array<ArrayBuffer>),
+  );
+  prim.setIndices(
+    tmpDoc.createAccessor('idx').setArray(mesh.indices.slice() as Uint32Array<ArrayBuffer>),
+  );
+  const node = tmpDoc.createNode('tmp').setMesh(tmpDoc.createMesh('tmp').addPrimitive(prim));
+  tmpDoc.createScene('scene').addChild(node);
+
+  await tmpDoc.transform(
+    simplify({
+      ratio: targetTriangles / curTris,
+      error: lockBorder ? 0.012 : 0.025,
+      lockBorder,
+      simplifier: MeshoptSimplifier,
+    }),
+  );
+
+  const outPrim = tmpDoc.getRoot().listMeshes()[0]!.listPrimitives()[0]!;
+  const posAcc = outPrim.getAttribute('POSITION')!;
+  const idxAcc = outPrim.getIndices()!;
+  const outPos = new Float32Array(posAcc.getCount() * 3);
+  const v = [0, 0, 0];
+  for (let i = 0; i < posAcc.getCount(); i++) {
+    posAcc.getElement(i, v);
+    outPos[i * 3] = v[0]!;
+    outPos[i * 3 + 1] = v[1]!;
+    outPos[i * 3 + 2] = v[2]!;
+  }
+  const rawIdx = idxAcc.getArray()!;
+  const outIdx = new Uint32Array(rawIdx.length);
+  for (let i = 0; i < rawIdx.length; i++) outIdx[i] = rawIdx[i]!;
+  return { positions: outPos, indices: outIdx };
+}
+
 // ---------------------------------------------------------------------------
-// Mannequin reference (rest pose surface + skeleton), loaded once
+// Mannequin reference (dequantized metric rest surface + skeleton), loaded once
 // ---------------------------------------------------------------------------
 
 interface MannequinRef {
@@ -429,7 +479,9 @@ interface MannequinRef {
   restNormals: Float32Array; // xyz per vertex (outward, from triangle mesh)
   restJoints: Uint8Array; // 4 joint indices per vertex (skin order)
   restWeights: Float32Array; // 4 weights per vertex
+  dominantJoint: Uint8Array; // highest-weight joint per mannequin vertex
   vertexCount: number;
+  grid: Grid;
 }
 
 async function loadMannequin(io: NodeIO): Promise<MannequinRef> {
@@ -456,6 +508,7 @@ async function loadMannequin(io: NodeIO): Promise<MannequinRef> {
   const pts: number[] = [];
   const jarr: number[] = [];
   const warr: number[] = [];
+  const domArr: number[] = [];
   const allIndices: number[] = [];
   const v = [0, 0, 0];
   const jj = [0, 0, 0, 0];
@@ -476,15 +529,23 @@ async function loadMannequin(io: NodeIO): Promise<MannequinRef> {
         wt.getElement(i, ww);
         pv.set(v[0]!, v[1]!, v[2]!);
         acc.set(0, 0, 0);
+        let bestJ = 0;
+        let bestW = -1;
         for (let k = 0; k < 4; k++) {
           const w = ww[k]!;
+          const ji = Math.round(jj[k]!);
+          if (w > bestW) {
+            bestW = w;
+            bestJ = ji;
+          }
           if (!w) continue;
-          tmp.copy(pv).applyMatrix4(boneMats[jj[k]!]!);
+          tmp.copy(pv).applyMatrix4(boneMats[ji]!);
           acc.addScaledVector(tmp, w);
         }
         pts.push(acc.x, acc.y, acc.z);
         jarr.push(Math.round(jj[0]!), Math.round(jj[1]!), Math.round(jj[2]!), Math.round(jj[3]!));
         warr.push(ww[0]!, ww[1]!, ww[2]!, ww[3]!);
+        domArr.push(bestJ);
       }
       const idx = prim.getIndices();
       if (idx) {
@@ -497,6 +558,7 @@ async function loadMannequin(io: NodeIO): Promise<MannequinRef> {
   const vertexCount = pts.length / 3;
   const restPos = new Float32Array(pts);
   const restNormals = computeSmoothNormals(restPos, new Uint32Array(allIndices));
+  const grid = buildGrid(restPos, vertexCount, 0.015);
   return {
     joints: jointsInfo,
     jointNames,
@@ -505,7 +567,9 @@ async function loadMannequin(io: NodeIO): Promise<MannequinRef> {
     restNormals,
     restJoints: new Uint8Array(jarr),
     restWeights: new Float32Array(warr),
+    dominantJoint: new Uint8Array(domArr),
     vertexCount,
+    grid,
   };
 }
 
@@ -534,6 +598,61 @@ function buildGrid(pos: Float32Array, count: number, cellSize: number): Grid {
     arr.push(i);
   }
   return { cellSize, cells };
+}
+
+function findNearestMannequinVertex(
+  qx: number,
+  qy: number,
+  qz: number,
+  mannequin: MannequinRef,
+  predicate?: (mi: number) => boolean,
+): { index: number; distSq: number } {
+  const { grid, restPos, vertexCount } = mannequin;
+  const cs = grid.cellSize;
+  const cx = Math.floor(qx / cs);
+  const cy = Math.floor(qy / cs);
+  const cz = Math.floor(qz / cs);
+
+  let best = -1;
+  let bestD = Infinity;
+  for (let radius = 0; radius <= 12; radius++) {
+    for (let dx = -radius; dx <= radius; dx++) {
+      for (let dy = -radius; dy <= radius; dy++) {
+        for (let dz = -radius; dz <= radius; dz++) {
+          if (radius > 0 && Math.max(Math.abs(dx), Math.abs(dy), Math.abs(dz)) !== radius) continue;
+          const arr = grid.cells.get(gridKey(cx + dx, cy + dy, cz + dz));
+          if (!arr) continue;
+          for (const j of arr) {
+            if (predicate && !predicate(j)) continue;
+            const ddx = restPos[j * 3]! - qx;
+            const ddy = restPos[j * 3 + 1]! - qy;
+            const ddz = restPos[j * 3 + 2]! - qz;
+            const d = ddx * ddx + ddy * ddy + ddz * ddz;
+            if (d < bestD) {
+              bestD = d;
+              best = j;
+            }
+          }
+        }
+      }
+    }
+    if (best >= 0 && bestD <= radius * cs * (radius * cs)) break;
+  }
+
+  if (best < 0) {
+    for (let j = 0; j < vertexCount; j++) {
+      if (predicate && !predicate(j)) continue;
+      const ddx = restPos[j * 3]! - qx;
+      const ddy = restPos[j * 3 + 1]! - qy;
+      const ddz = restPos[j * 3 + 2]! - qz;
+      const d = ddx * ddx + ddy * ddy + ddz * ddz;
+      if (d < bestD) {
+        bestD = d;
+        best = j;
+      }
+    }
+  }
+  return { index: best, distSq: bestD };
 }
 
 interface Alignment {
@@ -591,140 +710,731 @@ function computeAlignment(mannequin: MannequinRef, hmBase: Float32Array): Alignm
 }
 
 // ---------------------------------------------------------------------------
-// Clearance + skin weight transfer
+// Clearance, outward winding & region-locked skin weight transfer
 // ---------------------------------------------------------------------------
 
-/** Pushes clothing vertices to at least `clearance` outside the mannequin surface along its outward normal. */
-function applyClearance(pos: Float32Array, mannequin: MannequinRef, clearance: number): void {
-  const grid = buildGrid(mannequin.restPos, mannequin.vertexCount, 0.01);
-  const cs = grid.cellSize;
-  for (let i = 0; i < pos.length / 3; i++) {
+function smoothstep(edge0: number, edge1: number, x: number): number {
+  const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0 || 1)));
+  return t * t * (3 - 2 * t);
+}
+
+/**
+ * Computes desired outward skin clearance (metres) for a clothing vertex at (x, y, z):
+ *   - >= 7.5 mm baseline everywhere on torso/legs
+ *   - >= 9.8 mm around high-flex zones: shoulders, elbows, hips, knees, anterior chest/belly
+ */
+function targetClearanceAt(x: number, y: number, z: number): number {
+  const ax = Math.abs(x);
+  let flex = 0;
+
+  // Shoulders / armpits: |x| in [0.10..0.26], y in [1.18..1.42]
+  const shX = smoothstep(0.08, 0.14, ax) * (1 - smoothstep(0.24, 0.30, ax));
+  const shY = smoothstep(1.16, 1.24, y) * (1 - smoothstep(1.38, 1.44, y));
+  flex = Math.max(flex, shX * shY);
+
+  // Elbows: centred near (±0.331, 1.139, 0.020)
+  const dElbow = Math.hypot(ax - 0.331, y - 1.139, z - 0.02);
+  flex = Math.max(flex, 1 - smoothstep(0.04, 0.11, dElbow));
+
+  // Hips / pelvis / glutes: y in [0.74..0.98]
+  const hipY = smoothstep(0.70, 0.78, y) * (1 - smoothstep(0.95, 1.03, y));
+  flex = Math.max(flex, hipY);
+
+  // Knees: y in [0.38..0.56]
+  const kneeY = smoothstep(0.35, 0.43, y) * (1 - smoothstep(0.53, 0.61, y));
+  flex = Math.max(flex, kneeY);
+
+  // Chest / belly (anterior torso for Breast / Gut / Weight morphs): y in [0.92..1.32], z > 0.01
+  const cbY = smoothstep(0.90, 0.96, y) * (1 - smoothstep(1.28, 1.35, y));
+  const cbZ = smoothstep(0.0, 0.05, z);
+  const cbX = 1 - smoothstep(0.16, 0.22, ax);
+  flex = Math.max(flex, cbY * cbZ * cbX);
+
+  return BASE_SKIN_CLEARANCE + (FLEX_SKIN_CLEARANCE - BASE_SKIN_CLEARANCE) * flex;
+}
+
+/**
+ * Enforces generous outward skin clearance on clothing meshes while preserving sculpted fold
+ * ridges and loose drapes (skirts, wide cuffs). Runs 2 passes:
+ *   Pass 1: L/R-leg-aware clearance for close vertices (including deeply embedded armpit/collar verts)
+ *   Pass 2: Global verification pass ensuring zero vertices remain inside or below baseline clearance.
+ */
+function applyClothingClearance(pos: Float32Array, mannequin: MannequinRef, role: SkinRole): void {
+  const vCount = pos.length / 3;
+  const maxCheckSq = 0.055 * 0.055; // catch deeply embedded creases up to 5.5 cm away
+
+  for (let pass = 0; pass < 2; pass++) {
+    for (let i = 0; i < vCount; i++) {
+      const qx = pos[i * 3]!;
+      const qy = pos[i * 3 + 1]!;
+      const qz = pos[i * 3 + 2]!;
+
+      let pred: ((mi: number) => boolean) | undefined;
+      if (pass === 0 && (role === 'bottom' || role === 'skirt') && qy < 0.78) {
+        if (qx > 0.01) pred = (mi) => mannequin.restPos[mi * 3]! >= 0;
+        else if (qx < -0.01) pred = (mi) => mannequin.restPos[mi * 3]! <= 0;
+      }
+
+      const { index: best, distSq } = findNearestMannequinVertex(qx, qy, qz, mannequin, pred);
+      if (best < 0 || distSq > maxCheckSq) continue;
+
+      const nx = mannequin.restNormals[best * 3]!;
+      const ny = mannequin.restNormals[best * 3 + 1]!;
+      const nz = mannequin.restNormals[best * 3 + 2]!;
+      const nlen = Math.hypot(nx, ny, nz);
+      if (nlen < 1e-6) continue;
+      const ux = nx / nlen;
+      const uy = ny / nlen;
+      const uz = nz / nlen;
+
+      const bx = mannequin.restPos[best * 3]!;
+      const by = mannequin.restPos[best * 3 + 1]!;
+      const bz = mannequin.restPos[best * 3 + 2]!;
+      const signed = (qx - bx) * ux + (qy - by) * uy + (qz - bz) * uz;
+
+      const target = targetClearanceAt(qx, qy, qz);
+      if (signed < target) {
+        const push = target - signed;
+        pos[i * 3] = qx + ux * push;
+        pos[i * 3 + 1] = qy + uy * push;
+        pos[i * 3 + 2] = qz + uz * push;
+      }
+    }
+  }
+}
+
+/** Light outward scalp clearance for hats so the head crown never pokes through. */
+function applyLightScalpClearance(pos: Float32Array, mannequin: MannequinRef, clearance: number): void {
+  const vCount = pos.length / 3;
+  const maxCheckSq = 0.03 * 0.03;
+  for (let i = 0; i < vCount; i++) {
     const qx = pos[i * 3]!;
     const qy = pos[i * 3 + 1]!;
     const qz = pos[i * 3 + 2]!;
-    const cx = Math.floor(qx / cs);
-    const cy = Math.floor(qy / cs);
-    const cz = Math.floor(qz / cs);
-    let best = -1;
-    let bestD = Infinity;
-    let radius = 1;
-    while (radius <= 16 && best < 0) {
-      for (let dx = -radius; dx <= radius; dx++) {
-        for (let dy = -radius; dy <= radius; dy++) {
-          for (let dz = -radius; dz <= radius; dz++) {
-            if (Math.max(Math.abs(dx), Math.abs(dy), Math.abs(dz)) !== radius) continue;
-            const arr = grid.cells.get(gridKey(cx + dx, cy + dy, cz + dz));
-            if (!arr) continue;
-            for (const j of arr) {
-              const ddx = mannequin.restPos[j * 3]! - qx;
-              const ddy = mannequin.restPos[j * 3 + 1]! - qy;
-              const ddz = mannequin.restPos[j * 3 + 2]! - qz;
-              const d = ddx * ddx + ddy * ddy + ddz * ddz;
-              if (d < bestD) {
-                bestD = d;
-                best = j;
-              }
-            }
-          }
-        }
-      }
-      radius++;
-    }
-    if (best < 0) continue;
-    // Only nudge vertices within 2.5 cm of the skin (leave loose hems/drapes/skirts untouched!)
-    if (bestD > 0.025 * 0.025) continue;
+    const { index: best, distSq } = findNearestMannequinVertex(qx, qy, qz, mannequin);
+    if (best < 0 || distSq > maxCheckSq) continue;
     const nx = mannequin.restNormals[best * 3]!;
     const ny = mannequin.restNormals[best * 3 + 1]!;
     const nz = mannequin.restNormals[best * 3 + 2]!;
     const nlen = Math.hypot(nx, ny, nz);
     if (nlen < 1e-6) continue;
-    const bx = mannequin.restPos[best * 3]!;
-    const by = mannequin.restPos[best * 3 + 1]!;
-    const bz = mannequin.restPos[best * 3 + 2]!;
-    const signed = ((qx - bx) * nx + (qy - by) * ny + (qz - bz) * nz) / nlen;
-    if (signed < clearance && signed > -0.025) {
+    const ux = nx / nlen;
+    const uy = ny / nlen;
+    const uz = nz / nlen;
+    const signed =
+      (qx - mannequin.restPos[best * 3]!) * ux +
+      (qy - mannequin.restPos[best * 3 + 1]!) * uy +
+      (qz - mannequin.restPos[best * 3 + 2]!) * uz;
+    if (signed < clearance) {
       const push = clearance - signed;
-      pos[i * 3] = qx + (nx / nlen) * push;
-      pos[i * 3 + 1] = qy + (ny / nlen) * push;
-      pos[i * 3 + 2] = qz + (nz / nlen) * push;
+      pos[i * 3] = qx + ux * push;
+      pos[i * 3 + 1] = qy + uy * push;
+      pos[i * 3 + 2] = qz + uz * push;
     }
   }
 }
 
-/** Transfers skin weights from the mannequin's 4 nearest rest vertices (inverse-distance). */
-function transferSkinWeights(
+/**
+ * Verifies every triangle's outward geometric normal against the vector from the nearest
+ * mannequin surface point, flipping any inverted triangle indices so inverted winding is 0%.
+ */
+function fixOutwardWinding(
   pos: Float32Array,
-  vertexCount: number,
+  indices: Uint32Array,
   mannequin: MannequinRef,
-  jointsOut: Uint8Array,
-  weightsOut: Float32Array,
-): void {
-  const grid = buildGrid(mannequin.restPos, mannequin.vertexCount, 0.01);
-  const cs = grid.cellSize;
-  const acc = new Float64Array(mannequin.jointNames.length);
-  const nn: { index: number; dist: number }[] = [];
-  for (let i = 0; i < vertexCount; i++) {
-    const qx = pos[i * 3]!;
-    const qy = pos[i * 3 + 1]!;
-    const qz = pos[i * 3 + 2]!;
-    const cx = Math.floor(qx / cs);
-    const cy = Math.floor(qy / cs);
-    const cz = Math.floor(qz / cs);
-    nn.length = 0;
-    let radius = 1;
-    while (radius <= 24 && nn.length < 4) {
-      for (let dx = -radius; dx <= radius; dx++) {
-        for (let dy = -radius; dy <= radius; dy++) {
-          for (let dz = -radius; dz <= radius; dz++) {
-            if (Math.max(Math.abs(dx), Math.abs(dy), Math.abs(dz)) !== radius) continue;
-            const arr = grid.cells.get(gridKey(cx + dx, cy + dy, cz + dz));
-            if (!arr) continue;
-            for (const j of arr) {
-              const ddx = mannequin.restPos[j * 3]! - qx;
-              const ddy = mannequin.restPos[j * 3 + 1]! - qy;
-              const ddz = mannequin.restPos[j * 3 + 2]! - qz;
-              nn.push({ index: j, dist: ddx * ddx + ddy * ddy + ddz * ddz });
+): number {
+  const v0 = new THREE.Vector3();
+  const v1 = new THREE.Vector3();
+  const v2 = new THREE.Vector3();
+  const e1 = new THREE.Vector3();
+  const e2 = new THREE.Vector3();
+  const fn = new THREE.Vector3();
+  let flipped = 0;
+
+  for (let t = 0; t < indices.length; t += 3) {
+    const a = indices[t]!;
+    const b = indices[t + 1]!;
+    const c = indices[t + 2]!;
+    v0.set(pos[a * 3]!, pos[a * 3 + 1]!, pos[a * 3 + 2]!);
+    v1.set(pos[b * 3]!, pos[b * 3 + 1]!, pos[b * 3 + 2]!);
+    v2.set(pos[c * 3]!, pos[c * 3 + 1]!, pos[c * 3 + 2]!);
+    e1.subVectors(v1, v0);
+    e2.subVectors(v2, v0);
+    fn.crossVectors(e1, e2);
+    if (fn.lengthSq() < 1e-18) continue;
+
+    const cx = (v0.x + v1.x + v2.x) / 3;
+    const cy = (v0.y + v1.y + v2.y) / 3;
+    const cz = (v0.z + v1.z + v2.z) / 3;
+    const { index: best } = findNearestMannequinVertex(cx, cy, cz, mannequin);
+    if (best < 0) continue;
+
+    const ox = cx - mannequin.restPos[best * 3]!;
+    const oy = cy - mannequin.restPos[best * 3 + 1]!;
+    const oz = cz - mannequin.restPos[best * 3 + 2]!;
+    const oLenSq = ox * ox + oy * oy + oz * oz;
+
+    const dot =
+      oLenSq > 1e-8
+        ? fn.x * ox + fn.y * oy + fn.z * oz
+        : fn.x * mannequin.restNormals[best * 3]! +
+          fn.y * mannequin.restNormals[best * 3 + 1]! +
+          fn.z * mannequin.restNormals[best * 3 + 2]!;
+
+    if (dot < 0) {
+      indices[t + 1] = c;
+      indices[t + 2] = b;
+      flipped++;
+    }
+  }
+  return flipped;
+}
+
+/** Builds vertex adjacency from triangle indices + spatially welded coincident vertices (< 0.5 mm). */
+function buildVertexAdjacency(pos: Float32Array, indices: Uint32Array): number[][] {
+  const n = pos.length / 3;
+  const sets: Set<number>[] = Array.from({ length: n }, () => new Set<number>());
+
+  for (let t = 0; t < indices.length; t += 3) {
+    const a = indices[t]!;
+    const b = indices[t + 1]!;
+    const c = indices[t + 2]!;
+    sets[a]!.add(b).add(c);
+    sets[b]!.add(a).add(c);
+    sets[c]!.add(a).add(b);
+  }
+
+  // Link coincident seam vertices within 0.5 mm so UV/shell borders smooth identically
+  const weldGrid = buildGrid(pos, n, 0.002);
+  const cs = weldGrid.cellSize;
+  const epsSq = 0.0005 * 0.0005;
+  for (let i = 0; i < n; i++) {
+    const x = pos[i * 3]!;
+    const y = pos[i * 3 + 1]!;
+    const z = pos[i * 3 + 2]!;
+    const cx = Math.floor(x / cs);
+    const cy = Math.floor(y / cs);
+    const cz = Math.floor(z / cs);
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dz = -1; dz <= 1; dz++) {
+          const bucket = weldGrid.cells.get(gridKey(cx + dx, cy + dy, cz + dz));
+          if (!bucket) continue;
+          for (const j of bucket) {
+            if (j === i) continue;
+            const ddx = pos[j * 3]! - x;
+            const ddy = pos[j * 3 + 1]! - y;
+            const ddz = pos[j * 3 + 2]! - z;
+            if (ddx * ddx + ddy * ddy + ddz * ddz <= epsSq) {
+              sets[i]!.add(j);
             }
           }
         }
       }
-      radius++;
     }
-    nn.sort((a, b) => a.dist - b.dist);
-    if (nn.length > 4) nn.length = 4;
-    if (nn.length === 0) {
-      jointsOut[i * 4] = 1;
-      weightsOut[i * 4] = 1;
+  }
+
+  return sets.map((s) => Array.from(s));
+}
+
+interface JointGroups {
+  jointCount: number;
+  head: number;
+  neck: number;
+  pelvis: number;
+  spine1: number;
+  spine2: number;
+  spine3: number;
+  thighL: number;
+  thighR: number;
+  calfL: number;
+  calfR: number;
+  leftArmBones: Set<number>;
+  rightArmBones: Set<number>;
+  allArmBones: Set<number>;
+  leftLegBones: Set<number>;
+  rightLegBones: Set<number>;
+  allLegBones: Set<number>;
+  footBones: Set<number>;
+  torsoBones: Set<number>;
+  allowedTop: Uint8Array;
+  allowedBottom: Uint8Array;
+  allowedSkirt: Uint8Array;
+}
+
+function buildJointGroups(mannequin: MannequinRef): JointGroups {
+  const { jointNames, jointIndexByName } = mannequin;
+  const n = jointNames.length;
+  const idx = (name: string) => {
+    const i = jointIndexByName.get(name);
+    if (i === undefined) throw new Error(`Mannequin missing joint "${name}"`);
+    return i;
+  };
+
+  const leftArmBones = new Set<number>();
+  const rightArmBones = new Set<number>();
+  const leftLegBones = new Set<number>();
+  const rightLegBones = new Set<number>();
+  const footBones = new Set<number>();
+  const torsoBones = new Set<number>();
+
+  for (let i = 0; i < n; i++) {
+    const name = jointNames[i]!;
+    if (
+      name === 'Root' ||
+      name === 'pelvis' ||
+      name.startsWith('spine_')
+    ) {
+      torsoBones.add(i);
+    } else if (
+      name === 'upperarm_l' ||
+      name === 'lowerarm_l' ||
+      name === 'hand_l' ||
+      name.endsWith('_l') &&
+        (name.startsWith('index_') ||
+          name.startsWith('middle_') ||
+          name.startsWith('ring_') ||
+          name.startsWith('pinky_') ||
+          name.startsWith('thumb_'))
+    ) {
+      leftArmBones.add(i);
+    } else if (
+      name === 'upperarm_r' ||
+      name === 'lowerarm_r' ||
+      name === 'hand_r' ||
+      name.endsWith('_r') &&
+        (name.startsWith('index_') ||
+          name.startsWith('middle_') ||
+          name.startsWith('ring_') ||
+          name.startsWith('pinky_') ||
+          name.startsWith('thumb_'))
+    ) {
+      rightArmBones.add(i);
+    } else if (name === 'thigh_l' || name === 'calf_l' || name === 'foot_l' || name === 'ball_l') {
+      leftLegBones.add(i);
+      if (name === 'foot_l' || name === 'ball_l') footBones.add(i);
+    } else if (name === 'thigh_r' || name === 'calf_r' || name === 'foot_r' || name === 'ball_r') {
+      rightLegBones.add(i);
+      if (name === 'foot_r' || name === 'ball_r') footBones.add(i);
+    }
+  }
+
+  const allArmBones = new Set<number>([...leftArmBones, ...rightArmBones]);
+  const allLegBones = new Set<number>([...leftLegBones, ...rightLegBones]);
+
+  const head = idx('head');
+  const neck = idx('neck_01');
+  const pelvis = idx('pelvis');
+  const spine1 = idx('spine_01');
+  const spine2 = idx('spine_02');
+  const spine3 = idx('spine_03');
+  const clavicleL = idx('clavicle_l');
+  const clavicleR = idx('clavicle_r');
+  const thighL = idx('thigh_l');
+  const thighR = idx('thigh_r');
+  const calfL = idx('calf_l');
+  const calfR = idx('calf_r');
+
+  // Tops: EXCLUDE head, thigh_*, calf_*, foot_*, ball_*
+  const allowedTop = new Uint8Array(n).fill(1);
+  allowedTop[head] = 0;
+  for (const j of allLegBones) allowedTop[j] = 0;
+
+  // Bottoms: EXCLUDE foot_*, ball_*, upperarm_*, lowerarm_*, hand_*, fingers, head, neck_01, clavicle_*
+  const allowedBottom = new Uint8Array(n);
+  allowedBottom[pelvis] = 1;
+  allowedBottom[spine1] = 1;
+  allowedBottom[spine2] = 1;
+  allowedBottom[thighL] = 1;
+  allowedBottom[thighR] = 1;
+  allowedBottom[calfL] = 1;
+  allowedBottom[calfR] = 1;
+
+  // Skirt: same allowed bones as bottoms (pelvis + spine_01 + thigh_l/r + gentle calf_l/r, zero feet/arms/head)
+  const allowedSkirt = new Uint8Array(allowedBottom);
+  allowedTop[clavicleL] = 1;
+  allowedTop[clavicleR] = 1;
+
+  return {
+    jointCount: n,
+    head,
+    neck,
+    pelvis,
+    spine1,
+    spine2,
+    spine3,
+    thighL,
+    thighR,
+    calfL,
+    calfR,
+    leftArmBones,
+    rightArmBones,
+    allArmBones,
+    leftLegBones,
+    rightLegBones,
+    allLegBones,
+    footBones,
+    torsoBones,
+    allowedTop,
+    allowedBottom,
+    allowedSkirt,
+  };
+}
+
+/**
+ * Finds k nearest mannequin vertices matching an optional donor predicate.
+ */
+function findKNearestDonors(
+  qx: number,
+  qy: number,
+  qz: number,
+  k: number,
+  mannequin: MannequinRef,
+  predicate?: (mi: number) => boolean,
+): { index: number; distSq: number }[] {
+  const { grid, restPos, vertexCount } = mannequin;
+  const cs = grid.cellSize;
+  const cx = Math.floor(qx / cs);
+  const cy = Math.floor(qy / cs);
+  const cz = Math.floor(qz / cs);
+
+  const candidates: { index: number; distSq: number }[] = [];
+  for (let radius = 0; radius <= 14; radius++) {
+    for (let dx = -radius; dx <= radius; dx++) {
+      for (let dy = -radius; dy <= radius; dy++) {
+        for (let dz = -radius; dz <= radius; dz++) {
+          if (radius > 0 && Math.max(Math.abs(dx), Math.abs(dy), Math.abs(dz)) !== radius) continue;
+          const arr = grid.cells.get(gridKey(cx + dx, cy + dy, cz + dz));
+          if (!arr) continue;
+          for (const j of arr) {
+            if (predicate && !predicate(j)) continue;
+            const ddx = restPos[j * 3]! - qx;
+            const ddy = restPos[j * 3 + 1]! - qy;
+            const ddz = restPos[j * 3 + 2]! - qz;
+            candidates.push({ index: j, distSq: ddx * ddx + ddy * ddy + ddz * ddz });
+          }
+        }
+      }
+    }
+    if (candidates.length >= k) {
+      candidates.sort((a, b) => a.distSq - b.distSq);
+      const kthDistSq = candidates[k - 1]!.distSq;
+      if (kthDistSq <= radius * cs * (radius * cs)) break;
+    }
+  }
+
+  if (candidates.length < k) {
+    candidates.length = 0;
+    for (let j = 0; j < vertexCount; j++) {
+      if (predicate && !predicate(j)) continue;
+      const ddx = restPos[j * 3]! - qx;
+      const ddy = restPos[j * 3 + 1]! - qy;
+      const ddz = restPos[j * 3 + 2]! - qz;
+      candidates.push({ index: j, distSq: ddx * ddx + ddy * ddy + ddz * ddz });
+    }
+    candidates.sort((a, b) => a.distSq - b.distSq);
+  } else {
+    candidates.sort((a, b) => a.distSq - b.distSq);
+  }
+
+  if (candidates.length > k) candidates.length = k;
+  return candidates;
+}
+
+/**
+ * Transfers region-locked skin weights for tops, bottoms, and skirts, runs 3 passes of
+ * mesh-adjacency Laplacian weight smoothing (strictly preserving L/R leg & region isolation),
+ * then truncates to top-4 weights and renormalizes cleanly to sum 1.0.
+ */
+function transferRegionLockedWeights(
+  pos: Float32Array,
+  indices: Uint32Array,
+  mannequin: MannequinRef,
+  groups: JointGroups,
+  role: 'top' | 'bottom' | 'skirt',
+  jointsOut: Uint8Array,
+  weightsOut: Float32Array,
+): void {
+  const vCount = pos.length / 3;
+  const J = groups.jointCount;
+  // Dense per-vertex weight matrix (vCount × J) for exact Laplacian smoothing before top-4 truncation
+  let dense = new Float32Array(vCount * J);
+  let nextDense = new Float32Array(vCount * J);
+  const clavicleL = mannequin.jointIndexByName.get('clavicle_l')!;
+  const clavicleR = mannequin.jointIndexByName.get('clavicle_r')!;
+
+  // Per-vertex region tag used to preserve strict isolation during Laplacian smoothing:
+  //   bottom: 1 = left leg (x > 0.004), -1 = right leg (x < -0.004), 0 = centerline
+  //   top:    1 = left sleeve, -1 = right sleeve, 2 = core torso, 0 = shoulder/upper transition
+  const regionTag = new Int8Array(vCount);
+
+  const maskVertexWeights = (buf: Float32Array, i: number, x: number, y: number): void => {
+    const base = i * J;
+    if (role === 'top') {
+      for (let j = 0; j < J; j++) {
+        if (!groups.allowedTop[j]) buf[base + j] = 0;
+      }
+      if (x > 0.04) {
+        for (const j of groups.rightArmBones) buf[base + j] = 0;
+        buf[base + clavicleR] = 0;
+      } else if (x < -0.04) {
+        for (const j of groups.leftArmBones) buf[base + j] = 0;
+        buf[base + clavicleL] = 0;
+      }
+      if (regionTag[i] === 1 || regionTag[i] === -1) {
+        // Sleeve vertex: strictly arm bones on its own side (no ribcage bleed)
+        for (const j of groups.torsoBones) buf[base + j] = 0;
+        buf[base + groups.neck] = 0;
+      } else if (regionTag[i] === 2) {
+        // Core lower/mid torso: strictly torso bones (no arm bleed)
+        for (const j of groups.allArmBones) buf[base + j] = 0;
+      }
+    } else if (role === 'bottom') {
+      for (let j = 0; j < J; j++) {
+        if (!groups.allowedBottom[j]) buf[base + j] = 0;
+      }
+      // Strict L/R leg separation across entire garment (0% L+R cross-blending!)
+      if (x > 0.004) {
+        buf[base + groups.thighR] = 0;
+        buf[base + groups.calfR] = 0;
+      } else if (x < -0.004) {
+        buf[base + groups.thighL] = 0;
+        buf[base + groups.calfL] = 0;
+      } else {
+        // Exact centerline seam: pelvis / spine only (never both thigh_l and thigh_r)
+        if (y >= 0.72) {
+          buf[base + groups.thighL] = 0;
+          buf[base + groups.thighR] = 0;
+          buf[base + groups.calfL] = 0;
+          buf[base + groups.calfR] = 0;
+        } else if (x >= 0) {
+          buf[base + groups.thighR] = 0;
+          buf[base + groups.calfR] = 0;
+        } else {
+          buf[base + groups.thighL] = 0;
+          buf[base + groups.calfL] = 0;
+        }
+      }
+    } else {
+      // Skirt
+      for (let j = 0; j < J; j++) {
+        if (!groups.allowedSkirt[j]) buf[base + j] = 0;
+      }
+    }
+  };
+
+  const normalizeRow = (buf: Float32Array, i: number, fallbackJoint: number): void => {
+    const base = i * J;
+    let sum = 0;
+    for (let j = 0; j < J; j++) sum += buf[base + j]!;
+    if (sum > 1e-6) {
+      const inv = 1 / sum;
+      for (let j = 0; j < J; j++) buf[base + j]! *= inv;
+    } else {
+      buf[base + fallbackJoint] = 1;
+    }
+  };
+
+  // Step 1: Initial region-locked weight assignment
+  for (let i = 0; i < vCount; i++) {
+    const qx = pos[i * 3]!;
+    const qy = pos[i * 3 + 1]!;
+    const qz = pos[i * 3 + 2]!;
+    const base = i * J;
+
+    if (role === 'skirt') {
+      // Smooth anatomical drape weighting for skirt: pelvis + gentle thigh_l/thigh_r blend,
+      // zero foot/ball/calf ankle snagging so sitting & striding drape cleanly!
+      const tWaist = smoothstep(0.92, 0.72, qy); // 0 at waist -> 1 below hips
+      const wSpine1 = (1 - tWaist) * 0.25 * smoothstep(0.86, 0.96, qy);
+      const sideMag = Math.min(1, Math.abs(qx) / 0.06);
+      const tLower = smoothstep(0.76, 0.45, qy);
+      const thighTotal = tWaist * (0.45 + 0.22 * tLower);
+      const wPelvis = Math.max(0.25, 1 - wSpine1 - thighTotal);
+
+      let wThighL = 0;
+      let wThighR = 0;
+      if (qx >= 0) {
+        const split = 0.5 + 0.5 * sideMag;
+        wThighL = thighTotal * split;
+        wThighR = thighTotal * (1 - split);
+      } else {
+        const split = 0.5 + 0.5 * sideMag;
+        wThighR = thighTotal * split;
+        wThighL = thighTotal * (1 - split);
+      }
+      // Subtle calf influence only on the outer sides well below the knee for natural walk stride
+      const tKnee = smoothstep(0.50, 0.25, qy) * smoothstep(0.06, 0.16, Math.abs(qx));
+      const wCalfL = qx > 0 ? 0.15 * tKnee : 0;
+      const wCalfR = qx < 0 ? 0.15 * tKnee : 0;
+
+      dense[base + groups.pelvis] = wPelvis;
+      dense[base + groups.spine1] = wSpine1;
+      dense[base + groups.thighL] = wThighL;
+      dense[base + groups.thighR] = wThighR;
+      dense[base + groups.calfL] = wCalfL;
+      dense[base + groups.calfR] = wCalfR;
+      maskVertexWeights(dense, i, qx, qy);
+      normalizeRow(dense, i, groups.pelvis);
       continue;
     }
 
-    let invSum = 0;
-    const w = new Array<number>(nn.length);
-    for (let k = 0; k < nn.length; k++) {
-      const d = nn[k]!.dist;
-      const inv = d <= 1e-12 ? 1e6 : 1 / Math.sqrt(d);
-      w[k] = inv;
-      invSum += inv;
-    }
-    if (invSum <= 0) invSum = 1;
+    let donorPredicate: ((mi: number) => boolean) | undefined;
+    let fallbackJoint = groups.pelvis;
 
-    acc.fill(0);
-    for (let k = 0; k < nn.length; k++) {
-      const nw = w[k]! / invSum;
-      const mi = nn[k]!.index;
-      for (let c = 0; c < 4; c++) {
-        const j = mannequin.restJoints[mi * 4 + c]!;
-        acc[j]! += nw * mannequin.restWeights[mi * 4 + c]!;
+    if (role === 'top') {
+      fallbackJoint = qy > 1.1 ? groups.spine3 : groups.spine1;
+      const isLeftSleeve = qx > 0.20 && qy > 0.92;
+      const isRightSleeve = qx < -0.20 && qy > 0.92;
+      const isCoreTorso = Math.abs(qx) < 0.135 || (Math.abs(qx) < 0.155 && qy < 1.24);
+
+      if (isLeftSleeve) {
+        regionTag[i] = 1;
+        fallbackJoint = mannequin.jointIndexByName.get('upperarm_l')!;
+        donorPredicate = (mi) => groups.leftArmBones.has(mannequin.dominantJoint[mi]!);
+      } else if (isRightSleeve) {
+        regionTag[i] = -1;
+        fallbackJoint = mannequin.jointIndexByName.get('upperarm_r')!;
+        donorPredicate = (mi) => groups.rightArmBones.has(mannequin.dominantJoint[mi]!);
+      } else if (isCoreTorso) {
+        regionTag[i] = 2;
+        donorPredicate = (mi) => {
+          const dj = mannequin.dominantJoint[mi]!;
+          return groups.torsoBones.has(dj) || dj === groups.neck || dj === clavicleL || dj === clavicleR;
+        };
+      } else {
+        regionTag[i] = 0;
+        donorPredicate = (mi) => {
+          const dj = mannequin.dominantJoint[mi]!;
+          if (!groups.allowedTop[dj]) return false;
+          if (qx > 0.04 && (groups.rightArmBones.has(dj) || dj === clavicleR)) return false;
+          if (qx < -0.04 && (groups.leftArmBones.has(dj) || dj === clavicleL)) return false;
+          return true;
+        };
+      }
+    } else if (role === 'bottom') {
+      fallbackJoint = groups.pelvis;
+      if (qx > 0.004) regionTag[i] = 1;
+      else if (qx < -0.004) regionTag[i] = -1;
+      else regionTag[i] = 0;
+
+      if (qy < 0.78) {
+        if (qx > 0.004) {
+          fallbackJoint = qy < 0.45 ? groups.calfL : groups.thighL;
+          donorPredicate = (mi) =>
+            mannequin.restPos[mi * 3]! >= 0 && groups.allowedBottom[mannequin.dominantJoint[mi]!] === 1;
+        } else if (qx < -0.004) {
+          fallbackJoint = qy < 0.45 ? groups.calfR : groups.thighR;
+          donorPredicate = (mi) =>
+            mannequin.restPos[mi * 3]! <= 0 && groups.allowedBottom[mannequin.dominantJoint[mi]!] === 1;
+        } else {
+          donorPredicate = (mi) => groups.allowedBottom[mannequin.dominantJoint[mi]!] === 1;
+        }
+      } else {
+        donorPredicate = (mi) => {
+          const dj = mannequin.dominantJoint[mi]!;
+          if (!groups.allowedBottom[dj]) return false;
+          if (qx > 0.004 && (dj === groups.thighR || dj === groups.calfR)) return false;
+          if (qx < -0.004 && (dj === groups.thighL || dj === groups.calfL)) return false;
+          return true;
+        };
       }
     }
 
-    const top: { j: number; w: number }[] = [];
-    for (let j = 0; j < acc.length; j++) {
-      if (acc[j]! > 1e-5) top.push({ j, w: acc[j]! });
+    const nn = findKNearestDonors(qx, qy, qz, 4, mannequin, donorPredicate);
+    let invSum = 0;
+    const invW = new Array<number>(nn.length);
+    for (let k = 0; k < nn.length; k++) {
+      const d2 = nn[k]!.distSq;
+      const w = d2 <= 1e-12 ? 1e6 : 1 / Math.sqrt(d2);
+      invW[k] = w;
+      invSum += w;
+    }
+    if (invSum <= 0) invSum = 1;
+
+    for (let k = 0; k < nn.length; k++) {
+      const nw = invW[k]! / invSum;
+      const mi = nn[k]!.index;
+      for (let c = 0; c < 4; c++) {
+        const j = mannequin.restJoints[mi * 4 + c]!;
+        dense[base + j]! += nw * mannequin.restWeights[mi * 4 + c]!;
+      }
+    }
+
+    maskVertexWeights(dense, i, qx, qy);
+    normalizeRow(dense, i, fallbackJoint);
+  }
+
+  // Step 2: 3 passes of mesh-adjacency Laplacian weight smoothing (preserving L/R & region isolation)
+  const adj = buildVertexAdjacency(pos, indices);
+  const SMOOTH_PASSES = 3;
+  const ALPHA = 0.45;
+
+  for (let pass = 0; pass < SMOOTH_PASSES; pass++) {
+    nextDense.set(dense);
+    for (let i = 0; i < vCount; i++) {
+      const neighbors = adj[i]!;
+      if (neighbors.length === 0) continue;
+      const qx = pos[i * 3]!;
+      const qy = pos[i * 3 + 1]!;
+      const tag = regionTag[i]!;
+      const base = i * J;
+
+      let count = 0;
+      // Accumulate eligible neighbor weights into nextDense row
+      for (let j = 0; j < J; j++) nextDense[base + j] = 0;
+
+      for (const nb of neighbors) {
+        if (role === 'bottom') {
+          // Never smooth across the L/R leg boundary!
+          const nbTag = regionTag[nb]!;
+          if (tag !== 0 && nbTag !== 0 && tag !== nbTag) continue;
+          if (tag === 0 && qy < 0.78 && nbTag !== 0) continue;
+        } else if (role === 'top') {
+          // Keep core torso and sleeves from bleeding across each other during smoothing
+          const nbTag = regionTag[nb]!;
+          if ((tag === 1 || tag === -1) && nbTag === 2) continue;
+          if (tag === 2 && (nbTag === 1 || nbTag === -1)) continue;
+        }
+        const nbBase = nb * J;
+        for (let j = 0; j < J; j++) {
+          nextDense[base + j]! += dense[nbBase + j]!;
+        }
+        count++;
+      }
+
+      if (count === 0) {
+        for (let j = 0; j < J; j++) nextDense[base + j] = dense[base + j]!;
+        continue;
+      }
+
+      const invC = 1 / count;
+      for (let j = 0; j < J; j++) {
+        nextDense[base + j] = (1 - ALPHA) * dense[base + j]! + ALPHA * (nextDense[base + j]! * invC);
+      }
+
+      maskVertexWeights(nextDense, i, qx, qy);
+      normalizeRow(nextDense, i, groups.pelvis);
+    }
+
+    const swap = dense;
+    dense = nextDense;
+    nextDense = swap;
+  }
+
+  // Step 3: Truncate to top-4 weights per vertex and renormalize cleanly to 1.0
+  const top: { j: number; w: number }[] = [];
+  for (let i = 0; i < vCount; i++) {
+    const base = i * J;
+    top.length = 0;
+    for (let j = 0; j < J; j++) {
+      const w = dense[base + j]!;
+      if (w > 1e-4) top.push({ j, w });
     }
     top.sort((a, b) => b.w - a.w);
     if (top.length > 4) top.length = 4;
-    if (top.length === 0) top.push({ j: 1, w: 1 });
+    if (top.length === 0) top.push({ j: groups.pelvis, w: 1 });
+
     let total = 0;
     for (const t of top) total += t.w;
     for (let c = 0; c < 4; c++) {
@@ -740,8 +1450,8 @@ function transferSkinWeights(
   }
 }
 
-/** 100% head weighting for hats. */
-function assignHatWeights(
+/** 100% head weighting for hats and short/medium hairstyles. */
+function assignHeadOnlyWeights(
   vertexCount: number,
   mannequin: MannequinRef,
   jointsOut: Uint8Array,
@@ -756,12 +1466,12 @@ function assignHatWeights(
 }
 
 /**
- * Hair weighting:
- * - Above y = 1.44 m (scalp/ears): 100% head
- * - y = 1.44 -> 1.24 m (neck/collar): smooth blend of head + neck_01 + soft spine_03
- * - Below y = 1.24 m (long hair draping over upper back): head + neck_01 + spine_03 (+ soft spine_02 below 1.05 m)
+ * Long hair weighting (`long-clean`, `long-messy`, `ponytail-long`):
+ * - Strictly 100% `head` for y >= 1.38 m
+ * - Gentle `neck_01` / `spine_03` tail falloff ONLY for y < 1.38 m so long hair drapes cleanly
+ *   over the upper back without clipping through the chest or pulling with the arms.
  */
-function assignHairWeights(
+function assignLongHairWeights(
   pos: Float32Array,
   vertexCount: number,
   mannequin: MannequinRef,
@@ -771,38 +1481,30 @@ function assignHairWeights(
   const headIdx = mannequin.jointIndexByName.get('head')!;
   const neckIdx = mannequin.jointIndexByName.get('neck_01')!;
   const spine3Idx = mannequin.jointIndexByName.get('spine_03')!;
-  const spine2Idx = mannequin.jointIndexByName.get('spine_02')!;
-
-  const smoothstep = (edge0: number, edge1: number, x: number): number => {
-    const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
-    return t * t * (3 - 2 * t);
-  };
 
   for (let i = 0; i < vertexCount; i++) {
     const y = pos[i * 3 + 1]!;
-    if (y >= 1.44) {
+    if (y >= 1.38) {
       jointsOut[i * 4] = headIdx;
       weightsOut[i * 4] = 1;
       continue;
     }
-    // t1: 0 at y=1.44 -> 1 at y=1.24; t2: 0 at y=1.24 -> 1 at y=0.95
-    const t1 = smoothstep(1.44, 1.24, y);
-    const t2 = smoothstep(1.24, 0.95, y);
+    const tNeck = smoothstep(1.38, 1.18, y);
+    const tSpine = smoothstep(1.28, 0.96, y);
 
-    const wSpine2 = 0.2 * smoothstep(1.12, 0.92, y);
-    const wSpine3 = 0.1 * t1 + 0.3 * t2;
-    const wNeck = 0.3 * t1 * (1 - 0.35 * t2);
-    const wHead = Math.max(0.2, 1 - wNeck - wSpine3 - wSpine2);
+    const wSpine3 = 0.35 * tSpine;
+    const wNeck = 0.25 * tNeck * (1 - 0.3 * tSpine);
+    const wHead = Math.max(0.35, 1 - wNeck - wSpine3);
 
-    const sum = wHead + wNeck + wSpine3 + wSpine2;
+    const sum = wHead + wNeck + wSpine3;
     jointsOut[i * 4] = headIdx;
     jointsOut[i * 4 + 1] = neckIdx;
     jointsOut[i * 4 + 2] = spine3Idx;
-    jointsOut[i * 4 + 3] = spine2Idx;
+    jointsOut[i * 4 + 3] = 0;
     weightsOut[i * 4] = wHead / sum;
     weightsOut[i * 4 + 1] = wNeck / sum;
     weightsOut[i * 4 + 2] = wSpine3 / sum;
-    weightsOut[i * 4 + 3] = wSpine2 / sum;
+    weightsOut[i * 4 + 3] = 0;
   }
 }
 
@@ -827,9 +1529,9 @@ function computeSmoothNormals(pos: Float32Array, indices: Uint32Array): Float32A
     e2.subVectors(v2, v0);
     fn.crossVectors(e1, e2);
     for (const vi of [a, b, c]) {
-      normals[vi * 3] += fn.x;
-      normals[vi * 3 + 1] += fn.y;
-      normals[vi * 3 + 2] += fn.z;
+      normals[vi * 3]! += fn.x;
+      normals[vi * 3 + 1]! += fn.y;
+      normals[vi * 3 + 2]! += fn.z;
     }
   }
   for (let i = 0; i < count; i++) {
@@ -874,6 +1576,7 @@ async function buildAsset(
   io: NodeIO,
   spec: WardrobeSpec,
   mannequin: MannequinRef,
+  groups: JointGroups,
   hmBase: Float32Array,
   align: Alignment,
 ): Promise<BuiltItem> {
@@ -881,7 +1584,7 @@ async function buildAsset(
   if (!existsSync(mhcloPath)) throw new Error(`Missing MHCLO: ${mhcloPath}`);
   let mesh = loadMhcloFittedMesh(mhcloPath, hmBase);
 
-  // Transform from canonical hm08 decimetres to mannequin metre bind space
+  // Transform from canonical hm08 decimetres to mannequin's exact metric bind space
   const rawVertCount = mesh.positions.length / 3;
   const transformed = new Float32Array(rawVertCount * 3);
   for (let i = 0; i < rawVertCount; i++) {
@@ -895,24 +1598,41 @@ async function buildAsset(
     mesh = filterComponentsByMinY(mesh.positions, mesh.indices, spec.minComponentY);
   }
 
+  // Simplify BEFORE clearance, winding verification & skin weight transfer!
+  let simplified = false;
+  if (mesh.indices.length / 3 > MAX_TRIANGLES) {
+    mesh = await simplifyGeometry(mesh, MAX_TRIANGLES, spec.category === 'clothing');
+    simplified = true;
+  }
+
   const pos = mesh.positions;
+  const indices = mesh.indices;
   const vertexCount = pos.length / 3;
 
-  if (spec.clearance > 0) applyClearance(pos, mannequin, spec.clearance);
+  // Enforce generous outward clearance + outward triangle winding on clothing garments;
+  // also give the hat a light 2 mm scalp clearance so the crown never clips the head.
+  if (spec.applyClothingClearance) {
+    applyClothingClearance(pos, mannequin, spec.skinRole);
+    fixOutwardWinding(pos, indices, mannequin);
+  } else if (spec.skinRole === 'hat') {
+    applyLightScalpClearance(pos, mannequin, 0.0025);
+  }
 
+  // Region-locked skin weights + 3-pass Laplacian smoothing
   const joints = new Uint8Array(vertexCount * 4);
   const weights = new Float32Array(vertexCount * 4);
-  if (spec.skinMode === 'hat') {
-    assignHatWeights(vertexCount, mannequin, joints, weights);
-  } else if (spec.skinMode === 'hair') {
-    assignHairWeights(pos, vertexCount, mannequin, joints, weights);
+  if (spec.skinRole === 'hat' || spec.skinRole === 'hair-short') {
+    assignHeadOnlyWeights(vertexCount, mannequin, joints, weights);
+  } else if (spec.skinRole === 'hair-long') {
+    assignLongHairWeights(pos, vertexCount, mannequin, joints, weights);
   } else {
-    transferSkinWeights(pos, vertexCount, mannequin, joints, weights);
+    transferRegionLockedWeights(pos, indices, mannequin, groups, spec.skinRole, joints, weights);
   }
 
   // Reuse mannequin.glb as the base document so the 53-joint skeleton + skin match 1:1
   const doc = await io.read(resolve(modelsDir, 'mannequin.glb'));
   doc.disposeExtension('EXT_meshopt_compression');
+  doc.disposeExtension('KHR_mesh_quantization');
   const root = doc.getRoot();
   const skin = root.listSkins()[0]!;
 
@@ -924,7 +1644,7 @@ async function buildAsset(
     }
   }
 
-  const normals = computeSmoothNormals(pos, mesh.indices);
+  const normals = computeSmoothNormals(pos, indices);
 
   const material = doc
     .createMaterial('clay')
@@ -933,11 +1653,27 @@ async function buildAsset(
     .setDoubleSided(true)
     .setBaseColorFactor([...CLAY_COLOR]);
   const prim = doc.createPrimitive().setMode(Primitive.Mode.TRIANGLES).setMaterial(material);
-  prim.setAttribute('POSITION', doc.createAccessor('positions').setType('VEC3').setArray(pos as Float32Array<ArrayBuffer>));
-  prim.setAttribute('NORMAL', doc.createAccessor('normals').setType('VEC3').setArray(normals as Float32Array<ArrayBuffer>));
-  prim.setAttribute('JOINTS_0', doc.createAccessor('joints').setType('VEC4').setArray(joints));
-  prim.setAttribute('WEIGHTS_0', doc.createAccessor('weights').setType('VEC4').setArray(weights));
-  prim.setIndices(doc.createAccessor('indices').setArray(mesh.indices as Uint32Array<ArrayBuffer>));
+  prim.setAttribute(
+    'POSITION',
+    doc.createAccessor('positions').setType('VEC3').setArray(pos as Float32Array<ArrayBuffer>),
+  );
+  prim.setAttribute(
+    'NORMAL',
+    doc.createAccessor('normals').setType('VEC3').setArray(normals as Float32Array<ArrayBuffer>),
+  );
+  prim.setAttribute(
+    'JOINTS_0',
+    doc.createAccessor('joints').setType('VEC4').setArray(joints as Uint8Array<ArrayBuffer>),
+  );
+  prim.setAttribute(
+    'WEIGHTS_0',
+    doc.createAccessor('weights').setType('VEC4').setArray(weights as Float32Array<ArrayBuffer>),
+  );
+  const indexArray =
+    vertexCount <= 65535
+      ? Uint16Array.from(indices)
+      : (indices as Uint32Array<ArrayBuffer>);
+  prim.setIndices(doc.createAccessor('indices').setArray(indexArray));
 
   const meshNode = doc
     .createNode(`wardrobe_${spec.id}`)
@@ -956,19 +1692,16 @@ async function buildAsset(
 
   root.getDefaultScene()?.addChild(meshNode);
 
-  let triangles = mesh.indices.length / 3;
-  let simplified = false;
-  if (triangles > MAX_TRIANGLES) {
-    await doc.transform(
-      simplify({
-        ratio: MAX_TRIANGLES / triangles,
-        error: 0.02,
-        lockBorder: false,
-        simplifier: MeshoptSimplifier,
-      }),
-    );
-    simplified = true;
-  }
+  // Prune orphaned mannequin accessors/materials, optimize vertex cache order,
+  // and apply lossless EXT_meshopt_compression (NO KHR_mesh_quantization!)
+  await doc.transform(
+    prune({ keepLeaves: true }),
+    reorder({ encoder: MeshoptEncoder, target: 'size' }),
+  );
+  doc
+    .createExtension(EXTMeshoptCompression)
+    .setRequired(true)
+    .setEncoderOptions({ method: EXTMeshoptCompression.EncoderMethod.FILTER });
 
   let finalTriangles = 0;
   let finalVerts = 0;
@@ -982,18 +1715,7 @@ async function buildAsset(
 
   const outGlb = resolve(modelsDir, spec.category === 'clothing' ? 'clothing' : 'hair', `${spec.id}.glb`);
   mkdirSync(dirname(outGlb), { recursive: true });
-
-  const workTmp = existsSync('C:\\Users\\Nathan\\AppData\\Local\\Temp\\opencode')
-    ? 'C:\\Users\\Nathan\\AppData\\Local\\Temp\\opencode'
-    : tmpdir();
-  const tmpRaw = resolve(workTmp, `ripplepose-wardrobe-${spec.id}-raw.glb`);
-  const cliJs = resolve(rootDir, 'node_modules/@gltf-transform/cli/bin/cli.js');
-  await io.write(tmpRaw, doc);
-  execFileSync(process.execPath, [cliJs, 'meshopt', tmpRaw, outGlb, '--level', 'high'], {
-    cwd: rootDir,
-    stdio: 'pipe',
-  });
-  rmSync(tmpRaw, { force: true });
+  await io.write(outGlb, doc);
 
   const bbox = computeBbox(doc);
 
@@ -1049,12 +1771,17 @@ async function main(): Promise<void> {
 
   mkdirSync(modelsDir, { recursive: true });
   await MeshoptDecoder.ready;
+  await MeshoptEncoder.ready;
   await MeshoptSimplifier.ready;
   const io = new NodeIO()
     .registerExtensions(ALL_EXTENSIONS)
-    .registerDependencies({ 'meshopt.decoder': MeshoptDecoder });
+    .registerDependencies({
+      'meshopt.decoder': MeshoptDecoder,
+      'meshopt.encoder': MeshoptEncoder,
+    });
 
   const mannequin = await loadMannequin(io);
+  const groups = buildJointGroups(mannequin);
   const hmBase = parseObj(hmBasePath).positions;
   const align = computeAlignment(mannequin, hmBase);
 
@@ -1065,7 +1792,7 @@ async function main(): Promise<void> {
   const items: BuiltItem[] = [];
   let totalBytes = 0;
   for (const spec of WARDROBE) {
-    const item = await buildAsset(io, spec, mannequin, hmBase, align);
+    const item = await buildAsset(io, spec, mannequin, groups, hmBase, align);
     items.push(item);
     totalBytes += item.bytes;
     console.log(

@@ -2,7 +2,7 @@
 
 This is the roadmap for building RipplePose from `SPEC.md`. It is written for you, not for programmers: each phase says what you'll be able to try, and each decision says why in one line. The step-by-step build instructions for the current phase live in `docs/superpowers/plans/`.
 
-**Status:** Phases 1–10 are live at https://sibunayy.github.io/RipplePose/. **Phase 11 (Lightweight CC0 Props, Pose Library & Tap-Any-Hand Attach)** is built and awaiting your iPad check once CI publishes it. Older saves upgrade automatically when you open them — each earlier phase upgrades itself to the next.
+**Status:** Phases 1–11 are live at https://sibunayy.github.io/RipplePose/. **Phase 12 (Clothing Fit Fix & Context-First Apple Studio Inspector)** is built and awaiting your iPad check once CI publishes it. Older saves upgrade automatically when you open them — each earlier phase upgrades itself to the next.
 
 **Test link (after each phase):** https://sibunayy.github.io/RipplePose/
 Open it in Safari on your iPad, then *Share → Add to Home Screen* to use it like an app. The home-screen version keeps your work much more safely than a Safari tab (see "Your work is safe" below).

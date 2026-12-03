@@ -1,5 +1,28 @@
 # Changelog
 
+## Phase 12 — Clothing Fit Fix & Context-First Inspector
+
+### What's new
+
+- **Fixed Twisted, Warped & Clipping Clothes.** Rebuilt all 15 CC0 clothing, hat, and hairstyle models to match the figure's exact proportions with clean, region-isolated body tracking — no more head pull on jacket collars, foot pull on trouser or skirt hems, left/right leg cross-pulling, or inside-out fabric. Garments now sit cleanly off the skin and ride smoothly with your figure's shape even when you strike deep poses or push **Breast**, **Gut**, **Weight**, **Muscle**, and **Glutes**.
+- **Context-First Properties Inspector (Apple Studio Warm Minimal).** Replaced the crowded, scroll-heavy tabs with **3 clean, focused top tabs**:
+  - **Selected** *(automatically adapts to whatever you tap — Figure, Prop, Animal, or Group)*:
+    - Tap a **Figure** for 4 crisp sub-views: **Pose** (*Controls, Library, Hands* — now with plain-English joint names like *Left Upper Arm*), **Body** (*Shape & Proportions*), **Style** (*Hair, Clothes, Wearables*), and **Move** (*Position, Turn, Size*).
+    - Tap a **Prop** and **Attach to Hand**, **Clay Shades**, and **Position & Size** appear together on one clean, clutter-free screen.
+    - Tap an **Animal** and you'll see only **Pose** (*Presets, Pin Paws, Floor Contact*) and **Move** — no irrelevant human controls.
+  - **Scene** brings together **Layers**, **Add** (*Figures, Props, Animals, Import*), and a unified **Stage** tab combining **Backdrops**, **Floor Grid**, and **Environment Sky / HDRI** in one place.
+  - **Studio** organizes **Light** (*Presets | Lights*), **Camera** (*Lens | Focus | Shots* — the single home for Depth of Field), and **Look** (*Style | Tone | FX*).
+- **Less Scrolling & Remembered State.** Every panel fits comfortably on screen with instant sub-pills, iOS-style grouped inset cards in warm charcoal (Dark) and warm paper (Light) with a refined terracotta accent, and collapsible sections that remember whether you left them open or closed when switching tabs.
+- **More Import Formats on the Left Toolbar.** The left toolbar's **Import** button now accepts `.zip` (with textures) and `.dae` models right alongside `.glb`, `.vrm`, `.fbx`, and `.obj`.
+
+### Try this on your iPad
+
+1. Open https://sibunayy.github.io/RipplePose/, go to **Selected → Style**, and dress your figure in the **Blazer Jacket**, **Pants**, or **Pleated Skirt** — then try a deep seated or action pose and slide **Breast**, **Gut**, **Weight**, **Muscle**, and **Glutes** to confirm the clothes drape cleanly with zero twisting or skin poke-through.
+2. Tap a **Figure**, a **Prop**, and an **Animal** in your scene and watch the **Selected** tab automatically switch to show only the controls that belong to that item (including plain-English joint names like *Left Upper Arm* under **Pose**).
+3. Open **Scene → Stage** to tweak **Backdrops**, **Floor Grid**, and **Environment Sky / HDRI** from one spot, then jump into **Studio** to test **Light**, **Camera → Focus** (Depth of Field), and **Look**.
+4. Collapse or expand a few grouped sections, switch between **Selected**, **Scene**, and **Studio**, and confirm your open/closed state stays right where you left it — try both Dark and Light appearance to see the warm charcoal and warm paper cards.
+5. Tap **Import** on the left toolbar and confirm `.zip` and `.dae` files are accepted alongside `.glb`, `.vrm`, `.fbx`, and `.obj`.
+
 ## Phase 11 — Lightweight CC0 Props, Full Pose Library & Tap-Any-Hand Attach
 
 ### What's new

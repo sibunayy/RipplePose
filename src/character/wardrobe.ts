@@ -26,6 +26,10 @@ export interface WardrobeBinding {
   indices: Int32Array;
   /** Normalized inverse-distance weights per garment vertex (stride 4). */
   weights: Float32Array;
+  /** Unit outward direction from nearest mannequin rest vertex to garment rest vertex (stride 3). */
+  outwardDirs?: Float32Array;
+  /** Rest distance (metres) from nearest mannequin rest vertex to garment rest vertex (stride 1). */
+  restDists?: Float32Array;
 }
 
 export interface WardrobeSelection {
@@ -131,11 +135,14 @@ function extractSkinIndices(
   return out;
 }
 
+const IDENTITY_MAT4 = new THREE.Matrix4();
+
 function extractWardrobeAsset(
   scene: THREE.Object3D,
   category: WardrobeCategory,
   id: string,
 ): WardrobeAssetData {
+  scene.updateMatrixWorld(true);
   prepareMannequinSource(scene);
 
   let mesh: THREE.SkinnedMesh | undefined;
@@ -161,6 +168,29 @@ function extractWardrobeAsset(
   const baseNormals = nrmAttr ? extractAttributeFloats(nrmAttr) : null;
   const skinIndices = extractSkinIndices(siAttr);
   const skinWeights = extractAttributeFloats(swAttr);
+
+  // If the wardrobe mesh node carries a non-identity world matrix inside its GLB, bake it
+  // into metric root space so coordinates always match the mannequin's metric bind space 1:1.
+  mesh.updateWorldMatrix(true, false);
+  if (!mesh.matrixWorld.equals(IDENTITY_MAT4)) {
+    const v = new THREE.Vector3();
+    const count = posAttr.count;
+    for (let i = 0, o = 0; i < count; i++, o += 3) {
+      v.set(basePositions[o]!, basePositions[o + 1]!, basePositions[o + 2]!).applyMatrix4(mesh.matrixWorld);
+      basePositions[o] = v.x;
+      basePositions[o + 1] = v.y;
+      basePositions[o + 2] = v.z;
+    }
+    if (baseNormals) {
+      const nMat = new THREE.Matrix3().getNormalMatrix(mesh.matrixWorld);
+      for (let i = 0, o = 0; i < count; i++, o += 3) {
+        v.set(baseNormals[o]!, baseNormals[o + 1]!, baseNormals[o + 2]!).applyMatrix3(nMat).normalize();
+        baseNormals[o] = v.x;
+        baseNormals[o + 1] = v.y;
+        baseNormals[o + 2] = v.z;
+      }
+    }
+  }
 
   const idxAttr = geo.getIndex();
   let indices: Uint16Array | Uint32Array | null = null;
@@ -266,7 +296,7 @@ interface SpatialGrid {
 }
 
 const spatialGridCache = new WeakMap<Float32Array, SpatialGrid>();
-const bindingCache = new WeakMap<Float32Array, WeakMap<Float32Array, WardrobeBinding>>();
+const bindingCache = new WeakMap<Float32Array, WeakMap<Float32Array, Map<string, WardrobeBinding>>>();
 
 function hashCell(cx: number, cy: number, cz: number): number {
   // Coordinates lie well within [-500..500] cells (~±20m), so 10-bit packing is collision-free.
@@ -299,16 +329,44 @@ function getSpatialGrid(positions: Float32Array): SpatialGrid {
 }
 
 /**
- * Binds each garment/hair rest vertex ONCE to its 4 nearest mannequin rest vertices
- * with smooth inverse-distance weights. Cached per `(garmentBase, mannequinBase)` pair.
+ * Checks whether mannequin rest vertex `v` is an anatomically valid morph donor for a garment
+ * vertex `(gx, gy)` in the given `slot`:
+ *  - Bottoms below crotch (`gy < 0.78`): strict L/R leg side isolation (`x > 0.004` -> `mx >= 0`, `x < -0.004` -> `mx <= 0`).
+ *  - Tops on sleeves (`|gx| > 0.20, gy > 0.92`): prefer same-side arm vertices (`|mx| > 0.15`).
+ *  - Tops on core torso (`|gx| < 0.145, gy < 1.26`): prefer torso vertices (`|mx| < 0.18`).
+ */
+function isCompatibleDonor(
+  slot: WardrobeSlot | undefined,
+  gx: number,
+  gy: number,
+  mx: number,
+): boolean {
+  if (slot === 'bottom' && gy < 0.78) {
+    if (gx > 0.004) return mx >= 0;
+    if (gx < -0.004) return mx <= 0;
+  } else if (slot === 'top') {
+    if (gx > 0.20 && gy > 0.92) return mx > 0.15;
+    if (gx < -0.20 && gy > 0.92) return mx < -0.15;
+    if (Math.abs(gx) < 0.145 && gy < 1.26) return Math.abs(mx) < 0.18;
+  }
+  return true;
+}
+
+/**
+ * Binds each garment/hair rest vertex ONCE to its 4 nearest mannequin rest vertices in the same
+ * anatomical region with smooth inverse-distance weights and rest outward clearance vectors.
+ * Cached per `(garmentBase, mannequinBase, slot)` tuple.
  */
 export function computeWardrobeBinding(
   garmentBasePositions: Float32Array,
   mannequinBasePositions: Float32Array,
+  slot?: WardrobeSlot,
 ): WardrobeBinding {
+  const slotKey = slot ?? 'default';
   let byMannequin = bindingCache.get(garmentBasePositions);
-  if (byMannequin) {
-    const hit = byMannequin.get(mannequinBasePositions);
+  let bySlot = byMannequin?.get(mannequinBasePositions);
+  if (bySlot) {
+    const hit = bySlot.get(slotKey);
     if (hit) return hit;
   }
 
@@ -316,9 +374,11 @@ export function computeWardrobeBinding(
   const mCount = Math.floor(mannequinBasePositions.length / 3);
   const indices = new Int32Array(gCount * 4);
   const weights = new Float32Array(gCount * 4);
+  const outwardDirs = new Float32Array(gCount * 3);
+  const restDists = new Float32Array(gCount);
 
   if (mCount === 0) {
-    return { indices, weights };
+    return { indices, weights, outwardDirs, restDists };
   }
 
   const grid = getSpatialGrid(mannequinBasePositions);
@@ -380,7 +440,9 @@ export function computeWardrobeBinding(
             const bucket = cells.get(hashCell(cx + dx, cy + dy, cz + dz));
             if (!bucket) continue;
             for (let b = 0; b < bucket.length; b++) {
-              considerVertex(bucket[b]!, gx, gy, gz);
+              const v = bucket[b]!;
+              if (!isCompatibleDonor(slot, gx, gy, mannequinBasePositions[v * 3]!)) continue;
+              considerVertex(v, gx, gy, gz);
               found++;
             }
           }
@@ -391,8 +453,15 @@ export function computeWardrobeBinding(
       }
     }
 
-    // Fallback linear scan only for far-flung vertices (e.g., wide skirt hem >16 cm from body)
+    // Fallback linear scan (first region-filtered, then unconstrained if fewer than 4 vertices exist)
     if (found < 4) {
+      for (let v = 0; v < mCount; v++) {
+        if (!isCompatibleDonor(slot, gx, gy, mannequinBasePositions[v * 3]!)) continue;
+        considerVertex(v, gx, gy, gz);
+        found++;
+      }
+    }
+    if (found === 0) {
       for (let v = 0; v < mCount; v++) {
         considerVertex(v, gx, gy, gz);
       }
@@ -421,20 +490,43 @@ export function computeWardrobeBinding(
     } else {
       weights[outBase] = 1;
     }
+
+    // Record unit outward vector & rest clearance from nearest mannequin donor m0
+    const m0 = indices[outBase]! * 3;
+    const ox = gx - mannequinBasePositions[m0]!;
+    const oy = gy - mannequinBasePositions[m0 + 1]!;
+    const oz = gz - mannequinBasePositions[m0 + 2]!;
+    const dist = Math.hypot(ox, oy, oz);
+    restDists[i] = dist;
+    if (dist > 1e-6) {
+      outwardDirs[i * 3] = ox / dist;
+      outwardDirs[i * 3 + 1] = oy / dist;
+      outwardDirs[i * 3 + 2] = oz / dist;
+    } else {
+      outwardDirs[i * 3] = 0;
+      outwardDirs[i * 3 + 1] = 0;
+      outwardDirs[i * 3 + 2] = 1;
+    }
   }
 
-  const binding: WardrobeBinding = { indices, weights };
+  const binding: WardrobeBinding = { indices, weights, outwardDirs, restDists };
   if (!byMannequin) {
     byMannequin = new WeakMap();
     bindingCache.set(garmentBasePositions, byMannequin);
   }
-  byMannequin.set(mannequinBasePositions, binding);
+  if (!bySlot) {
+    bySlot = new Map();
+    byMannequin.set(mannequinBasePositions, bySlot);
+  }
+  bySlot.set(slotKey, binding);
   return binding;
 }
 
 /**
  * Rides a draped garment or hair mesh smoothly along the mannequin's body morphs & sculpts
  * (Weight, Muscle, Breast, Gut, Glutes, Sex, Age, Chibi Head) without re-shrinkwrapping folds.
+ * For clothing slots, also applies a lightweight radial anti-clip push whenever a deformed
+ * mannequin donor expands past the averaged garment position along the outward surface normal.
  */
 export function fitWardrobeToMannequin(
   garmentGeo: THREE.BufferGeometry,
@@ -443,6 +535,7 @@ export function fitWardrobeToMannequin(
   mannequinDeformedPositions: Float32Array,
   binding: WardrobeBinding | Int32Array,
   baseNormals?: Float32Array | null,
+  slot?: WardrobeSlot,
 ): void {
   const posAttr = garmentGeo.getAttribute('position') as THREE.BufferAttribute | undefined;
   if (!posAttr) return;
@@ -475,7 +568,14 @@ export function fitWardrobeToMannequin(
       }
     }
   } else {
-    const { indices, weights } = binding;
+    const { indices, weights, outwardDirs, restDists } = binding;
+    const applyAntiClip =
+      !!outwardDirs &&
+      !!restDists &&
+      slot !== 'hair' &&
+      slot !== 'hat' &&
+      slot !== 'glasses';
+
     for (let i = 0, o = 0, b = 0; i < vCount; i++, o += 3, b += 4) {
       let dx = 0;
       let dy = 0;
@@ -490,11 +590,68 @@ export function fitWardrobeToMannequin(
         dy += w * (mannequinDeformedPositions[mo + 1]! - mannequinBasePositions[mo + 1]!);
         dz += w * (mannequinDeformedPositions[mo + 2]! - mannequinBasePositions[mo + 2]!);
       }
+
+      let px = basePositions[o]! + dx;
+      let py = basePositions[o + 1]! + dy;
+      let pz = basePositions[o + 2]! + dz;
+
+      // Radial anti-clip guard: when any of the 4 local mannequin donors bulges outward
+      // further than their IDW average (e.g. Breast/Gut/Weight/Muscle peak), ride cleanly
+      // over the peak and maintain positive skin clearance along the outward rest vector.
+      if (applyAntiClip) {
+        const restDist = restDists[i]!;
+        if (restDist > 0.0005 && restDist < 0.045) {
+          const ox = outwardDirs[o]!;
+          const oy = outwardDirs[o + 1]!;
+          const oz = outwardDirs[o + 2]!;
+          const avgOut = dx * ox + dy * oy + dz * oz;
+          let maxOut = avgOut;
+          let anyMoved = false;
+
+          for (let k = 0; k < 4; k++) {
+            const mv = indices[b + k]!;
+            if (mv < 0 || mv >= mVerts) continue;
+            const mo = mv * 3;
+            const dkx = mannequinDeformedPositions[mo]! - mannequinBasePositions[mo]!;
+            const dky = mannequinDeformedPositions[mo + 1]! - mannequinBasePositions[mo + 1]!;
+            const dkz = mannequinDeformedPositions[mo + 2]! - mannequinBasePositions[mo + 2]!;
+            if (dkx * dkx + dky * dky + dkz * dkz > 1e-10) anyMoved = true;
+            const proj = dkx * ox + dky * oy + dkz * oz;
+            if (proj > maxOut) maxOut = proj;
+          }
+
+          if (anyMoved) {
+            let push = maxOut - avgOut;
+            // Also guarantee direct positive clearance above the nearest deformed donor m0
+            const m0 = indices[b]!;
+            if (m0 >= 0 && m0 < mVerts) {
+              const mo0 = m0 * 3;
+              const curClear =
+                (px + ox * push - mannequinDeformedPositions[mo0]!) * ox +
+                (py + oy * push - mannequinDeformedPositions[mo0 + 1]!) * oy +
+                (pz + oz * push - mannequinDeformedPositions[mo0 + 2]!) * oz;
+              const minClear = Math.min(restDist, 0.0065);
+              if (curClear < minClear) {
+                push += minClear - curClear;
+              }
+            }
+            if (push > 1e-6) {
+              px += ox * push;
+              py += oy * push;
+              pz += oz * push;
+              dx += ox * push;
+              dy += oy * push;
+              dz += oz * push;
+            }
+          }
+        }
+      }
+
       const d2 = dx * dx + dy * dy + dz * dz;
       if (d2 > maxDeltaSq) maxDeltaSq = d2;
-      out[o] = basePositions[o]! + dx;
-      out[o + 1] = basePositions[o + 1]! + dy;
-      out[o + 2] = basePositions[o + 2]! + dz;
+      out[o] = px;
+      out[o + 1] = py;
+      out[o + 2] = pz;
     }
   }
 
@@ -545,6 +702,39 @@ function createWardrobeMaterial(slot: WardrobeSlot, color: string): THREE.MeshSt
   });
 }
 
+function transformToMannequinLocal(
+  positions: Float32Array,
+  normals: Float32Array | null,
+  mannequinMesh: THREE.SkinnedMesh,
+): { basePositions: Float32Array; baseNormals: Float32Array | null } {
+  mannequinMesh.updateMatrix();
+  if (mannequinMesh.matrix.equals(IDENTITY_MAT4)) {
+    return { basePositions: positions, baseNormals: normals };
+  }
+  const inv = mannequinMesh.matrix.clone().invert();
+  const outPos = positions.slice();
+  const v = new THREE.Vector3();
+  const count = Math.floor(outPos.length / 3);
+  for (let i = 0, o = 0; i < count; i++, o += 3) {
+    v.set(outPos[o]!, outPos[o + 1]!, outPos[o + 2]!).applyMatrix4(inv);
+    outPos[o] = v.x;
+    outPos[o + 1] = v.y;
+    outPos[o + 2] = v.z;
+  }
+  let outNrm: Float32Array | null = null;
+  if (normals) {
+    outNrm = normals.slice();
+    const nMat = new THREE.Matrix3().getNormalMatrix(inv);
+    for (let i = 0, o = 0; i < count; i++, o += 3) {
+      v.set(outNrm[o]!, outNrm[o + 1]!, outNrm[o + 2]!).applyMatrix3(nMat).normalize();
+      outNrm[o] = v.x;
+      outNrm[o + 1] = v.y;
+      outNrm[o + 2] = v.z;
+    }
+  }
+  return { basePositions: outPos, baseNormals: outNrm };
+}
+
 function buildBoundAssetEntry(
   asset: WardrobeAssetData,
   slot: WardrobeSlot,
@@ -554,10 +744,18 @@ function buildBoundAssetEntry(
   color: string,
   objectId?: string,
 ): WardrobeEntry {
+  // Align garment rest coordinates into mannequinMesh's exact local coordinate space
+  // (identity for mannequin.glb, and exact inverse transform if mannequinMesh has a local matrix).
+  const { basePositions, baseNormals } = transformToMannequinLocal(
+    asset.basePositions,
+    asset.baseNormals,
+    mannequinMesh,
+  );
+
   const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(asset.basePositions.slice(), 3));
-  if (asset.baseNormals) {
-    geo.setAttribute('normal', new THREE.BufferAttribute(asset.baseNormals.slice(), 3));
+  geo.setAttribute('position', new THREE.BufferAttribute(basePositions.slice(), 3));
+  if (baseNormals) {
+    geo.setAttribute('normal', new THREE.BufferAttribute(baseNormals.slice(), 3));
   }
   if (asset.indices) {
     geo.setIndex(new THREE.BufferAttribute(asset.indices.slice(), 1));
@@ -570,14 +768,15 @@ function buildBoundAssetEntry(
   geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(remappedSi, 4));
   geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(asset.skinWeights.slice(), 4));
 
-  const binding = computeWardrobeBinding(asset.basePositions, mannequinBasePositions);
+  const binding = computeWardrobeBinding(basePositions, mannequinBasePositions, slot);
   fitWardrobeToMannequin(
     geo,
-    asset.basePositions,
+    basePositions,
     mannequinBasePositions,
     mannequinDeformedPositions,
     binding,
-    asset.baseNormals,
+    baseNormals,
+    slot,
   );
 
   const mat = createWardrobeMaterial(slot, color);
@@ -596,8 +795,8 @@ function buildBoundAssetEntry(
     slot,
     id: asset.id,
     mesh: skinned,
-    basePositions: asset.basePositions,
-    baseNormals: asset.baseNormals,
+    basePositions,
+    baseNormals,
     binding,
   };
 }
@@ -1064,9 +1263,28 @@ export function refitWardrobeInstance(
         deformedPos,
         entry.binding,
         entry.baseNormals,
+        entry.slot,
       );
       entry.mesh.bind(mannequinMesh.skeleton, mannequinMesh.bindMatrix);
     }
+  }
+}
+
+/**
+ * Ensures every mounted wardrobe mesh shares the mannequin's latest `bindMatrix` and skeleton
+ * (e.g. if the character was moved/scaled and re-baked without a geometry refit).
+ */
+export function syncWardrobeBindMatrix(
+  instance: WardrobeInstance | null,
+  mannequinMesh: THREE.SkinnedMesh,
+): void {
+  if (!instance || instance.entries.length === 0) return;
+  const first = instance.entries[0]?.mesh;
+  if (first && first.skeleton === mannequinMesh.skeleton && first.bindMatrix.equals(mannequinMesh.bindMatrix)) {
+    return;
+  }
+  for (const entry of instance.entries) {
+    entry.mesh.bind(mannequinMesh.skeleton, mannequinMesh.bindMatrix);
   }
 }
 

@@ -129,7 +129,7 @@ function createCapeGeometry(mannequinMesh: THREE.SkinnedMesh): THREE.BufferGeome
     const v = ih / hSegs; // 0 = shoulders, 1 = hem
     const y = topY - v * dropLen;
     const widthScale = 1 + 0.42 * Math.pow(v, 0.9);
-    const backOffset = 0.085 + 0.14 * Math.sin(v * Math.PI * 0.55) + 0.04 * v;
+    const backOffset = 0.1 + 0.14 * Math.sin(v * Math.PI * 0.55) + 0.04 * v;
 
     for (let iw = 0; iw <= wSegs; iw++) {
       const u = iw / wSegs; // 0..1 left to right

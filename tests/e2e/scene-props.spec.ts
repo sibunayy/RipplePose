@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { RELAXED_POSE } from '../../src/doc/defaults';
 import type { PropObject, Quat } from '../../src/doc/types';
 import { tap, touchDrag } from './helpers/pointers';
-import { closeDrawerIfPortrait, openTab } from './helpers/ui';
+import { closeDrawerIfPortrait, openSceneAdd, openSceneSubTab, openTab } from './helpers/ui';
 
 test.describe.configure({ timeout: 60_000 });
 
@@ -29,7 +29,7 @@ async function waitFrames(page: Page, count = 2) {
 }
 
 async function openSceneTab(page: Page) {
-  await openTab(page, 'scene');
+  await openSceneSubTab(page, 'layers');
   await expect(page.getByTestId('scene-panel')).toBeVisible();
 }
 
@@ -38,12 +38,7 @@ const closeSheetIfCompact = closeDrawerIfPortrait;
 
 test('add prop, attach to hand, follows pose, and detach keeps world position', async ({ page }) => {
   const errors = await boot(page);
-  await openSceneTab(page);
-
-  const propsTab = page.getByTestId('add-tab-props');
-  await propsTab.scrollIntoViewIfNeeded();
-  await propsTab.click();
-  await expect(propsTab).toHaveAttribute('aria-selected', 'true');
+  await openSceneAdd(page, 'props');
 
   const addSword = page.getByTestId('add-prop-sword');
   await addSword.scrollIntoViewIfNeeded();
@@ -57,9 +52,9 @@ test('add prop, attach to hand, follows pose, and detach keeps world position', 
     });
   });
   expect(swordId).toBeTruthy();
-  await expect(page.getByTestId(`outliner-row-${swordId!}`)).toBeVisible();
 
-  const quickAttach = page.getByTestId('prop-quick-attach-btn');
+  // Adding a prop auto-switches to Selected (Prop); quick-snap to Right Hand directly.
+  const quickAttach = page.getByTestId('prop-snap-right-btn');
   await quickAttach.scrollIntoViewIfNeeded();
   await quickAttach.click();
 
@@ -68,6 +63,10 @@ test('add prop, attach to hand, follows pose, and detach keeps world position', 
       page.evaluate((id) => (window.__ripple!.getDoc().objects[id] as PropObject | undefined)?.attachment, swordId!),
     )
     .toMatchObject({ objectId: 'char-1', bone: 'rightHand' });
+
+  await openSceneTab(page);
+  await expect(page.getByTestId(`outliner-row-${swordId!}`)).toBeVisible();
+  await openTab(page, 'selected');
 
   await page.waitForFunction((id) => !!window.__ripple!.getObjectScreenPoint(id), swordId!);
   await waitFrames(page, 2);

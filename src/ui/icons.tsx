@@ -726,3 +726,88 @@ export const SparklesIcon = () => (
   </Glyph>
 );
 
+/* ---------- Phase 12 Context-First Inspector icons ---------- */
+
+/** Standing figure silhouette: Selected tab when a character is active. */
+export const FigureIcon = () => (
+  <Glyph>
+    <circle cx="10" cy="4.2" r="2" />
+    <path d="M6.4 9.2c1.1-.8 2.3-1.2 3.6-1.2s2.5.4 3.6 1.2" />
+    <path d="M10 8v4.6" />
+    <path d="m7.3 17 2.7-4.4 2.7 4.4" />
+  </Glyph>
+);
+
+/** Crisp isometric studio cube: Selected tab when a prop is active. */
+export const PropCubeIcon = () => (
+  <Glyph>
+    <path d="m10 3 6 3.3v7.4L10 17l-6-3.3V6.3z" />
+    <path d="m4 6.3 6 3.3 6-3.3" />
+    <path d="M10 9.6V17" />
+  </Glyph>
+);
+
+/** Three horizontal adjustment sliders: Shape / proportions controls. */
+export const SlidersIcon = () => (
+  <Glyph>
+    <path d="M3.5 5.5h3" />
+    <path d="M10.1 5.5h6.4" />
+    <circle cx="8.3" cy="5.5" r="1.8" />
+    <path d="M3.5 10h6.4" />
+    <path d="M13.5 10h3" />
+    <circle cx="11.7" cy="10" r="1.8" />
+    <path d="M3.5 14.5h2" />
+    <path d="M9.1 14.5h7.4" />
+    <circle cx="7.3" cy="14.5" r="1.8" />
+  </Glyph>
+);
+
+/** Minimalist wardrobe hanger with subtle sparkle: Style (Hair / Clothes / Wearables). */
+export const SparkleWardrobeIcon = () => (
+  <Glyph>
+    <path d="M10 6.8a1.6 1.6 0 1 0-1.6-1.6" />
+    <path d="M10 6.8 3.6 12.2a1.1 1.1 0 0 0 .7 1.9h11.4a1.1 1.1 0 0 0 .7-1.9z" />
+    <path d="M15.4 3.4v2.4" />
+    <path d="M14.2 4.6h2.4" />
+  </Glyph>
+);
+
+/** Four-way move arrows: Transform / Move sub-tab. */
+export const MoveArrowsIcon = () => (
+  <Glyph>
+    <path d="M10 3.2v13.6" />
+    <path d="M3.2 10h13.6" />
+    <path d="m7.8 5.4 2.2-2.2 2.2 2.2" />
+    <path d="m7.8 14.6 2.2 2.2 2.2-2.2" />
+    <path d="m5.4 7.8-2.2 2.2 2.2 2.2" />
+    <path d="m14.6 7.8 2.2 2.2-2.2 2.2" />
+  </Glyph>
+);
+
+/** Stacked layers: Scene → Layers outliner. */
+export const LayersIcon = () => (
+  <Glyph>
+    <path d="m10 3.2 6.2 3.2-6.2 3.2-6.2-3.2z" />
+    <path d="m3.8 10 6.2 3.2 6.2-3.2" />
+    <path d="m3.8 13.4 6.2 3.2 6.2-3.2" />
+  </Glyph>
+);
+
+/** Circled plus: Scene → Add objects. */
+export const PlusCircleIcon = () => (
+  <Glyph>
+    <circle cx="10" cy="10" r="6.8" />
+    <path d="M10 6.8v6.4" />
+    <path d="M6.8 10h6.4" />
+  </Glyph>
+);
+
+/** Studio cyclorama backdrop & horizon: Scene → Stage. */
+export const BackdropStageIcon = () => (
+  <Glyph>
+    <path d="M3.6 14.6V6.2a2 2 0 0 1 2-2h8.8a2 2 0 0 1 2 2v8.4" />
+    <path d="M2.8 15.8h14.4" />
+    <path d="M6.4 12.2c1.2-1 2.4-1.5 3.6-1.5s2.4.5 3.6 1.5" />
+  </Glyph>
+);
+

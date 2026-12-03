@@ -1,6 +1,6 @@
 import { useId, useState } from 'react';
 import { clearAnimalPins, toggleAnimalPin, useAnimalPins } from '../character/AnimalFigure';
-import type { PinEffector } from '../doc/types';
+import type { AnimalSpecies, PinEffector } from '../doc/types';
 import { characterIn, isAnimal } from '../doc/types';
 import { getAnimalIkConfig } from '../rig/animalIk';
 import { HUMAN_BONES, type HumanBone } from '../rig/humanBones';
@@ -20,7 +20,7 @@ import {
   toggleJointLimits,
 } from './actions';
 import { HandsPanel } from './HandsPanel';
-import { CopyIcon, FkIcon, IkIcon, MirrorIcon, PasteIcon, PinIcon, ResetIcon } from './icons';
+import { CopyIcon, MirrorIcon, PasteIcon, PinIcon, ResetIcon } from './icons';
 import { LibraryPanel } from './LibraryPanel';
 import { Section } from './Section';
 import { useUi } from './uiStore';
@@ -35,14 +35,15 @@ const SUB_TABS: readonly { id: PoseSubTab; label: string; testId: string }[] = [
 
 const HUMAN_BONE_SET = new Set<string>(HUMAN_BONES);
 
-const PIN_EFFECTORS: { effector: PinEffector; label: string }[] = [
-  { effector: 'leftHand', label: 'Left hand' },
-  { effector: 'rightHand', label: 'Right hand' },
-  { effector: 'leftFoot', label: 'Left foot' },
-  { effector: 'rightFoot', label: 'Right foot' },
+const PIN_EFFECTORS: readonly { effector: PinEffector; label: string }[] = [
+  { effector: 'leftHand', label: 'Left Hand' },
+  { effector: 'rightHand', label: 'Right Hand' },
+  { effector: 'leftFoot', label: 'Left Foot' },
+  { effector: 'rightFoot', label: 'Right Foot' },
 ];
 
-/** `poseSubTab` is added to the UI store by the shell; fall back to local state until it exists. */
+const PIN_EFFECTOR_SET = new Set<string>(PIN_EFFECTORS.map((p) => p.effector));
+
 type PoseSubTabSlice = {
   poseSubTab?: PoseSubTab;
   setPoseSubTab?: (sub: PoseSubTab) => void;
@@ -67,12 +68,42 @@ function clearPins(targetId: string): void {
   });
 }
 
-/** "frontLeftPaw" → "Front Left Paw", "leftFoot" → "Left Foot". */
-function animalEffectorLabel(name: string): string {
-  return name.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, (c) => c.toUpperCase());
+function resetAnimalJoint(objectId: string, bone: string): void {
+  useScene.getState().edit((d) => {
+    const o = d.objects[objectId];
+    if (o && o.kind === 'animal') {
+      delete o.pose[bone];
+    }
+  });
 }
 
-/** Posing controls shared by the landscape side panel and compact bottom sheet. */
+/** Converts raw rig IDs into clean human English (e.g. "leftUpperArm" → "Left Upper Arm", "hips" → "Hips (Root)"). */
+export function formatBoneLabel(bone: string, species?: AnimalSpecies | null): string {
+  if (bone === 'hips') return 'Hips (Root)';
+  if (species) {
+    const manifestLabel = ANIMAL_RIGS[species]?.bones.find((b) => b.name === bone)?.label;
+    if (manifestLabel) return manifestLabel;
+  }
+  return bone
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/([a-zA-Z])(\d)/g, '$1 $2')
+    .replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+const CARD_STYLE = {
+  marginTop: 0,
+  gap: 'var(--space-2)',
+} as const;
+
+const CARD_TITLE_STYLE = {
+  fontSize: 'var(--fs-xs)',
+  fontWeight: 600,
+  letterSpacing: '0.06em',
+  textTransform: 'uppercase' as const,
+  color: 'var(--text-muted)',
+};
+
+/** Context-aware posing controls for the selected character or rigged animal. */
 export function PosePanel() {
   const targetId = useScene((s) => s.selection?.objectId ?? s.activeObjectId ?? s.doc.order[0]);
   const selection = useScene((s) => s.selection);
@@ -92,13 +123,15 @@ export function PosePanel() {
   const activeObj = useScene((s) => (targetId ? s.doc.objects[targetId] : undefined));
   const animal = activeObj && isAnimal(activeObj) ? activeObj : null;
   const animalSpecies = animal?.species ?? null;
+  const animalBone =
+    animal && selection && selection.objectId === animal.id ? selection.bone : null;
   const animalPins = useAnimalPins((s) => (targetId ? s.pins[targetId] : undefined));
 
   const limitsLabelId = useId();
   const floorLabelId = useId();
 
-  if (!targetId) {
-    return <p className="panel-empty">No character in the scene.</p>;
+  if (!targetId || !activeObj) {
+    return <p className="panel-empty">Select a figure or animal to pose.</p>;
   }
 
   const pinnedCount = PIN_EFFECTORS.filter(({ effector }) => pins?.[effector]?.pinned).length;
@@ -107,23 +140,7 @@ export function PosePanel() {
   const animalPinnedCount = animalPins ? Object.keys(animalPins).length : 0;
 
   const rigToggles = (
-    <>
-      <label className="toggle-row" htmlFor={limitsLabelId}>
-        <span className="toggle-row-label">
-          Joint limits
-          <span className="toggle-row-hint">Keep bends within natural range</span>
-        </span>
-        <button
-          id={limitsLabelId}
-          type="button"
-          role="switch"
-          className="toggle-switch"
-          aria-checked={jointLimits}
-          aria-label="Joint limits"
-          data-testid="toggle-joint-limits"
-          onClick={toggleJointLimits}
-        />
-      </label>
+    <div style={{ display: 'grid', gap: 2 }}>
       <label className="toggle-row" htmlFor={floorLabelId}>
         <span className="toggle-row-label">
           Floor contact
@@ -140,18 +157,183 @@ export function PosePanel() {
           onClick={toggleGroundContact}
         />
       </label>
-    </>
+      <label className="toggle-row" htmlFor={limitsLabelId}>
+        <span className="toggle-row-label">
+          Joint limits
+          <span className="toggle-row-hint">Keep bends within natural range</span>
+        </span>
+        <button
+          id={limitsLabelId}
+          type="button"
+          role="switch"
+          className="toggle-switch"
+          aria-checked={jointLimits}
+          aria-label="Joint limits"
+          data-testid="toggle-joint-limits"
+          onClick={toggleJointLimits}
+        />
+      </label>
+    </div>
   );
+
+  // Animal posing view: no human Library/Hands sub-pills, pure species presets + paw pins + rig options.
+  if (animal && animalSpecies) {
+    const isAnimalPinEffector = Boolean(animalBone && animalPinEffectors.includes(animalBone));
+    const animalBonePinned = Boolean(animalBone && animalPins?.[animalBone]);
+
+    return (
+      <div className="pose-controls" style={{ display: 'grid', gap: 'var(--space-2)' }}>
+        <div className="studio-card rp-card" data-testid="section-animal-presets" style={CARD_STYLE}>
+          <span style={CARD_TITLE_STYLE}>{ANIMAL_RIGS[animalSpecies].label} Presets</span>
+          <div className="action-grid" role="group" aria-label="Animal pose presets">
+            {animalPresets.map((preset) => (
+              <button
+                key={preset.id}
+                type="button"
+                className="action-btn"
+                data-testid={`animal-preset-${preset.id}`}
+                onClick={() => {
+                  applyAnimalPreset(targetId, preset.pose, preset.label);
+                  clearAnimalPins(targetId);
+                }}
+              >
+                <span>{preset.label}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="studio-card rp-card" style={{ marginTop: 0, padding: '0 12px', gap: 0 }}>
+          <Section
+            title={animalSpecies === 'bird' ? 'Feet & Rig' : animalSpecies === 'horse' ? 'Hooves & Rig' : 'Paws & Rig'}
+            badge={animalPinnedCount > 0 ? `${animalPinnedCount} pinned` : undefined}
+            defaultOpen={true}
+            testId="section-animal-pins"
+          >
+            <div className="pin-grid" role="group" aria-label="Pin paws and feet">
+              {animalPinEffectors.map((effector) => {
+                const pinned = Boolean(animalPins?.[effector]);
+                return (
+                  <button
+                    key={effector}
+                    type="button"
+                    className="pin-btn"
+                    data-testid={`animal-pin-btn-${effector}`}
+                    aria-pressed={pinned}
+                    onClick={() => toggleAnimalPin(targetId, effector)}
+                  >
+                    <PinIcon />
+                    <span>{formatBoneLabel(effector, animalSpecies)}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="action-grid" role="group" aria-label="Pin all or clear">
+              <button
+                type="button"
+                className="action-btn"
+                data-testid="animal-pin-all"
+                disabled={animalPinnedCount >= animalPinEffectors.length}
+                onClick={() => {
+                  for (const effector of animalPinEffectors) {
+                    if (!useAnimalPins.getState().pins[targetId]?.[effector]) {
+                      toggleAnimalPin(targetId, effector);
+                    }
+                  }
+                }}
+              >
+                <PinIcon />
+                <span>
+                  {animalSpecies === 'bird'
+                    ? 'Pin Both Feet'
+                    : animalSpecies === 'horse'
+                      ? 'Pin All Hooves'
+                      : 'Pin All Paws'}
+                </span>
+              </button>
+              <button
+                type="button"
+                className="action-btn"
+                data-testid="animal-clear-pins"
+                disabled={animalPinnedCount === 0}
+                onClick={() => clearAnimalPins(targetId)}
+              >
+                <ResetIcon />
+                <span>Clear Pins</span>
+              </button>
+            </div>
+
+            {rigToggles}
+
+            <button
+              type="button"
+              className="action-btn"
+              data-testid="action-reset-animal-pose"
+              data-danger="true"
+              style={{ justifyContent: 'center' }}
+              onClick={() => {
+                resetAnimalPose(targetId);
+                clearAnimalPins(targetId);
+              }}
+            >
+              <ResetIcon />
+              <span>Reset Pose</span>
+            </button>
+          </Section>
+        </div>
+
+        {animalBone && (
+          <div className="studio-card rp-card" data-testid="section-selected-joint" style={CARD_STYLE}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+              <span style={CARD_TITLE_STYLE}>Selected Joint</span>
+              <span className="outliner-badge" data-testid="selected-joint-label">
+                {formatBoneLabel(animalBone, animalSpecies)}
+              </span>
+            </div>
+            <div className="action-grid" role="group" aria-label="Selected animal joint actions">
+              {isAnimalPinEffector && (
+                <button
+                  type="button"
+                  className="action-btn"
+                  data-testid="action-pin-selected-joint"
+                  aria-pressed={animalBonePinned}
+                  onClick={() => toggleAnimalPin(targetId, animalBone)}
+                >
+                  <PinIcon />
+                  <span>{animalBonePinned ? 'Unpin Joint' : 'Pin Joint'}</span>
+                </button>
+              )}
+              <button
+                type="button"
+                className="action-btn"
+                data-testid="action-reset-joint"
+                onClick={() => resetAnimalJoint(targetId, animalBone)}
+              >
+                <ResetIcon />
+                <span>Reset Joint</span>
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // Character posing view: Controls | Library | Hands
+  const selectedPinEffector =
+    charBone && PIN_EFFECTOR_SET.has(charBone) ? (charBone as PinEffector) : null;
+  const selectedBonePinned = Boolean(selectedPinEffector && pins?.[selectedPinEffector]?.pinned);
 
   return (
     <div className="pose-controls" style={{ display: 'grid', gap: 'var(--space-2)' }}>
-      <div className="segmented segmented-3" role="tablist" aria-label="Pose section">
+      <div className="rp-pills rp-subpills" role="tablist" aria-label="Pose section" style={{ margin: 0 }}>
         {SUB_TABS.map((tab) => (
           <button
             key={tab.id}
             type="button"
             role="tab"
-            className="segment"
+            className="rp-pill rp-subpill"
             aria-selected={subTab === tab.id}
             data-testid={tab.testId}
             onClick={() => setSubTab(tab.id)}
@@ -166,128 +348,19 @@ export function PosePanel() {
 
       {subTab === 'controls' && (
         <>
-          <div className="action-grid" role="group" aria-label="Drag or rotate mode">
-            <button
-              type="button"
-              className="action-btn"
-              data-testid="panel-mode-ik"
-              aria-pressed={poseMode === 'ik'}
-              onClick={() => setPoseMode('ik')}
-            >
-              <IkIcon />
-              <span>Drag IK</span>
-            </button>
-            <button
-              type="button"
-              className="action-btn"
-              data-testid="panel-mode-fk"
-              aria-pressed={poseMode === 'fk'}
-              onClick={() => setPoseMode('fk')}
-            >
-              <FkIcon />
-              <span>Rotate FK</span>
-            </button>
-          </div>
-
-          {animal && animalSpecies ? (
-            <>
-              <Section title="Presets" defaultOpen={true} testId="section-animal-presets">
-                <div className="action-grid" role="group" aria-label="Animal pose presets">
-                  {animalPresets.map((preset) => (
-                    <button
-                      key={preset.id}
-                      type="button"
-                      className="action-btn"
-                      data-testid={`animal-preset-${preset.id}`}
-                      onClick={() => {
-                        applyAnimalPreset(targetId, preset.pose, preset.label);
-                        clearAnimalPins(targetId);
-                      }}
-                    >
-                      {preset.label}
-                    </button>
-                  ))}
-                </div>
-              </Section>
-
-              <Section
-                title="Pin Paws & Feet"
-                badge={animalPinnedCount > 0 ? `${animalPinnedCount} pinned` : undefined}
-                defaultOpen={false}
-                testId="section-animal-pins"
+          <div className="studio-card rp-card" data-testid="section-pose-actions" style={CARD_STYLE}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+              <span style={CARD_TITLE_STYLE}>Quick Actions</span>
+              <button
+                type="button"
+                className="btn btn-quiet studio-head-btn"
+                data-testid="pose-mode-hint-switch"
+                onClick={() => setPoseMode(poseMode === 'ik' ? 'fk' : 'ik')}
+                title="Switch posing mode (also on the left rail)"
               >
-                <div className="pin-grid" role="group" aria-label="Pin paws and feet">
-                  {animalPinEffectors.map((effector) => {
-                    const pinned = Boolean(animalPins?.[effector]);
-                    return (
-                      <button
-                        key={effector}
-                        type="button"
-                        className="pin-btn"
-                        data-testid={`animal-pin-btn-${effector}`}
-                        aria-pressed={pinned}
-                        onClick={() => toggleAnimalPin(targetId, effector)}
-                      >
-                        <PinIcon />
-                        <span>{animalEffectorLabel(effector)}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-                <div className="action-grid" role="group" aria-label="Pin all or clear" style={{ marginTop: 'var(--space-2)' }}>
-                  <button
-                    type="button"
-                    className="action-btn"
-                    data-testid="animal-pin-all"
-                    disabled={animalPinnedCount >= animalPinEffectors.length}
-                    onClick={() => {
-                      for (const effector of animalPinEffectors) {
-                        if (!useAnimalPins.getState().pins[targetId]?.[effector]) toggleAnimalPin(targetId, effector);
-                      }
-                    }}
-                  >
-                    <PinIcon />
-                    <span>{animalSpecies === 'bird' ? 'Pin Both Feet' : 'Pin All Paws'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="action-btn"
-                    data-testid="animal-clear-pins"
-                    disabled={animalPinnedCount === 0}
-                    onClick={() => clearAnimalPins(targetId)}
-                  >
-                    <ResetIcon />
-                    <span>Clear Pins</span>
-                  </button>
-                </div>
-              </Section>
-
-              <Section title="Rig Options" defaultOpen={false} testId="section-animal-rig-options">
-                {rigToggles}
-              </Section>
-
-              <Section title="Reset" defaultOpen={true} testId="section-animal-reset">
-                <div className="action-grid" role="group" aria-label="Animal reset">
-                  <button
-                    type="button"
-                    className="action-btn"
-                    data-testid="action-reset-animal-pose"
-                    onClick={() => {
-                      resetAnimalPose(targetId);
-                      clearAnimalPins(targetId);
-                    }}
-                  >
-                    <ResetIcon />
-                    <span>Reset Pose</span>
-                  </button>
-                </div>
-              </Section>
-            </>
-          ) : null}
-
-          {!animal && (
-            <>
-          <Section title="Quick Actions" defaultOpen={true}>
+                {poseMode === 'ik' ? 'Drag IK' : 'Rotate FK'} · Switch
+              </button>
+            </div>
             <div className="action-grid" role="group" aria-label="Pose actions">
               <button
                 type="button"
@@ -325,65 +398,79 @@ export function PosePanel() {
                 onClick={() => resetCharacterPose(targetId)}
               >
                 <ResetIcon />
-                <span>Reset</span>
+                <span>Reset Pose</span>
               </button>
             </div>
-          </Section>
+          </div>
 
-          <Section
-            title="Rig Options"
-            badge={pinnedCount > 0 ? `${pinnedCount} pinned` : undefined}
-            defaultOpen={false}
-            testId="section-rig-options"
-          >
-            {rigToggles}
-            <div className="pin-grid" role="group" aria-label="Pin limbs">
-              {PIN_EFFECTORS.map(({ effector, label }) => {
-                const pinned = Boolean(pins?.[effector]?.pinned);
-                return (
-                  <button
-                    key={effector}
-                    type="button"
-                    className="pin-btn"
-                    data-testid={`pin-btn-${effector}`}
-                    aria-pressed={pinned}
-                    onClick={() => togglePinEffector(targetId, effector)}
-                  >
-                    <PinIcon />
-                    <span>{label}</span>
-                  </button>
-                );
-              })}
-            </div>
-            <button
-              type="button"
-              className="btn btn-quiet"
-              data-testid="action-clear-pins"
-              disabled={pinnedCount === 0}
-              onClick={() => clearPins(targetId)}
-              style={{ width: '100%', marginTop: 'var(--space-2)' }}
+          <div className="studio-card rp-card" style={{ marginTop: 0, padding: '0 12px', gap: 0 }}>
+            <Section
+              title="Rig Options"
+              defaultOpen={true}
+              testId="section-rig-options"
+              rightAction={
+                pinnedCount > 0 ? (
+                  <span className="outliner-badge" data-kind="animal" data-testid="rig-pins-badge">
+                    {pinnedCount} pinned
+                  </span>
+                ) : undefined
+              }
             >
-              Clear pins
-            </button>
-          </Section>
+              {rigToggles}
+
+              <div className="pin-grid" role="group" aria-label="Pin hands and feet">
+                {PIN_EFFECTORS.map(({ effector, label }) => {
+                  const pinned = Boolean(pins?.[effector]?.pinned);
+                  return (
+                    <button
+                      key={effector}
+                      type="button"
+                      className="pin-btn"
+                      data-testid={`pin-btn-${effector}`}
+                      aria-pressed={pinned}
+                      onClick={() => togglePinEffector(targetId, effector)}
+                    >
+                      <PinIcon />
+                      <span>{label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <button
+                type="button"
+                className="btn btn-quiet"
+                data-testid="action-clear-pins"
+                disabled={pinnedCount === 0}
+                onClick={() => clearPins(targetId)}
+                style={{ width: '100%' }}
+              >
+                Clear Pins{pinnedCount > 0 ? ` (${pinnedCount})` : ''}
+              </button>
+            </Section>
+          </div>
 
           {charBone && (
-            <Section
-              title="Selected Joint"
-              badge={charBone}
-              defaultOpen={true}
-              testId="section-selected-joint"
-            >
-              <div className="action-grid" role="group" aria-label="Selected joint actions">
+            <div className="studio-card rp-card" data-testid="section-selected-joint" style={CARD_STYLE}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                <span style={CARD_TITLE_STYLE}>Selected Joint</span>
+                <span className="outliner-badge" data-testid="selected-joint-label">
+                  {formatBoneLabel(charBone)}
+                </span>
+              </div>
+              {selectedPinEffector && (
                 <button
                   type="button"
                   className="action-btn"
-                  data-testid="action-reset-limb"
-                  onClick={() => selection && resetCharacterLimb(selection.objectId, charBone)}
+                  data-testid="action-pin-selected-joint"
+                  aria-pressed={selectedBonePinned}
+                  onClick={() => togglePinEffector(targetId, selectedPinEffector)}
                 >
-                  <ResetIcon />
-                  <span>Reset limb</span>
+                  <PinIcon />
+                  <span>{selectedBonePinned ? 'Unpin Joint' : 'Pin Joint'}</span>
                 </button>
+              )}
+              <div className="action-grid" role="group" aria-label="Selected joint actions">
                 <button
                   type="button"
                   className="action-btn"
@@ -391,12 +478,19 @@ export function PosePanel() {
                   onClick={() => selection && resetCharacterJoint(selection.objectId, charBone)}
                 >
                   <ResetIcon />
-                  <span>Reset joint</span>
+                  <span>Reset Joint</span>
+                </button>
+                <button
+                  type="button"
+                  className="action-btn"
+                  data-testid="action-reset-limb"
+                  onClick={() => selection && resetCharacterLimb(selection.objectId, charBone)}
+                >
+                  <ResetIcon />
+                  <span>Reset Limb</span>
                 </button>
               </div>
-            </Section>
-          )}
-            </>
+            </div>
           )}
         </>
       )}

@@ -8,15 +8,38 @@ import type { WeightBrushMode } from '../rig/weightBrush';
 /** An open joint menu, anchored at client (page) px. */
 export type JointMenu = { x: number; y: number; objectId: string; bone: HumanBone };
 
-/**
- * Sections of the shared inspector. The inspector shows four workflow tabs (Pose, Body, Scene,
- * Studio); 'hands' and 'library' are accepted by `setActiveTab` for convenience and open the Pose
- * tab on that sub-tab.
- */
-export type InspectorTab = 'scene' | 'pose' | 'hands' | 'library' | 'body' | 'studio';
+/** Top-level context-first inspector tabs: Selected | Scene | Studio. */
+export type TopInspectorTab = 'selected' | 'scene' | 'studio';
 
-/** Sub-pills inside the Pose tab. */
+/**
+ * Inspector tabs accepted by `setTab` / `setActiveTab`. Legacy workflow tab ids ('pose', 'body',
+ * 'hands', 'library') route cleanly into the matching sub-tab under 'selected'.
+ */
+export type InspectorTab = TopInspectorTab | 'pose' | 'body' | 'hands' | 'library';
+
+/** Context-first sub-tabs inside the Selected inspector (for Figures). */
+export type SelectedSubTab = 'pose' | 'shape' | 'style' | 'move';
+
+/** Sub-pills inside the Pose view. */
 export type PoseSubTab = 'controls' | 'library' | 'hands';
+
+/** Sub-pills inside the Style view (Hair | Clothes | Wearables). */
+export type StyleSubTab = 'hair' | 'clothes' | 'wearables';
+
+/** Sub-tabs inside the Scene inspector (Layers | Add | Stage). */
+export type SceneSubTab = 'layers' | 'add' | 'stage';
+
+/** Sub-tabs inside Scene → Add (Figure | Props | Animals | Import). */
+export type AddSubTab = 'figure' | 'props' | 'animals' | 'import';
+
+/** Sub-tabs inside Studio → Light (Presets | Lights). */
+export type LightSubTab = 'presets' | 'lights';
+
+/** Sub-tabs inside Studio → Camera (Lens | Focus | Shots). */
+export type CameraSubTab = 'lens' | 'focus' | 'shots';
+
+/** Sub-tabs inside Studio → Look (Style | Tone | FX). */
+export type LookSubTab = 'style' | 'tone' | 'fx';
 
 /** At or below this width (portrait iPad, phones) the inspector is a slide-in drawer. */
 export const PORTRAIT_MAX_WIDTH = 840;
@@ -87,18 +110,36 @@ interface UiState {
   /** @deprecated Mirror of `inspectorOpen`, kept so older panels keep working. */
   panelOpen: boolean;
   menu: JointMenu | null;
-  /** Which of the four inspector tabs is showing (never 'hands' or 'library'). */
-  activeTab: InspectorTab;
-  /** Which sub-pill the Pose tab shows. */
+  /** Active top-level inspector tab ('selected' | 'scene' | 'studio'). */
+  tab: TopInspectorTab;
+  /** @deprecated Mirror of `tab`, kept for backwards compatibility. */
+  activeTab: TopInspectorTab;
+  /** Sub-tab inside Selected (Figure): Pose | Shape | Style | Move. */
+  selectedSubTab: SelectedSubTab;
+  /** Sub-pill inside Pose: Controls | Library | Hands. */
   poseSubTab: PoseSubTab;
+  /** Sub-pill inside Style: Hair | Clothes | Wearables. */
+  styleSubTab: StyleSubTab;
+  /** Sub-tab inside Scene: Layers | Add | Stage. */
+  sceneSubTab: SceneSubTab;
+  /** Sub-tab inside Scene → Add: Figure | Props | Animals | Import. */
+  addSubTab: AddSubTab;
+  /** Sub-tab inside Studio: Light | Camera | Look. */
+  studioSubTab: StudioSubTab;
+  /** Sub-tab inside Studio → Light: Presets | Lights. */
+  lightSubTab: LightSubTab;
+  /** Sub-tab inside Studio → Camera: Lens | Focus | Shots. */
+  cameraSubTab: CameraSubTab;
+  /** Sub-tab inside Studio → Look: Style | Tone | FX. */
+  lookSubTab: LookSubTab;
+  /** Remembered open/closed state for collapsible `Section` components across tab switches. */
+  openSections: Record<string, boolean>;
   /** Last copied pose, held in memory only — never saved, never in undo history. */
   copiedPose: CopiedPose | null;
   /** Outliner rows ticked for multi-select (Group works on these). View-only, never saved. */
   selectedIds: string[];
   /** The prop waiting for a joint tap ("Attach to joint" mode); null when not attaching. */
   attachingPropId: string | null;
-  /** Phase 4 Studio tab sub-section. */
-  studioSubTab: StudioSubTab;
   /** Currently selected light id in the Studio Light editor. */
   selectedLightId: string | null;
   /** Active canvas interaction tool. */
@@ -135,13 +176,22 @@ interface UiState {
   setPanelOpen: (open: boolean) => void;
   openMenu: (m: JointMenu) => void;
   closeMenu: () => void;
+  setTab: (tab: InspectorTab) => void;
   setActiveTab: (tab: InspectorTab) => void;
+  setSelectedSubTab: (tab: SelectedSubTab) => void;
   setPoseSubTab: (tab: PoseSubTab) => void;
+  setStyleSubTab: (tab: StyleSubTab) => void;
+  setSceneSubTab: (tab: SceneSubTab) => void;
+  setAddSubTab: (tab: AddSubTab) => void;
+  setStudioSubTab: (tab: StudioSubTab) => void;
+  setLightSubTab: (tab: LightSubTab) => void;
+  setCameraSubTab: (tab: CameraSubTab) => void;
+  setLookSubTab: (tab: LookSubTab) => void;
+  setSectionOpen: (key: string, open: boolean) => void;
   setCopiedPose: (copied: CopiedPose | null) => void;
   toggleSelectedId: (id: string) => void;
   clearSelectedIds: () => void;
   setAttachingPropId: (id: string | null) => void;
-  setStudioSubTab: (tab: StudioSubTab) => void;
   setSelectedLightId: (id: string | null) => void;
   setCanvasTool: (tool: CanvasTool) => void;
   setCameraMode: (mode: CameraMode) => void;
@@ -164,18 +214,46 @@ interface UiState {
 /** Open and docked in landscape; collapsed in portrait so a closed drawer never covers the model. */
 const INITIAL_INSPECTOR_OPEN = typeof window !== 'undefined' ? !isPortraitViewport() : true;
 
+function resolveTabPatch(tab: InspectorTab): Partial<UiState> {
+  switch (tab) {
+    case 'selected':
+      return { tab: 'selected', activeTab: 'selected' };
+    case 'pose':
+      return { tab: 'selected', activeTab: 'selected', selectedSubTab: 'pose', poseSubTab: 'controls' };
+    case 'hands':
+      return { tab: 'selected', activeTab: 'selected', selectedSubTab: 'pose', poseSubTab: 'hands' };
+    case 'library':
+      return { tab: 'selected', activeTab: 'selected', selectedSubTab: 'pose', poseSubTab: 'library' };
+    case 'body':
+      return { tab: 'selected', activeTab: 'selected', selectedSubTab: 'shape' };
+    case 'scene':
+      return { tab: 'scene', activeTab: 'scene' };
+    case 'studio':
+      return { tab: 'studio', activeTab: 'studio' };
+  }
+}
+
 /** View-only UI state: never saved, never in undo history. */
 export const useUi = create<UiState>((set, get) => ({
   focusMode: false,
   inspectorOpen: INITIAL_INSPECTOR_OPEN,
   panelOpen: INITIAL_INSPECTOR_OPEN,
   menu: null,
-  activeTab: 'pose',
+  tab: 'selected',
+  activeTab: 'selected',
+  selectedSubTab: 'pose',
   poseSubTab: 'controls',
+  styleSubTab: 'clothes',
+  sceneSubTab: 'layers',
+  addSubTab: 'props',
+  studioSubTab: 'light',
+  lightSubTab: 'presets',
+  cameraSubTab: 'lens',
+  lookSubTab: 'style',
+  openSections: {},
   copiedPose: null,
   selectedIds: [],
   attachingPropId: null,
-  studioSubTab: 'light',
   selectedLightId: 'key',
   canvasTool: 'pose',
   cameraMode: 'shot',
@@ -197,13 +275,21 @@ export const useUi = create<UiState>((set, get) => ({
   setPanelOpen: (panelOpen) => set({ inspectorOpen: panelOpen, panelOpen }),
   openMenu: (menu) => set({ menu }),
   closeMenu: () => set({ menu: null }),
-  setActiveTab: (tab) =>
-    set(
-      tab === 'hands' || tab === 'library'
-        ? { activeTab: 'pose', poseSubTab: tab }
-        : { activeTab: tab },
-    ),
+  setTab: (tab) => set(resolveTabPatch(tab)),
+  setActiveTab: (tab) => set(resolveTabPatch(tab)),
+  setSelectedSubTab: (selectedSubTab) => set({ selectedSubTab }),
   setPoseSubTab: (poseSubTab) => set({ poseSubTab }),
+  setStyleSubTab: (styleSubTab) => set({ styleSubTab }),
+  setSceneSubTab: (sceneSubTab) => set({ sceneSubTab }),
+  setAddSubTab: (addSubTab) => set({ addSubTab }),
+  setStudioSubTab: (studioSubTab) => set({ studioSubTab }),
+  setLightSubTab: (lightSubTab) => set({ lightSubTab }),
+  setCameraSubTab: (cameraSubTab) => set({ cameraSubTab }),
+  setLookSubTab: (lookSubTab) => set({ lookSubTab }),
+  setSectionOpen: (key, open) =>
+    set((s) => ({
+      openSections: { ...s.openSections, [key]: open },
+    })),
   setCopiedPose: (copiedPose) => set({ copiedPose }),
   toggleSelectedId: (id) =>
     set((s) => ({
@@ -217,7 +303,6 @@ export const useUi = create<UiState>((set, get) => ({
       attachingPropId,
       canvasTool: attachingPropId !== null ? 'pose' : s.canvasTool,
     })),
-  setStudioSubTab: (studioSubTab) => set({ studioSubTab }),
   setSelectedLightId: (selectedLightId) => set({ selectedLightId }),
   setCanvasTool: (canvasTool) =>
     set((s) => ({

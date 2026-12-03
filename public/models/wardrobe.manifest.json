@@ -64,7 +64,7 @@
       "ball_r"
     ]
   },
-  "totalBytes": 692396,
+  "totalBytes": 977132,
   "items": [
     {
       "id": "tee",
@@ -73,17 +73,17 @@
       "path": "models/clothing/tee.glb",
       "vertices": 1391,
       "triangles": 2700,
-      "bytes": 36572,
+      "bytes": 54476,
       "bbox": {
         "min": [
-          -0.2929,
-          0.9619,
-          -0.0788
+          -0.2951,
+          0.961,
+          -0.0833
         ],
         "max": [
-          0.2926,
-          1.413,
-          0.1597
+          0.2951,
+          1.4164,
+          0.1602
         ]
       },
       "jointCount": 53,
@@ -101,16 +101,16 @@
       "path": "models/clothing/sweater.glb",
       "vertices": 2126,
       "triangles": 4164,
-      "bytes": 44428,
+      "bytes": 68548,
       "bbox": {
         "min": [
-          -0.4501,
+          -0.4559,
           0.8508,
           -0.1036
         ],
         "max": [
-          0.4501,
-          1.4151,
+          0.4559,
+          1.4187,
           0.1784
         ]
       },
@@ -127,18 +127,18 @@
       "category": "clothing",
       "label": "Tailored Jacket",
       "path": "models/clothing/jacket.glb",
-      "vertices": 4245,
-      "triangles": 7999,
-      "bytes": 72632,
+      "vertices": 4344,
+      "triangles": 8000,
+      "bytes": 126604,
       "bbox": {
         "min": [
-          -0.4592,
+          -0.4629,
           0.7261,
           -0.1571
         ],
         "max": [
-          0.4592,
-          1.4291,
+          0.4631,
+          1.4321,
           0.1953
         ]
       },
@@ -157,17 +157,17 @@
       "path": "models/clothing/shorts.glb",
       "vertices": 285,
       "triangles": 500,
-      "bytes": 21176,
+      "bytes": 24724,
       "bbox": {
         "min": [
-          -0.1862,
-          0.7415,
+          -0.1897,
+          0.7404,
           -0.1095
         ],
         "max": [
-          0.1862,
+          0.1897,
           0.9734,
-          0.1392
+          0.1446
         ]
       },
       "jointCount": 53,
@@ -185,7 +185,7 @@
       "path": "models/clothing/pants.glb",
       "vertices": 1372,
       "triangles": 2674,
-      "bytes": 35260,
+      "bytes": 48856,
       "bbox": {
         "min": [
           -0.261,
@@ -195,7 +195,7 @@
         "max": [
           0.261,
           1.0052,
-          0.1454
+          0.149
         ]
       },
       "jointCount": 53,
@@ -213,7 +213,7 @@
       "path": "models/clothing/skirt.glb",
       "vertices": 2992,
       "triangles": 5848,
-      "bytes": 55836,
+      "bytes": 82196,
       "bbox": {
         "min": [
           -0.3979,
@@ -241,7 +241,7 @@
       "path": "models/clothing/hat.glb",
       "vertices": 634,
       "triangles": 1244,
-      "bytes": 22996,
+      "bytes": 25532,
       "bbox": {
         "min": [
           -0.1014,
@@ -269,7 +269,7 @@
       "path": "models/hair/short-clean.glb",
       "vertices": 1755,
       "triangles": 3344,
-      "bytes": 33156,
+      "bytes": 39652,
       "bbox": {
         "min": [
           -0.0958,
@@ -297,7 +297,7 @@
       "path": "models/hair/short-messy.glb",
       "vertices": 832,
       "triangles": 1092,
-      "bytes": 24820,
+      "bytes": 27776,
       "bbox": {
         "min": [
           -0.1303,
@@ -325,7 +325,7 @@
       "path": "models/hair/medium-clean.glb",
       "vertices": 1510,
       "triangles": 2858,
-      "bytes": 31380,
+      "bytes": 36564,
       "bbox": {
         "min": [
           -0.1012,
@@ -353,7 +353,7 @@
       "path": "models/hair/medium-messy.glb",
       "vertices": 968,
       "triangles": 1284,
-      "bytes": 26588,
+      "bytes": 29748,
       "bbox": {
         "min": [
           -0.1323,
@@ -381,7 +381,7 @@
       "path": "models/hair/long-clean.glb",
       "vertices": 3239,
       "triangles": 4108,
-      "bytes": 48964,
+      "bytes": 71904,
       "bbox": {
         "min": [
           -0.1336,
@@ -409,7 +409,7 @@
       "path": "models/hair/long-messy.glb",
       "vertices": 9996,
       "triangles": 8000,
-      "bytes": 128052,
+      "bytes": 180088,
       "bbox": {
         "min": [
           -0.1505,
@@ -437,7 +437,7 @@
       "path": "models/hair/ponytail-short.glb",
       "vertices": 3718,
       "triangles": 5352,
-      "bytes": 50504,
+      "bytes": 62604,
       "bbox": {
         "min": [
           -0.081,
@@ -465,7 +465,7 @@
       "path": "models/hair/ponytail-long.glb",
       "vertices": 4493,
       "triangles": 5518,
-      "bytes": 60032,
+      "bytes": 97860,
       "bbox": {
         "min": [
           -0.0993,

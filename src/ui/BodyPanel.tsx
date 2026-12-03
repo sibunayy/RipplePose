@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
+import { useEffect, useId, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
 import {
   CLOTHING_PRESETS,
   CLOTHING_SWATCHES,
@@ -24,11 +24,36 @@ import {
   setHairAction,
   setWearablesAction,
 } from './actions';
-import { IconPanelClose, WeightBrushIcon } from './icons';
+import { ResetIcon, WeightBrushIcon } from './icons';
 import { enterWeightPaintAction } from './importActions';
 import { Section } from './Section';
-import { IconButton } from './ToolRail';
 import { useUi } from './uiStore';
+
+export type BodyPanelMode = 'shape' | 'style' | 'all';
+type StyleSubTab = 'hair' | 'clothes' | 'wearables';
+
+type StyleSubTabSlice = {
+  styleSubTab?: StyleSubTab;
+  setStyleSubTab?: (sub: StyleSubTab) => void;
+};
+
+function useStyleSubTab(): [StyleSubTab, (sub: StyleSubTab) => void] {
+  const stored = useUi((s) => (s as unknown as StyleSubTabSlice).styleSubTab);
+  const storedSetter = useUi((s) => (s as unknown as StyleSubTabSlice).setStyleSubTab);
+  const [local, setLocal] = useState<StyleSubTab>('hair');
+  const current = stored ?? local;
+  const set = (sub: StyleSubTab) => {
+    if (storedSetter) storedSetter(sub);
+    else setLocal(sub);
+  };
+  return [current, set];
+}
+
+const STYLE_SUB_TABS: readonly { id: StyleSubTab; label: string; testId: string }[] = [
+  { id: 'hair', label: 'Hair', testId: 'subtab-hair' },
+  { id: 'clothes', label: 'Clothes', testId: 'subtab-clothes' },
+  { id: 'wearables', label: 'Wearables', testId: 'subtab-wearables' },
+];
 
 type NumKey = Exclude<keyof BodyParams, 'style'>;
 
@@ -39,7 +64,6 @@ interface SliderSpec {
   max: number;
   fallback?: number;
   testId?: string;
-  /** End captions under the track, for sliders whose ends need words. */
   ends?: [string, string];
 }
 
@@ -68,7 +92,19 @@ const STYLES: { value: BodyStyle; label: string }[] = [
   { value: 'heroic', label: 'Heroic' },
 ];
 
-/** The character the body controls edit: the selected joint's, else the first. */
+const CARD_STYLE = {
+  marginTop: 0,
+  gap: 'var(--space-2)',
+} as const;
+
+const CARD_TITLE_STYLE = {
+  fontSize: 'var(--fs-xs)',
+  fontWeight: 600,
+  letterSpacing: '0.06em',
+  textTransform: 'uppercase' as const,
+  color: 'var(--text-muted)',
+};
+
 function useTargetId(): string | undefined {
   return useScene((s) => s.selection?.objectId ?? s.activeObjectId ?? s.doc.order[0]);
 }
@@ -80,7 +116,13 @@ function setBody<K extends keyof BodyParams>(id: string, key: K, value: BodyPara
   });
 }
 
-/** Signed sliders show +/−, unsigned ones 0…100. */
+function resetBodyAction(id: string): void {
+  useScene.getState().edit((d) => {
+    const o = characterIn(d, id);
+    if (o) o.body = { ...DEFAULT_BODY };
+  });
+}
+
 function format(spec: SliderSpec, v: number): string {
   const n = Math.round(v * 100);
   if (spec.min < 0) return n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '0';
@@ -93,7 +135,6 @@ function BodySlider({ id, spec }: { id: string; spec: SliderSpec }) {
   const fallback = DEFAULT_BODY[spec.key] ?? spec.fallback ?? 0;
   const value = useScene((s) => characterIn(s.doc, id)?.body[spec.key] ?? fallback);
   const inputId = useId();
-  /** True between pointerdown and its release: input events join the drag's transaction. */
   const dragging = useRef(false);
   const lastLabelTap = useRef(0);
   const dragCleanup = useRef<(() => void) | null>(null);
@@ -105,7 +146,6 @@ function BodySlider({ id, spec }: { id: string; spec: SliderSpec }) {
     dragging.current = false;
     useScene.getState().commitEdit(name);
   };
-  // A drag still open at unmount (layout change mid-drag) is committed, never left dangling.
   useEffect(() => endDrag, []);
 
   const onPointerDown = (e: ReactPointerEvent) => {
@@ -113,8 +153,6 @@ function BodySlider({ id, spec }: { id: string; spec: SliderSpec }) {
     dragging.current = true;
     useScene.getState().beginEdit();
     const pointerId = e.pointerId;
-    // The release can land anywhere (or be lost); finish on whichever comes first, but only
-    // for this drag's own pointer: a palm or second finger lifting must not end it.
     const done = (ev: PointerEvent) => {
       if (ev.pointerId !== pointerId) return;
       endDrag();
@@ -130,10 +168,7 @@ function BodySlider({ id, spec }: { id: string; spec: SliderSpec }) {
     window.addEventListener('pointercancel', done, true);
   };
 
-  // Inside a drag the edit joins the open transaction; from the keyboard (or assistive tech)
-  // there is none, so each change is its own undo step.
   const onInput = (v: number) => setBody(id, spec.key, v);
-
   const reset = () => setBody(id, spec.key, fallback);
 
   const onLabelPointerDown = (e: ReactPointerEvent) => {
@@ -144,8 +179,6 @@ function BodySlider({ id, spec }: { id: string; spec: SliderSpec }) {
     } else lastLabelTap.current = now;
   };
 
-  // Track fill: from the neutral point (0 for signed, the left end for unsigned) to the value.
-  // Stops follow the thumb centre, which travels 14px…(width − 14px).
   const t = (x: number) => (x - spec.min) / (spec.max - spec.min);
   const origin = spec.min < 0 ? t(0) : 0;
   const lo = Math.min(origin, t(value));
@@ -269,7 +302,7 @@ function StyleControl({ id }: { id: string }) {
     <div className="slider-row">
       <div className="slider-head">
         <span id={labelId} className="slider-label">
-          Proportion style
+          Proportions
         </span>
       </div>
       <div
@@ -339,7 +372,6 @@ const HAIR_STYLE_OPTIONS: { value: HairStyle; label: string; title: string }[] =
   { value: 'ponytail-long', label: 'Ponytail L', title: 'Long Braid / Ponytail' },
 ];
 
-/** "Casual (Tee + Pants)" → "Casual": the chip stays short, the full name lives in its tooltip. */
 const shortPresetLabel = (label: string) => label.replace(/\s*\(.*\)\s*$/, '');
 
 function HairControls({ id }: { id: string }) {
@@ -350,8 +382,9 @@ function HairControls({ id }: { id: string }) {
   const activeColor = hair.color.toLowerCase();
 
   return (
-    <div className="hair-controls" style={{ display: 'grid', gap: 'var(--space-2)' }}>
-      <div className="pose-chips" role="group" aria-label="Hair style">
+    <div className="studio-card rp-card hair-controls" data-testid="section-hair" style={CARD_STYLE}>
+      <span style={CARD_TITLE_STYLE}>Hairstyle</span>
+      <div className="pose-chips" role="group" aria-label="Hair style" style={{ margin: 0 }}>
         {HAIR_STYLE_OPTIONS.map((opt) => {
           const active = hair.style === opt.value;
           return (
@@ -381,7 +414,7 @@ function HairControls({ id }: { id: string }) {
         <div
           role="radiogroup"
           aria-labelledby={colorLabelId}
-          style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}
+          style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 4 }}
         >
           {HAIR_SWATCHES.map((swatch, idx) => {
             const active = activeColor === swatch.color.toLowerCase();
@@ -416,8 +449,8 @@ function HairControls({ id }: { id: string }) {
                     borderRadius: '50%',
                     background: swatch.color,
                     boxShadow: active
-                      ? '0 0 0 2px var(--surface, #1c1e24), 0 0 0 4px var(--accent, #4f8cff)'
-                      : 'inset 0 0 0 1px rgba(255,255,255,0.22)',
+                      ? '0 0 0 2px var(--surface-raised), 0 0 0 4px var(--accent)'
+                      : 'inset 0 0 0 1px var(--border-strong)',
                   }}
                 />
               </button>
@@ -481,16 +514,14 @@ function ClothingSegment<T extends string>({
 
 function ClothingControls({ id }: { id: string }) {
   const stored = useScene((s) => characterIn(s.doc, id)?.clothing);
-  const storedWearables = useScene((s) => characterIn(s.doc, id)?.wearables);
   const clothing = stored ?? DEFAULT_CLOTHING;
-  const wearables = storedWearables ?? DEFAULT_WEARABLES;
   const colorLabelId = useId();
-  const wearablesLabelId = useId();
   const activeColor = clothing.color.toLowerCase();
 
   return (
-    <div className="clothing-controls" style={{ display: 'grid', gap: 'var(--space-2)' }}>
-      <div className="pose-chips" role="group" aria-label="Outfit presets">
+    <div className="studio-card rp-card clothing-controls" data-testid="section-clothing" style={CARD_STYLE}>
+      <span style={CARD_TITLE_STYLE}>Quick Outfits</span>
+      <div className="pose-chips" role="group" aria-label="Outfit presets" style={{ margin: 0 }}>
         {CLOTHING_PRESETS.map((preset) => {
           const active =
             clothing.top === preset.config.top &&
@@ -555,7 +586,7 @@ function ClothingControls({ id }: { id: string }) {
         <div
           role="radiogroup"
           aria-labelledby={colorLabelId}
-          style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}
+          style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 4 }}
         >
           {CLOTHING_SWATCHES.map((swatch, idx) => {
             const active = activeColor === swatch.color.toLowerCase();
@@ -590,8 +621,8 @@ function ClothingControls({ id }: { id: string }) {
                     borderRadius: '50%',
                     background: swatch.color,
                     boxShadow: active
-                      ? '0 0 0 2px var(--surface, #1c1e24), 0 0 0 4px var(--accent, #4f8cff)'
-                      : 'inset 0 0 0 1px rgba(255,255,255,0.22)',
+                      ? '0 0 0 2px var(--surface-raised), 0 0 0 4px var(--accent)'
+                      : 'inset 0 0 0 1px var(--border-strong)',
                   }}
                 />
               </button>
@@ -599,119 +630,182 @@ function ClothingControls({ id }: { id: string }) {
           })}
         </div>
       </div>
+    </div>
+  );
+}
 
-      <div className="slider-row">
-        <div className="slider-head">
-          <span id={wearablesLabelId} className="slider-label">
-            Wearables
+function WearablesControls({ id }: { id: string }) {
+  const storedWearables = useScene((s) => characterIn(s.doc, id)?.wearables);
+  const wearables = storedWearables ?? DEFAULT_WEARABLES;
+
+  return (
+    <div className="studio-card rp-card" data-testid="section-wearables" style={CARD_STYLE}>
+      <span style={CARD_TITLE_STYLE}>Accessories</span>
+      <div className="action-grid" role="group" aria-label="Wearables">
+        <button
+          type="button"
+          className="action-btn"
+          aria-pressed={wearables.glasses}
+          data-testid="wearable-glasses"
+          onClick={() => setWearablesAction({ glasses: !wearables.glasses }, id)}
+          style={{
+            flexDirection: 'column',
+            alignItems: 'flex-start',
+            justifyContent: 'center',
+            gap: 2,
+            minHeight: 64,
+            padding: 'var(--space-2) var(--space-3)',
+          }}
+        >
+          <span style={{ fontWeight: 600 }}>Glasses</span>
+          <span
+            style={{
+              fontSize: 'var(--fs-xs)',
+              color: wearables.glasses ? 'inherit' : 'var(--text-muted)',
+            }}
+          >
+            {wearables.glasses ? 'Wearing' : 'Off'}
           </span>
-        </div>
-        <div className="pose-chips" role="group" aria-labelledby={wearablesLabelId}>
-          <button
-            type="button"
-            className="pose-chip"
-            aria-pressed={wearables.glasses}
-            data-testid="wearable-glasses"
-            onClick={() => setWearablesAction({ glasses: !wearables.glasses }, id)}
-            style={{ minWidth: 'var(--hit)', minHeight: 44 }}
+        </button>
+
+        <button
+          type="button"
+          className="action-btn"
+          aria-pressed={wearables.hat}
+          data-testid="wearable-hat"
+          onClick={() => setWearablesAction({ hat: !wearables.hat }, id)}
+          style={{
+            flexDirection: 'column',
+            alignItems: 'flex-start',
+            justifyContent: 'center',
+            gap: 2,
+            minHeight: 64,
+            padding: 'var(--space-2) var(--space-3)',
+          }}
+        >
+          <span style={{ fontWeight: 600 }}>Hat (Fedora)</span>
+          <span
+            style={{
+              fontSize: 'var(--fs-xs)',
+              color: wearables.hat ? 'inherit' : 'var(--text-muted)',
+            }}
           >
-            Glasses
-          </button>
-          <button
-            type="button"
-            className="pose-chip"
-            aria-pressed={wearables.hat}
-            data-testid="wearable-hat"
-            onClick={() => setWearablesAction({ hat: !wearables.hat }, id)}
-            style={{ minWidth: 'var(--hit)', minHeight: 44 }}
-          >
-            Hat
-          </button>
-        </div>
+            {wearables.hat ? 'Wearing' : 'Off'}
+          </span>
+        </button>
       </div>
     </div>
   );
 }
 
-/** Body shape controls, shared by the landscape panel and the bottom sheet. */
-export function BodyControls() {
+/** Body shape & wardrobe controls; split into `shape` vs `style` so each view fits ~1 screen. */
+export function BodyControls({ mode = 'shape' }: { mode?: BodyPanelMode }) {
   const id = useTargetId();
   const obj = useScene((s) => (id ? characterIn(s.doc, id) : undefined));
+  const [styleSubTab, setStyleSubTab] = useStyleSubTab();
+
   if (!id || !obj) return <p className="panel-empty">No character in the scene.</p>;
 
   if (obj.customAsset) {
     return (
-      <div className="body-controls">
-        <section className="control-section" aria-label="Height">
-          <BodySlider id={id} spec={HEIGHT_SLIDER} />
-        </section>
-        <div className="body-custom-card" data-testid="body-custom-card">
-          Body shape sliders and clothing apply to the built-in studio figure. You can still adjust
-          Height and pose every joint on this custom model.
+      <div className="body-controls" style={{ display: 'grid', gap: 'var(--space-2)' }}>
+        {(mode === 'shape' || mode === 'all') && (
+          <div className="studio-card rp-card" style={CARD_STYLE}>
+            <BodySlider id={id} spec={HEIGHT_SLIDER} />
+          </div>
+        )}
+        <div className="studio-card rp-card body-custom-card" data-testid="body-custom-card" style={CARD_STYLE}>
+          <span style={{ fontSize: 'var(--fs-s)', lineHeight: '19px', color: 'var(--text-muted)' }}>
+            Built-in body sliders, hair, and clothing apply to the studio figure. You can still
+            adjust Height, pose every joint, and refine skin weights on this custom model.
+          </span>
+          <button
+            type="button"
+            className="btn btn-accent body-edit-weights-btn"
+            data-testid="btn-edit-weights"
+            onClick={() => enterWeightPaintAction(obj.id)}
+          >
+            <WeightBrushIcon />
+            <span>Edit Skin Weights (Brush)</span>
+          </button>
         </div>
-        <button
-          type="button"
-          className="btn btn-accent body-edit-weights-btn"
-          data-testid="btn-edit-weights"
-          onClick={() => enterWeightPaintAction(obj.id)}
-        >
-          <WeightBrushIcon />
-          <span>Edit Skin Weights (Brush)</span>
-        </button>
-        <p className="panel-hint">Double-tap a label to reset it.</p>
       </div>
     );
   }
 
+  const showShape = mode === 'shape' || mode === 'all';
+  const showStyle = mode === 'style' || mode === 'all';
+
   return (
     <div className="body-controls" style={{ display: 'grid', gap: 'var(--space-2)' }}>
-      <section className="control-section" aria-label="Figure and style">
-        <FigureTypeControl id={id} />
-        <StyleControl id={id} />
-        <BodySlider id={id} spec={STYLE_AMOUNT} />
-      </section>
+      {showShape && (
+        <>
+          <div className="studio-card rp-card" aria-label="Figure and proportions" style={CARD_STYLE}>
+            <FigureTypeControl id={id} />
+            <StyleControl id={id} />
+            {obj.body.style !== 'realistic' && <BodySlider id={id} spec={STYLE_AMOUNT} />}
+          </div>
 
-      <Section title="Body Shape" defaultOpen={true} testId="section-body-shape">
-        {SLIDERS.map((spec) => (
-          <BodySlider key={spec.key} id={id} spec={spec} />
-        ))}
-      </Section>
+          <div className="studio-card rp-card" style={{ marginTop: 0, padding: '0 12px', gap: 0 }}>
+            <Section
+              title="Body Shape"
+              defaultOpen={true}
+              testId="section-body-shape"
+              rightAction={
+                <button
+                  type="button"
+                  className="btn btn-quiet studio-head-btn"
+                  data-testid="action-reset-body"
+                  onClick={() => resetBodyAction(id)}
+                >
+                  <ResetIcon />
+                  <span>Reset Body</span>
+                </button>
+              }
+            >
+              {SLIDERS.map((spec) => (
+                <BodySlider key={spec.key} id={id} spec={spec} />
+              ))}
+              <p className="panel-hint" style={{ margin: 0 }}>
+                Double-tap any label to reset it.
+              </p>
+            </Section>
+          </div>
+        </>
+      )}
 
-      <Section title="Hair" defaultOpen={true} testId="section-hair">
-        <HairControls id={id} />
-      </Section>
+      {showStyle && (
+        <>
+          <div className="rp-pills rp-subpills" role="tablist" aria-label="Style category" style={{ margin: 0 }}>
+            {STYLE_SUB_TABS.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                role="tab"
+                className="rp-pill rp-subpill"
+                aria-selected={styleSubTab === t.id}
+                data-testid={t.testId}
+                onClick={() => setStyleSubTab(t.id)}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
 
-      <Section title="Clothing & Wearables" defaultOpen={false} testId="section-clothing">
-        <ClothingControls id={id} />
-      </Section>
-
-      <p className="panel-hint">Double-tap a label to reset it.</p>
+          {styleSubTab === 'hair' && <HairControls id={id} />}
+          {styleSubTab === 'clothes' && <ClothingControls id={id} />}
+          {styleSubTab === 'wearables' && <WearablesControls id={id} />}
+        </>
+      )}
     </div>
   );
 }
 
-/** Landscape right panel (320px), collapsible from its header or the rail's Body button. */
-export function BodyPanel() {
-  const open = useUi((s) => s.panelOpen);
-  const setOpen = useUi((s) => s.setPanelOpen);
-  const name = useScene((s) => {
-    const id = s.selection?.objectId ?? s.activeObjectId ?? s.doc.order[0];
-    return id ? s.doc.objects[id]?.name : undefined;
-  });
+/** Body inspector panel (`shape` or `style` mode inside SelectedPanel). */
+export function BodyPanel({ mode = 'shape' }: { mode?: BodyPanelMode }) {
   return (
-    <aside className="side-panel" data-testid="body-panel" data-open={open} aria-label="Body" inert={!open}>
-      <header className="panel-header">
-        <div className="panel-title">
-          <h2>Body</h2>
-          {name && <span className="panel-subtitle">{name}</span>}
-        </div>
-        <IconButton label="Hide body panel" onClick={() => setOpen(false)}>
-          <IconPanelClose />
-        </IconButton>
-      </header>
-      <div className="panel-scroll">
-        <BodyControls />
-      </div>
-    </aside>
+    <div data-testid="body-panel" style={{ minWidth: 0 }}>
+      <BodyControls mode={mode} />
+    </div>
   );
 }

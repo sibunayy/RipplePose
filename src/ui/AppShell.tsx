@@ -51,21 +51,31 @@ function usePortrait(): boolean {
 }
 
 /**
- * In portrait the drawer starts collapsed, but tapping a model or joint on the canvas slides it
- * out. The first value seen is only recorded, so a fresh page load never opens it.
+ * In portrait the drawer starts collapsed, and tapping a model or joint on the canvas slides it
+ * out. Whenever a different object becomes active, switch the inspector straight to the Selected
+ * tab so Props, Animals, and Figures immediately reveal their dedicated controls. The first value
+ * seen on load is only recorded, so a fresh page load never auto-opens the drawer.
  */
 function useAutoOpenInspectorOnSelect() {
+  const activeId = useScene((s) => s.selection?.objectId ?? s.activeObjectId ?? '');
   const selectionKey = useScene((s) =>
     s.selection ? `${s.selection.objectId}:${s.selection.bone}` : (s.activeObjectId ?? ''),
   );
-  const previous = useRef<string | null>(null);
+  const previousKey = useRef<string | null>(null);
+  const previousActive = useRef<string | null>(null);
   useEffect(() => {
-    const before = previous.current;
-    previous.current = selectionKey;
-    if (before === null || selectionKey === '' || selectionKey === before) return;
+    const beforeKey = previousKey.current;
+    const beforeActive = previousActive.current;
+    previousKey.current = selectionKey;
+    previousActive.current = activeId;
+    if (beforeKey === null || selectionKey === '' || selectionKey === beforeKey) return;
     const ui = useUi.getState();
+    const organizingLayers = ui.tab === 'scene' && ui.sceneSubTab === 'layers';
+    if (beforeActive !== null && activeId !== '' && activeId !== beforeActive && !organizingLayers) {
+      ui.setTab('selected');
+    }
     if (!ui.focusMode && window.matchMedia(PORTRAIT_QUERY).matches) ui.setInspectorOpen(true);
-  }, [selectionKey]);
+  }, [activeId, selectionKey]);
 }
 
 /** Long-press / right-click on the canvas: a joint there gets selected and its menu opens. */

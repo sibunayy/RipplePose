@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import type { BodyParams } from '../../src/doc/types';
 import { dispatchSteps } from './helpers/pointers';
-import { openInspector, openTab, settled } from './helpers/ui';
+import { openInspector, openSceneAdd, openSceneSubTab, openStudio, openStyleSubTab, openTab, settled } from './helpers/ui';
 
 // Software WebGL in CI containers makes the high-DPR iPad project slow; give these UI flows room.
 test.describe.configure({ timeout: 60_000 });
@@ -164,27 +164,25 @@ test('all interactive controls are ≥44×44', async ({ page, isMobile }) => {
   };
   await check();
   await openInspector(page);
-  for (const tab of ['scene', 'pose', 'hands', 'library', 'body', 'studio'] as const) {
+  for (const tab of ['pose', 'hands', 'library', 'body', 'move'] as const) {
     await openTab(page, tab);
     await check();
-    if (tab === 'scene') {
-      for (const addTab of ['props', 'animals', 'figures'] as const) {
-        const subBtn = page.getByTestId(`add-tab-${addTab}`);
-        await subBtn.scrollIntoViewIfNeeded();
-        await subBtn.click();
-        await expect(subBtn).toHaveAttribute('aria-selected', 'true');
-        await check();
-      }
-    }
-    if (tab === 'studio') {
-      for (const sub of ['camera', 'look'] as const) {
-        const subBtn = page.getByTestId(`studio-subtab-${sub}`);
-        await subBtn.scrollIntoViewIfNeeded();
-        await subBtn.click();
-        await expect(subBtn).toHaveAttribute('aria-selected', 'true');
-        await check();
-      }
-    }
+  }
+  for (const styleSub of ['hair', 'clothes', 'wearables'] as const) {
+    await openStyleSubTab(page, styleSub);
+    await check();
+  }
+  await openSceneSubTab(page, 'layers');
+  await check();
+  for (const addTab of ['objects', 'props', 'animals', 'import'] as const) {
+    await openSceneAdd(page, addTab);
+    await check();
+  }
+  await openSceneSubTab(page, 'stage');
+  await check();
+  for (const sub of ['light', 'camera', 'look'] as const) {
+    await openStudio(page, sub);
+    await check();
   }
   expect(errors).toEqual([]);
 });
@@ -201,8 +199,8 @@ test('landscape docks the inspector beside the canvas; portrait slides it out; t
   // The old bottom toolbar and sheet are gone.
   await expect(page.getByTestId('bottom-toolbar')).toHaveCount(0);
   await expect(page.getByTestId('bottom-sheet')).toHaveCount(0);
-  // The docked inspector is 300px and the canvas fills the rest of the width.
-  await expect.poll(async () => (await panel.boundingBox())!.width).toBeCloseTo(300, 0);
+  // The docked inspector is 304px and the canvas fills the rest of the width.
+  await expect.poll(async () => (await panel.boundingBox())!.width).toBeCloseTo(304, 0);
   const pb = (await panel.boundingBox())!;
   await expect
     .poll(async () => {
@@ -395,12 +393,6 @@ test('the joint menu closes when the layout changes', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-/** Opens the Scene inspector tab, in the docked panel or the portrait drawer. */
-async function openSceneTab(page: Page) {
-  await openTab(page, 'scene');
-  await expect(page.getByTestId('scene-panel')).toBeVisible();
-}
-
 /**
  * The Props picker must sit fully inside its scroll container: no sideways scroll,
  * and the first two tiles on one row, both inside the visible panel/sheet width.
@@ -440,23 +432,14 @@ test('Scene Props tab shows 2 columns with no horizontal panel overflow', async 
   await page.setViewportSize(LANDSCAPE);
   const errors = await boot(page);
 
-  // Wide: the docked 300px right panel.
-  await openSceneTab(page);
-  const propsTab = page.getByTestId('add-tab-props');
-  await propsTab.scrollIntoViewIfNeeded();
-  await propsTab.click();
-  await expect(propsTab).toHaveAttribute('aria-selected', 'true');
-  await settled(page);
+  // Wide: the docked 304px right panel.
+  await openSceneAdd(page, 'props');
   await expectPropsFitContainer(page);
 
   // Compact: the same tab inside the portrait / phone drawer.
   await page.setViewportSize(PORTRAIT);
   await expect(page.getByTestId('inspector-toggle')).toBeVisible();
-  await openSceneTab(page);
-  await propsTab.scrollIntoViewIfNeeded();
-  await propsTab.click();
-  await expect(propsTab).toHaveAttribute('aria-selected', 'true');
-  await settled(page);
+  await openSceneAdd(page, 'props');
   await expectPropsFitContainer(page);
 
   expect(errors).toEqual([]);
@@ -479,7 +462,7 @@ test('a slider drag ends only with its own pointer', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test('Studio Light, Camera & Look tabs have zero horizontal overflow and 4 workflow tabs fit cleanly with >=44px targets', async ({
+test('Studio Light, Camera & Look tabs have zero horizontal overflow and 3 context-first tabs fit cleanly with >=44px targets', async ({
   page,
 }) => {
   const expectNoHorizontalOverflow = async () => {
@@ -490,7 +473,7 @@ test('Studio Light, Camera & Look tabs have zero horizontal overflow and 4 workf
     expect(widths.scroll, `${containerSel} must not scroll sideways`).toBeLessThanOrEqual(widths.client + 1);
   };
 
-  const expectFourTabsFit = async () => {
+  const expectThreeTabsFit = async () => {
     const tabList = page.locator('.inspector-tabs');
     await expect(tabList).toBeVisible();
     const metrics = await tabList.evaluate((el) => {
@@ -513,7 +496,7 @@ test('Studio Light, Camera & Look tabs have zero horizontal overflow and 4 workf
         tabs,
       };
     });
-    expect(metrics.tabs.map((t) => t.id)).toEqual(['tab-pose', 'tab-body', 'tab-scene', 'tab-studio']);
+    expect(metrics.tabs.map((t) => t.id)).toEqual(['tab-selected', 'tab-scene', 'tab-studio']);
     expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.clientWidth + 1);
     for (const t of metrics.tabs) {
       expect(t.w, `${t.id} width >= 44`).toBeGreaterThanOrEqual(44);
@@ -527,7 +510,7 @@ test('Studio Light, Camera & Look tabs have zero horizontal overflow and 4 workf
     await openInspector(page);
     const studioTab = page.getByTestId('tab-studio');
     await expect(studioTab).toBeVisible();
-    await expectFourTabsFit();
+    await expectThreeTabsFit();
 
     const quickSaveBtn = page.getByTestId('quick-save-png');
     await expect(quickSaveBtn).toBeVisible();
@@ -539,27 +522,27 @@ test('Studio Light, Camera & Look tabs have zero horizontal overflow and 4 workf
     await expect(studioTab).toHaveAttribute('aria-selected', 'true');
 
     for (const sub of ['light', 'camera', 'look'] as const) {
-      const subBtn = page.getByTestId(`studio-subtab-${sub}`);
+      const subBtn = page.getByTestId(`tab-${sub}`);
       const subBox = (await subBtn.boundingBox())!;
-      expect(subBox.width, `studio-subtab-${sub} width >= 44`).toBeGreaterThanOrEqual(44);
-      expect(subBox.height, `studio-subtab-${sub} height >= 44`).toBeGreaterThanOrEqual(44);
+      expect(subBox.width, `tab-${sub} width >= 44`).toBeGreaterThanOrEqual(44);
+      expect(subBox.height, `tab-${sub} height >= 44`).toBeGreaterThanOrEqual(44);
     }
 
-    const lightSubtab = page.getByTestId('studio-subtab-light');
+    const lightSubtab = page.getByTestId('tab-light');
     await lightSubtab.click();
     await expect(lightSubtab).toHaveAttribute('aria-selected', 'true');
     await expect(page.getByTestId('light-panel')).toBeVisible();
     await settled(page);
     await expectNoHorizontalOverflow();
 
-    const camSubtab = page.getByTestId('studio-subtab-camera');
+    const camSubtab = page.getByTestId('tab-camera');
     await camSubtab.click();
     await expect(camSubtab).toHaveAttribute('aria-selected', 'true');
     await expect(page.getByTestId('camera-panel')).toBeVisible();
     await settled(page);
     await expectNoHorizontalOverflow();
 
-    const lookSubtab = page.getByTestId('studio-subtab-look');
+    const lookSubtab = page.getByTestId('tab-look');
     await lookSubtab.click();
     await expect(lookSubtab).toHaveAttribute('aria-selected', 'true');
     await expect(page.getByTestId('look-panel')).toBeVisible();

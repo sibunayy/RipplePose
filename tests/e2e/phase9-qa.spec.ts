@@ -2,7 +2,17 @@ import { test, expect, type Page } from '@playwright/test';
 import { CLOTHING_SWATCHES } from '../../src/doc/defaults';
 import type { AnimalObject, CameraState } from '../../src/doc/types';
 import { canvasCenter, pinch, touchDrag } from './helpers/pointers';
-import { closeInspector, expandSection, openInspector, openStudio, openTab, settled } from './helpers/ui';
+import {
+  closeInspector,
+  expandSection,
+  openInspector,
+  openSceneAdd,
+  openSceneSubTab,
+  openStudio,
+  openStyleSubTab,
+  openTab,
+  settled,
+} from './helpers/ui';
 
 test.describe.configure({ timeout: 90_000 });
 
@@ -111,8 +121,8 @@ test('Body sex, breast, gut and glutes, clothing presets, and the six cat poses'
   await page.getByTestId('slider-body-glutes').fill('0.2');
   await expect.poll(() => page.evaluate(() => window.__ripple!.getCharacter('char-1')!.body.glutes)).toBeCloseTo(0.2, 2);
 
-  // QOL-6 / QOL-10: outfit preset + swatch inside the collapsible Clothing section.
-  await expandSection(page, 'section-clothing');
+  // QOL-6 / QOL-10: outfit preset + swatch inside Selected -> Style -> Clothes.
+  await openStyleSubTab(page, 'clothes');
   const preset = page.getByTestId('clothing-preset-sweater');
   await preset.scrollIntoViewIfNeeded();
   await preset.click();
@@ -129,8 +139,7 @@ test('Body sex, breast, gut and glutes, clothing presets, and the six cat poses'
   expect(clothed?.bottom).toBe('pants');
 
   // #29: all six cat poses are offered, and the new ones really move the cat.
-  await openTab(page, 'scene');
-  await page.getByTestId('add-tab-animals').click();
+  await openSceneAdd(page, 'animals');
   await page.getByTestId('add-animal-cat').click();
   const catId = await page.evaluate(() => {
     const d = window.__ripple!.getDoc();
@@ -160,15 +169,16 @@ test('Outliner batch delete keeps the character; a saved pose survives reload', 
   const errors = await boot(page);
 
   // #31: add two props, tick both, delete them together.
-  await openTab(page, 'scene');
-  await page.getByTestId('add-tab-props').click();
+  await openSceneAdd(page, 'props');
   await page.getByTestId('add-prop-cube').click();
+  await openSceneAdd(page, 'props');
   await page.getByTestId('add-prop-sphere').click();
   const propIds = await page.evaluate(() => {
     const d = window.__ripple!.getDoc();
     return d.order.filter((id) => d.objects[id]?.kind === 'prop');
   });
   expect(propIds).toHaveLength(2);
+  await openSceneSubTab(page, 'layers');
   for (const id of propIds) {
     const check = page.getByTestId(`outliner-check-${id}`);
     await check.scrollIntoViewIfNeeded();
@@ -201,7 +211,7 @@ test('Outliner batch delete keeps the character; a saved pose survives reload', 
 test('orthographic orbit stays visible, DOF roll-off, and the export file-size readout', async ({ page }) => {
   const errors = await boot(page);
 
-  await openStudio(page, 'camera');
+  await openStudio(page, 'camera', 'focus');
   // #43: Focus roll-off lives in the Depth of Field section and writes to the doc.
   await expandSection(page, 'section-camera-dof');
   const rolloff = page.getByTestId('slider-dof-rolloff');
@@ -210,6 +220,7 @@ test('orthographic orbit stays visible, DOF roll-off, and the export file-size r
   await expect.poll(async () => (await doc(page)).camera.dof.rolloff).toBeCloseTo(0.8, 2);
 
   // #38: orthographic orbit / zoom must keep drawing the figure.
+  await openStudio(page, 'camera', 'lens');
   const orthoBtn = page.getByTestId('proj-orthographic');
   await orthoBtn.scrollIntoViewIfNeeded();
   await orthoBtn.click();

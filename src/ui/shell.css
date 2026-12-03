@@ -387,7 +387,7 @@ h2 {
 }
 .inspector-head {
   flex: none;
-  padding: max(6px, var(--safe-t)) var(--space-2) 0;
+  padding: max(var(--sp-2), var(--safe-t)) var(--sp-3) var(--sp-2);
 }
 .inspector-name {
   margin: 0 var(--space-1) var(--space-2);
@@ -422,7 +422,7 @@ h2 {
   }
   /* The floating portrait drawer already starts below the top bar, so its head needs no safe-area inset. */
   .inspector-head {
-    padding-top: 6px;
+    padding-top: var(--sp-2);
   }
   .inspector-drawer[data-open='false'] {
     transform: translateX(calc(100% + 16px));
@@ -823,16 +823,17 @@ h2 {
   }
 }
 
-/* ---------- Inspector tabs: four evenly spaced workflow tabs (Pose, Body, Scene, Studio) ---------- */
+/* ---------- Inspector tabs: three evenly spaced context-first tabs (Selected | Scene | Studio) ---------- */
 
 .inspector-tabs {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 2px;
-  margin: 0 0 var(--space-2);
+  margin: 0;
   padding: 3px;
-  border-radius: 12px;
+  border-radius: var(--radius-m);
   background: var(--seg-track);
+  box-shadow: inset 0 0 0 1px var(--border);
 }
 .inspector-tab {
   display: flex;
@@ -842,19 +843,20 @@ h2 {
   gap: 2px;
   min-width: 0;
   min-height: var(--hit);
-  padding: 4px 2px;
+  padding: 4px 4px;
   border: 0;
   border-radius: 9px;
   background: transparent;
-  color: var(--text-muted);
+  color: var(--muted);
   font: inherit;
   font-size: var(--fs-xs);
   font-weight: 600;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.01em;
   line-height: 14px;
   white-space: nowrap;
   cursor: pointer;
   touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
   transition:
     background-color var(--dur) var(--ease),
     color var(--dur) var(--ease),
@@ -874,8 +876,8 @@ h2 {
   background: var(--seg-on);
   color: var(--text);
   box-shadow:
-    0 1px 3px rgba(0, 0, 0, 0.22),
-    inset 0 0 0 1px var(--border);
+    0 1px 3px rgba(0, 0, 0, 0.2),
+    inset 0 0 0 1px var(--border-strong);
 }
 .inspector-tab[aria-selected='true'] svg {
   color: var(--accent-text);
@@ -1302,6 +1304,8 @@ h2 {
   font-size: var(--fs-s);
   font-weight: 500;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   cursor: pointer;
   box-shadow: inset 0 0 0 1px var(--border);
   touch-action: manipulation;
@@ -2384,13 +2388,13 @@ h2 {
 .studio-subcard {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-1);
+  gap: var(--sp-2);
   min-width: 0;
   max-width: 100%;
-  margin-top: var(--space-2);
-  padding: var(--space-3);
+  margin-top: var(--sp-2);
+  padding: 10px 12px;
   border-radius: var(--radius-m);
-  background: var(--surface-raised);
+  background: var(--surface);
   box-shadow: inset 0 0 0 1px var(--border);
 }
 .studio-card > *,
@@ -3244,6 +3248,9 @@ h2 {
    clearance. In portrait the drawer is already positioned below the top bar, so it keeps the
    crisp 6px padding. */
 @media (display-mode: standalone) and (min-width: 841px) and (orientation: landscape) {
+  .inspector-drawer {
+    z-index: 96;
+  }
   .inspector-head {
     padding-top: calc(max(env(safe-area-inset-top, 0px), 28px) + 6px);
   }

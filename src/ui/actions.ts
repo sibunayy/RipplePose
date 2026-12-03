@@ -443,6 +443,10 @@ export function duplicateObjectById(id: string): string | null {
 export function deleteObjectById(id: string): boolean {
   const s = useScene.getState();
   if (!s.doc.objects[id]) return false;
+  if (isEffectivelyLocked(s.doc, id)) {
+    notify('Unlock item before deleting');
+    return false;
+  }
   const sub = subtreeIds(s.doc, id);
   const removedChars = sub.filter((oid) => s.doc.objects[oid]?.kind === 'character').length;
   if (removedChars > 0 && countCharacters(s.doc) - removedChars < 1) {

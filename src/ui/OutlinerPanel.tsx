@@ -1,35 +1,24 @@
-import { useEffect, useId, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
-import { isEffectivelyHidden, isEffectivelyLocked, setObjectTransform, treeRows } from '../doc/objectOps';
-import type { SceneObject, SceneObjectKind } from '../doc/types';
+import { useEffect, useState, type CSSProperties } from 'react';
+import { isEffectivelyHidden, isEffectivelyLocked, treeRows } from '../doc/objectOps';
+import type { SceneObjectKind } from '../doc/types';
 import { ANIMAL_RIGS } from '../scene/animals';
-import { PROP_VARIANT_COLORS } from '../scene/material';
-import { PROP_LIBRARY } from '../scene/props';
 import { useScene } from '../store/sceneStore';
 import {
-  applyAnimalPreset,
-  beginAttachProp,
   deleteObjectById,
   deleteObjectsByIds,
-  detachPropAction,
   duplicateObjectById,
   duplicateObjectsByIds,
   groupSelectedObjects,
-  jointLabel,
-  quickAttachPropToPreferredBone,
   renameObjectById,
-  resetAnimalPose,
   setObjectsLocked,
   setObjectsVisible,
-  setPropVariant,
   toggleObjectLocked,
   toggleObjectVisible,
   ungroupSelectedObject,
 } from './actions';
 import {
-  AttachIcon,
   CopyIcon,
   CubeIcon,
-  DetachIcon,
   EditIcon,
   EyeIcon,
   EyeOffIcon,
@@ -37,78 +26,11 @@ import {
   LockIcon,
   PawIcon,
   PoseIcon,
-  ResetIcon,
   TrashIcon,
   UngroupIcon,
   UnlockIcon,
 } from './icons';
-import { PORTRAIT_MAX_WIDTH, useUi } from './uiStore';
-
-const DOUBLE_TAP_MS = 350;
-
-type TransformKey = 'y' | 'x' | 'z' | 'ry' | 'scale';
-
-interface TransformSpec {
-  key: TransformKey;
-  label: string;
-  min: number;
-  max: number;
-  step: number;
-  neutral: number;
-  format: (v: number) => string;
-}
-
-const TRANSFORM_SPECS: readonly TransformSpec[] = [
-  { key: 'y', label: 'Height Y', min: -1, max: 3, step: 0.01, neutral: 0, format: (v) => `${v.toFixed(2)} m` },
-  { key: 'x', label: 'Left / Right X', min: -4, max: 4, step: 0.01, neutral: 0, format: (v) => `${v.toFixed(2)} m` },
-  { key: 'z', label: 'Forward / Back Z', min: -4, max: 4, step: 0.01, neutral: 0, format: (v) => `${v.toFixed(2)} m` },
-  { key: 'ry', label: 'Turn (Rotate Y)', min: -180, max: 180, step: 1, neutral: 0, format: (v) => `${Math.round(v)}°` },
-  { key: 'scale', label: 'Size (Scale)', min: 0.25, max: 3, step: 0.01, neutral: 1, format: (v) => `${v.toFixed(2)}×` },
-];
-
-function readTransformValue(obj: SceneObject, key: TransformKey): number {
-  switch (key) {
-    case 'y':
-      return obj.position[1];
-    case 'x':
-      return obj.position[0];
-    case 'z':
-      return obj.position[2];
-    case 'ry':
-      return Math.round((obj.rotation[1] * 180) / Math.PI);
-    case 'scale':
-      return obj.scale[0];
-  }
-}
-
-function writeTransformValue(id: string, key: TransformKey, value: number): void {
-  useScene.getState().edit((d) => {
-    const cur = d.objects[id];
-    if (!cur) return;
-    switch (key) {
-      case 'y':
-        setObjectTransform(d, id, { position: [cur.position[0], value, cur.position[2]] });
-        break;
-      case 'x':
-        setObjectTransform(d, id, { position: [value, cur.position[1], cur.position[2]] });
-        break;
-      case 'z':
-        setObjectTransform(d, id, { position: [cur.position[0], cur.position[1], value] });
-        break;
-      case 'ry':
-        setObjectTransform(d, id, { rotation: [cur.rotation[0], (value * Math.PI) / 180, cur.rotation[2]] });
-        break;
-      case 'scale':
-        setObjectTransform(d, id, { scale: [value, value, value] });
-        break;
-    }
-  });
-}
-
-function formatBoneTitle(bone: string): string {
-  const spaced = bone.replace(/([A-Z])/g, ' $1').trim();
-  return spaced.charAt(0).toUpperCase() + spaced.slice(1);
-}
+import { useUi } from './uiStore';
 
 function KindIcon({ kind }: { kind: SceneObjectKind }) {
   switch (kind) {
@@ -143,105 +65,7 @@ function CheckGlyph({ checked }: { checked: boolean }) {
   );
 }
 
-function TransformSlider({ id, spec }: { id: string; spec: TransformSpec }) {
-  const raw = useScene((s) => {
-    const obj = s.doc.objects[id];
-    return obj ? readTransformValue(obj, spec.key) : spec.neutral;
-  });
-  const clampedValue = Math.max(spec.min, Math.min(spec.max, raw));
-  const inputId = useId();
-  const dragging = useRef(false);
-  const lastLabelTap = useRef(0);
-  const dragCleanup = useRef<(() => void) | null>(null);
-  const name = `Transform: ${spec.label}`;
-
-  const endDrag = () => {
-    dragCleanup.current?.();
-    if (!dragging.current) return;
-    dragging.current = false;
-    useScene.getState().commitEdit(name);
-  };
-  useEffect(() => endDrag, []);
-
-  const onPointerDown = (e: ReactPointerEvent) => {
-    if (dragging.current) return;
-    dragging.current = true;
-    useScene.getState().beginEdit();
-    const pointerId = e.pointerId;
-    const done = (ev: PointerEvent) => {
-      if (ev.pointerId !== pointerId) return;
-      endDrag();
-    };
-    const cleanup = () => {
-      window.removeEventListener('pointerup', done, true);
-      window.removeEventListener('pointercancel', done, true);
-      if (dragCleanup.current === cleanup) dragCleanup.current = null;
-    };
-    dragCleanup.current?.();
-    dragCleanup.current = cleanup;
-    window.addEventListener('pointerup', done, true);
-    window.addEventListener('pointercancel', done, true);
-  };
-
-  const reset = () => writeTransformValue(id, spec.key, spec.neutral);
-
-  const onLabelPointerDown = (e: ReactPointerEvent) => {
-    const now = e.timeStamp;
-    if (now - lastLabelTap.current < DOUBLE_TAP_MS) {
-      lastLabelTap.current = 0;
-      reset();
-    } else lastLabelTap.current = now;
-  };
-
-  const t = (x: number) => Math.max(0, Math.min(1, (x - spec.min) / (spec.max - spec.min)));
-  const origin = t(spec.neutral);
-  const valT = t(clampedValue);
-  const lo = Math.min(origin, valT);
-  const hi = Math.max(origin, valT);
-  const at = (k: number) => `calc(14px + (100% - 28px) * ${k.toFixed(4)})`;
-  const style = { '--fill-a': lo === 0 ? '0px' : at(lo), '--fill-b': at(hi) } as CSSProperties;
-
-  return (
-    <div className="slider-row">
-      <div className="slider-head">
-        <label
-          htmlFor={inputId}
-          className="slider-label"
-          title="Double-tap to reset"
-          onPointerDown={onLabelPointerDown}
-        >
-          {spec.label}
-        </label>
-        <output htmlFor={inputId} className="slider-value" data-testid={`transform-value-${spec.key}`}>
-          {spec.format(raw)}
-        </output>
-      </div>
-      <input
-        id={inputId}
-        className="slider"
-        type="range"
-        min={spec.min}
-        max={spec.max}
-        step={spec.step}
-        value={clampedValue}
-        style={style}
-        aria-label={spec.label}
-        aria-valuetext={spec.format(raw)}
-        data-testid={`transform-${spec.key}`}
-        onPointerDown={onPointerDown}
-        onChange={(e) => writeTransformValue(id, spec.key, Number(e.currentTarget.value))}
-        onKeyDown={(e) => {
-          if (e.key === 'Delete' || e.key === 'Backspace') {
-            e.preventDefault();
-            reset();
-          }
-        }}
-      />
-    </div>
-  );
-}
-
-/** Outliner hierarchy, object actions, prop/animal controls, and transform sliders. */
+/** Focused scene hierarchy tree and multi-select batch toolbar (Selected tab owns per-object controls). */
 export function OutlinerPanel() {
   const doc = useScene((s) => s.doc);
   const selection = useScene((s) => s.selection);
@@ -250,8 +74,6 @@ export function OutlinerPanel() {
   const selectedIds = useUi((s) => s.selectedIds);
   const toggleSelectedId = useUi((s) => s.toggleSelectedId);
   const clearSelectedIds = useUi((s) => s.clearSelectedIds);
-  const attachingPropId = useUi((s) => s.attachingPropId);
-  const setAttachingPropId = useUi((s) => s.setAttachingPropId);
 
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameText, setRenameText] = useState('');
@@ -260,7 +82,6 @@ export function OutlinerPanel() {
   const activeId = selection?.objectId ?? activeObjectId ?? doc.order[0] ?? null;
   const activeObj = activeId ? doc.objects[activeId] : undefined;
   const validSelectedIds = selectedIds.filter((id) => Boolean(doc.objects[id]));
-  const hasCharacter = doc.order.some((oid) => doc.objects[oid]?.kind === 'character');
 
   useEffect(() => {
     if (renamingId && !doc.objects[renamingId]) {
@@ -268,23 +89,12 @@ export function OutlinerPanel() {
     }
   }, [doc.objects, renamingId]);
 
-  /** Enters tap-a-hand mode; on narrow screens the Properties drawer steps aside so every hand is tappable. */
-  const startAttach = (propId: string) => {
-    beginAttachProp(propId);
-    if (typeof window !== 'undefined' && window.matchMedia?.(`(max-width: ${PORTRAIT_MAX_WIDTH}px), (orientation: portrait)`).matches) {
-      useUi.getState().setInspectorOpen(false);
-    }
-  };
-
   const startRename = () => {
     if (!activeObj) return;
     setRenamingId(activeObj.id);
     setRenameText(activeObj.name);
   };
 
-  const activeLocked = activeObj ? isEffectivelyLocked(doc, activeObj.id) : false;
-  const activeAttached = Boolean(activeObj && activeObj.kind === 'prop' && activeObj.attachment);
-  const showTransforms = Boolean(activeObj && !activeLocked && !activeAttached);
   const hasSelection = validSelectedIds.length > 0;
   const anySelectedVisible = validSelectedIds.some((id) => doc.objects[id]?.visible);
   const anySelectedUnlocked = validSelectedIds.some((id) => !doc.objects[id]?.locked);
@@ -307,7 +117,7 @@ export function OutlinerPanel() {
   };
 
   return (
-    <div className="outliner-panel">
+    <div className="outliner-panel" data-testid="outliner-panel">
       {hasSelection && (
         <div
           className="outliner-toolbar"
@@ -316,6 +126,17 @@ export function OutlinerPanel() {
           data-testid="outliner-multiselect-bar"
           style={{ marginTop: 0, marginBottom: 'var(--space-2)' }}
         >
+          {validSelectedIds.length >= 2 && (
+            <button
+              type="button"
+              className="action-btn"
+              data-testid="outliner-batch-group-btn"
+              onClick={() => groupSelectedObjects(validSelectedIds)}
+            >
+              <GroupIcon />
+              <span>Group</span>
+            </button>
+          )}
           <button
             type="button"
             className="action-btn"
@@ -437,7 +258,7 @@ export function OutlinerPanel() {
               <button
                 type="button"
                 className="outliner-icon-btn"
-                aria-label={`Select ${obj.name} for grouping`}
+                aria-label={`Select ${obj.name} for batch actions`}
                 aria-pressed={checked}
                 data-testid={`outliner-check-${row.id}`}
                 onClick={() => toggleSelectedId(row.id)}
@@ -465,7 +286,7 @@ export function OutlinerPanel() {
                 )}
                 {obj.kind === 'animal' && (
                   <span className="outliner-badge" data-kind="animal">
-                    FK
+                    {ANIMAL_RIGS[obj.species]?.label ?? 'Animal'}
                   </span>
                 )}
               </button>
@@ -551,169 +372,6 @@ export function OutlinerPanel() {
           <span>{validSelectedIds.length > 1 ? `Delete (${validSelectedIds.length})` : 'Delete'}</span>
         </button>
       </div>
-
-      {activeObj && (
-        <div className="transform-card" data-testid="selected-object-card">
-          {activeObj.kind === 'prop' && (
-            <div style={{ display: 'grid', gap: 'var(--space-2)', paddingBottom: 'var(--space-1)' }}>
-              {activeObj.prop === 'custom' && (
-                <p className="panel-hint" style={{ margin: 0 }} data-testid="custom-prop-label">
-                  {activeObj.customAsset?.originalFilename ?? 'Custom prop'}
-                </p>
-              )}
-              {activeObj.attachment ? (
-                <div style={{ display: 'grid', gap: 'var(--space-2)' }}>
-                  <p className="panel-hint" style={{ margin: 0 }} data-testid="prop-attached-status">
-                    Attached: {doc.objects[activeObj.attachment.objectId]?.name ?? 'Figure'} ·{' '}
-                    {jointLabel(activeObj.attachment.bone)}
-                  </p>
-                  <div className="action-grid">
-                    <button
-                      type="button"
-                      className="action-btn"
-                      data-testid="prop-move-hand-btn"
-                      aria-pressed={attachingPropId === activeObj.id}
-                      onClick={() => {
-                        if (attachingPropId === activeObj.id) setAttachingPropId(null);
-                        else startAttach(activeObj.id);
-                      }}
-                    >
-                      <AttachIcon />
-                      <span>{attachingPropId === activeObj.id ? 'Tap a hand…' : 'Move Hand'}</span>
-                    </button>
-                    <button
-                      type="button"
-                      className="action-btn"
-                      data-testid="prop-detach-btn"
-                      onClick={() => detachPropAction(activeObj.id)}
-                    >
-                      <DetachIcon />
-                      <span>Detach</span>
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <div className="action-grid">
-                  <button
-                    type="button"
-                    className="action-btn"
-                    data-testid="prop-attach-btn"
-                    aria-pressed={attachingPropId === activeObj.id}
-                    onClick={() => {
-                      if (attachingPropId === activeObj.id) setAttachingPropId(null);
-                      else startAttach(activeObj.id);
-                    }}
-                  >
-                    <AttachIcon />
-                    <span>{attachingPropId === activeObj.id ? 'Tap a hand…' : 'Attach to Hand'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="action-btn"
-                    data-testid="prop-quick-attach-btn"
-                    disabled={!hasCharacter}
-                    onClick={() => quickAttachPropToPreferredBone(activeObj.id)}
-                  >
-                    <AttachIcon />
-                    <span>
-                      Snap to{' '}
-                      {formatBoneTitle(
-                        activeObj.prop === 'custom'
-                          ? 'rightHand'
-                          : (PROP_LIBRARY[activeObj.prop].grip?.preferredBone ?? 'rightHand'),
-                      )}
-                    </span>
-                  </button>
-                </div>
-              )}
-
-              <div>
-                <div className="slider-head" style={{ marginBottom: 'var(--space-1)' }}>
-                  <span className="slider-label">Clay shade</span>
-                </div>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--space-1)' }} role="group" aria-label="Clay shade">
-                  {PROP_VARIANT_COLORS.map((hex, idx) => {
-                    const selected = activeObj.variant === idx;
-                    return (
-                      <button
-                        key={hex}
-                        type="button"
-                        className="outliner-icon-btn"
-                        aria-label={`Clay shade ${idx + 1}`}
-                        aria-pressed={selected}
-                        data-testid={`prop-variant-${idx}`}
-                        onClick={() => setPropVariant(activeObj.id, idx)}
-                      >
-                        <span
-                          aria-hidden="true"
-                          style={{
-                            width: 22,
-                            height: 22,
-                            borderRadius: '50%',
-                            backgroundColor: hex,
-                            boxShadow: selected
-                              ? '0 0 0 2px var(--surface-raised), 0 0 0 4px var(--accent)'
-                              : 'inset 0 0 0 1px var(--border-strong)',
-                          }}
-                        />
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
-          )}
-
-          {activeObj.kind === 'animal' && (
-            <div style={{ display: 'grid', gap: 'var(--space-2)', paddingBottom: 'var(--space-1)' }}>
-              <div className="animal-note" data-testid="animal-fk-note" style={{ marginTop: 0 }}>
-                <PawIcon />
-                <span>
-                  Animals pose joint-by-joint using the rotation rings. Tap any joint dot on the animal. Human pose
-                  presets and IK don&apos;t apply to animals.
-                </span>
-              </div>
-              <div className="action-grid" role="group" aria-label="Animal poses">
-                {ANIMAL_RIGS[activeObj.species].presets.map((preset) => (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    className="action-btn"
-                    data-testid={`animal-preset-${preset.id}`}
-                    onClick={() => applyAnimalPreset(activeObj.id, preset.pose, preset.label)}
-                  >
-                    <span>{preset.label}</span>
-                  </button>
-                ))}
-                <button
-                  type="button"
-                  className="action-btn"
-                  data-testid="animal-reset-pose-btn"
-                  data-danger="true"
-                  onClick={() => resetAnimalPose(activeObj.id)}
-                >
-                  <ResetIcon />
-                  <span>Reset pose</span>
-                </button>
-              </div>
-            </div>
-          )}
-
-          {showTransforms ? (
-            <div className="transform-grid" data-columns="1">
-              {TRANSFORM_SPECS.map((spec) => (
-                <TransformSlider key={`${activeObj.id}-${spec.key}`} id={activeObj.id} spec={spec} />
-              ))}
-            </div>
-          ) : (
-            activeLocked && (
-              <p className="panel-hint" style={{ margin: '0 0 var(--space-2)' }}>
-                Locked — unlock in the list above to move or resize.
-              </p>
-            )
-          )}
-        </div>
-      )}
     </div>
   );
 }

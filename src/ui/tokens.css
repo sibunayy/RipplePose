@@ -1,38 +1,45 @@
 /*
- * RipplePose design tokens: a Procreate / Apple-minimal look. Dark first; `[data-theme="light"]` on
- * <html> switches to light. Text pairs are chosen for >= 4.5:1 contrast on their surfaces in both
- * themes. One accent (Apple blue), hairline borders, quiet translucent "glass" panels.
+ * RipplePose design tokens — Apple Studio Warm Minimal (SwiftUI + iPadOS HIG).
+ * Dark first (`:root`, `:root[data-theme='dark']`); `[data-theme='light']` switches to warm paper
+ * light mode while keeping the 3D stage dark. Single warm studio accent (terracotta coral),
+ * hairline borders, grouped inset cards on an 8pt rhythm, and >= 4.5:1 text contrast in both themes.
  */
-:root {
+:root,
+:root[data-theme='dark'] {
   color-scheme: dark;
 
-  /* Surfaces */
-  --bg: #141518;
-  --panel: rgba(24, 25, 29, 0.9);
-  --surface: #1e2025;
-  --surface-2: #262930;
-  --surface-raised: #262930;
-  --surface-hover: #2e3139;
-  --surface-active: #373b45;
-  --canvas: #1e1f23;
+  /* Surfaces (warm charcoal studio) */
+  --bg: #141416;
   --stage-bg: #1e1f23;
-  --scrim: rgba(24, 25, 29, 0.86);
-  --modal-backdrop: rgba(10, 11, 14, 0.56);
-  --border: rgba(255, 255, 255, 0.09);
-  --border-strong: rgba(255, 255, 255, 0.15);
+  --canvas: #1e1f23;
+  --panel: rgba(22, 22, 24, 0.92);
+  --surface: #1f1f23;
+  --surface-2: #28282d;
+  --surface-raised: #1f1f23;
+  --surface-hover: #2a2a30;
+  --surface-active: #34343b;
+  --scrim: rgba(22, 22, 24, 0.88);
+  --modal-backdrop: rgba(12, 12, 14, 0.58);
+  --border: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.14);
 
-  /* Text */
-  --text: #f3f4f6;
-  --text-muted: #9ca3af;
-  --text-disabled: #5f6573;
+  /* Text (warm off-white ink + muted stone) */
+  --text: #f4f3ef;
+  --muted: #98968f;
+  --text-muted: #98968f;
+  --text-disabled: #63615b;
 
-  /* Accent */
-  --accent: #3b82f6;
-  --accent-tint: rgba(59, 130, 246, 0.16);
-  --accent-tint-strong: rgba(59, 130, 246, 0.26);
-  --accent-text: #78adff;
-  --on-accent: #07101f;
-  --focus-ring: #5b9bff;
+  /* Single warm studio accent (terracotta coral) */
+  --accent: #e06d3b;
+  --accent-hover: #ea7d4d;
+  --accent-ink: #141416;
+  --accent-soft: rgba(224, 109, 59, 0.16);
+  --accent-border: rgba(224, 109, 59, 0.42);
+  --accent-tint: rgba(224, 109, 59, 0.16);
+  --accent-tint-strong: rgba(224, 109, 59, 0.24);
+  --accent-text: #f29268;
+  --on-accent: #141416;
+  --focus-ring: #eb8556;
 
   /* Status */
   --danger: #f06a6a;
@@ -42,30 +49,35 @@
   --success: #34d399;
   --success-tint: rgba(52, 211, 153, 0.14);
   --success-border: rgba(52, 211, 153, 0.36);
-  --warn: #fcd34d;
-  --warn-tint: rgba(245, 158, 11, 0.14);
-  --warn-border: rgba(245, 158, 11, 0.36);
+  --warn: #f5c351;
+  --warn-tint: rgba(245, 195, 81, 0.14);
+  --warn-border: rgba(245, 195, 81, 0.36);
 
   /* Slider */
-  --track: #3a3d47;
-  --thumb: #f3f4f6;
-  --thumb-border: rgba(0, 0, 0, 0.35);
+  --track: #35353c;
+  --thumb: #f4f3ef;
+  --thumb-border: rgba(0, 0, 0, 0.36);
 
-  /* Segmented controls (inspector tabs, pills) */
-  --seg-track: rgba(255, 255, 255, 0.07);
-  --seg-on: #3a3e49;
+  /* Segmented controls (inspector tabs, sub-pills) */
+  --seg-track: #18181b;
+  --seg-on: #28282d;
 
-  /* Glass: every floating surface uses the same blur. */
-  --glass-filter: blur(18px) saturate(160%);
+  /* Glass: translucent warm studio panels */
+  --glass-filter: blur(20px) saturate(155%);
 
-  --shadow-pop: 0 10px 28px rgba(0, 0, 0, 0.36), 0 1px 3px rgba(0, 0, 0, 0.28);
-  --shadow-float: 0 6px 20px rgba(0, 0, 0, 0.3);
-  --shadow-sheet: 0 -8px 32px rgba(0, 0, 0, 0.35);
+  --shadow-pop: 0 12px 32px rgba(0, 0, 0, 0.4), 0 1px 3px rgba(0, 0, 0, 0.28);
+  --shadow-float: 0 6px 20px rgba(0, 0, 0, 0.32);
+  --shadow-sheet: 0 -8px 32px rgba(0, 0, 0, 0.38);
 
-  /* Shape and rhythm (4px grid) */
+  /* Shape & 8pt spacing scale */
   --radius-s: 8px;
-  --radius-m: 10px;
-  --radius-l: 14px;
+  --radius-m: 12px;
+  --radius-l: 16px;
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-6: 24px;
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -74,17 +86,18 @@
   --space-6: 24px;
   --hit: 44px;
   --rail-w: 56px;
-  --panel-w: 300px;
+  --panel-w: 304px;
   --toolbar-h: 60px;
   --topbar-h: 64px;
 
-  /* Type */
-  --font: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', system-ui, sans-serif;
+  /* Typography (Apple system stack, 4 distinct type scales) */
+  --font: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif;
   --fs-xs: 11px;
   --fs-s: 13px;
   --fs-m: 15px;
+  --fs-l: 18px;
 
-  /* Motion: every transition uses --dur. */
+  /* Motion: every transition uses --dur (0ms under prefers-reduced-motion) */
   --dur: 160ms;
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
 
@@ -97,29 +110,41 @@
 
 :root[data-theme='light'] {
   color-scheme: light;
-  --bg: #f5f5f7;
-  --panel: rgba(250, 250, 252, 0.92);
-  --surface: #ffffff;
-  --surface-2: #eceef2;
-  --surface-raised: #f1f2f5;
-  --surface-hover: #e6e8ed;
-  --surface-active: #dadde4;
-  --canvas: #d6d8de;
-  /* The stage stays dark in both themes so 3D lighting reads true. */
+
+  /* Surfaces (warm paper-white studio; 3D stage stays dark) */
+  --bg: #f4f3ef;
   --stage-bg: #1e1f23;
-  --scrim: rgba(250, 250, 252, 0.88);
-  --modal-backdrop: rgba(18, 20, 28, 0.34);
-  --border: rgba(0, 0, 0, 0.09);
-  --border-strong: rgba(0, 0, 0, 0.17);
-  --text: #111318;
-  --text-muted: #5b616e;
-  --text-disabled: #7b808c;
-  --accent: #2563eb;
-  --accent-tint: rgba(37, 99, 235, 0.11);
-  --accent-tint-strong: rgba(37, 99, 235, 0.19);
-  --accent-text: #1d4fc4;
+  --canvas: #d9d7d0;
+  --panel: rgba(247, 246, 243, 0.94);
+  --surface: #ffffff;
+  --surface-2: #ebe9e3;
+  --surface-raised: #ffffff;
+  --surface-hover: #f0eee8;
+  --surface-active: #e5e2da;
+  --scrim: rgba(247, 246, 243, 0.9);
+  --modal-backdrop: rgba(26, 25, 23, 0.34);
+  --border: rgba(26, 25, 23, 0.09);
+  --border-strong: rgba(26, 25, 23, 0.16);
+
+  /* Text */
+  --text: #1a1917;
+  --muted: #65635d;
+  --text-muted: #65635d;
+  --text-disabled: #8f8c84;
+
+  /* Single warm studio accent (burnt terracotta) */
+  --accent: #b94a1c;
+  --accent-hover: #9f3e15;
+  --accent-ink: #ffffff;
+  --accent-soft: rgba(185, 74, 28, 0.13);
+  --accent-border: rgba(185, 74, 28, 0.36);
+  --accent-tint: rgba(185, 74, 28, 0.13);
+  --accent-tint-strong: rgba(185, 74, 28, 0.2);
+  --accent-text: #9a3810;
   --on-accent: #ffffff;
-  --focus-ring: #2563eb;
+  --focus-ring: #b94a1c;
+
+  /* Status */
   --danger: #b91c1c;
   --danger-solid: #c81e1e;
   --danger-tint: rgba(185, 28, 28, 0.12);
@@ -130,18 +155,25 @@
   --warn: #92400e;
   --warn-tint: rgba(217, 119, 6, 0.12);
   --warn-border: rgba(180, 83, 9, 0.36);
-  --track: #cfd2da;
+
+  /* Slider */
+  --track: #d2cfc6;
   --thumb: #ffffff;
-  --thumb-border: rgba(0, 0, 0, 0.22);
-  --seg-track: rgba(0, 0, 0, 0.06);
+  --thumb-border: rgba(26, 25, 23, 0.22);
+
+  /* Segmented controls */
+  --seg-track: #ebe9e3;
   --seg-on: #ffffff;
-  --shadow-pop: 0 10px 28px rgba(20, 24, 40, 0.14), 0 1px 3px rgba(20, 24, 40, 0.1);
-  --shadow-float: 0 6px 20px rgba(20, 24, 40, 0.12);
-  --shadow-sheet: 0 -8px 32px rgba(20, 24, 40, 0.14);
+
+  --shadow-pop: 0 12px 32px rgba(26, 25, 23, 0.14), 0 1px 3px rgba(26, 25, 23, 0.1);
+  --shadow-float: 0 6px 20px rgba(26, 25, 23, 0.12);
+  --shadow-sheet: 0 -8px 32px rgba(26, 25, 23, 0.14);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  :root {
+  :root,
+  :root[data-theme='dark'],
+  :root[data-theme='light'] {
     --dur: 0ms;
   }
 }

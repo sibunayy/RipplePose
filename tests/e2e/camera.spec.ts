@@ -165,8 +165,8 @@ async function waitFrames(page: Page, count = 2) {
   );
 }
 
-async function openStudioCamera(page: Page) {
-  await openStudio(page, 'camera');
+async function openStudioCamera(page: Page, sub: 'lens' | 'focus' | 'shots' = 'lens') {
+  await openStudio(page, 'camera', sub);
   await expect(page.getByTestId('camera-panel')).toBeVisible();
 }
 
@@ -298,7 +298,7 @@ test('viewfinder aspect ratios and 5 composition overlays including live horizon
 test('camera bookmarks and free vs shot camera', async ({ page }) => {
   test.setTimeout(120_000);
   const errors = await boot(page);
-  await openStudioCamera(page);
+  await openStudioCamera(page, 'shots');
 
   const saveBtn = page.getByTestId('btn-save-bookmark');
   await saveBtn.scrollIntoViewIfNeeded();
@@ -314,7 +314,7 @@ test('camera bookmarks and free vs shot camera', async ({ page }) => {
   await touchDrag(page, from, { x: from.x + 180, y: from.y });
   await expect.poll(async () => (await cam(page)).position[0]).not.toBeCloseTo(pos1[0], 2);
 
-  await openStudioCamera(page);
+  await openStudioCamera(page, 'shots');
   await saveBtn.scrollIntoViewIfNeeded();
   await saveBtn.click();
   await expect.poll(() => page.evaluate(() => window.__ripple!.getCameraState().bookmarks.length)).toBe(2);
@@ -355,7 +355,7 @@ test('depth of field, tap-to-focus, and WebGL context loss recovery with HDRI + 
     window.__ripple!.setHdri({ id: 'studio', intensity: 0.5, showBackground: true });
   });
 
-  await openStudioCamera(page);
+  await openStudioCamera(page, 'focus');
   await expandSection(page, 'section-camera-dof');
   const dofToggle = page.getByTestId('toggle-dof');
   await dofToggle.scrollIntoViewIfNeeded();
@@ -403,7 +403,7 @@ test('autosave v4 persistence and v3 to v4 migration on load', async ({ page }) 
     window.__ripple!.setLightingPreset('neon');
     window.__ripple!.setFocalLength(85);
   });
-  await openStudioCamera(page);
+  await openStudioCamera(page, 'shots');
   const saveBtn = page.getByTestId('btn-save-bookmark');
   await saveBtn.scrollIntoViewIfNeeded();
   await saveBtn.click();

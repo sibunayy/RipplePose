@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { CLOTHING_SWATCHES, HAIR_SWATCHES } from '../../src/doc/defaults';
 import type { AnimalObject, CharacterObject, PropObject } from '../../src/doc/types';
 import { touchDrag } from './helpers/pointers';
-import { closeDrawerIfPortrait, expandSection, openTab, settled } from './helpers/ui';
+import { closeDrawerIfPortrait, expandSection, openSceneAdd, openStyleSubTab, openTab, settled } from './helpers/ui';
 
 test.describe.configure({ timeout: 90_000 });
 
@@ -57,7 +57,7 @@ test('QOL-9: default hair is enabled and hair presets & swatches load GLBs clean
   expect(['short-clean', 'medium-clean']).toContain(initialHair!.style);
   expect(initialHair!.style).not.toBe('none');
 
-  await openTab(page, 'body');
+  await openStyleSubTab(page, 'hair');
   await expandSection(page, 'section-hair');
 
   // Switch to Long Ponytail, Long Messy, hair swatch #1, and Bald (none).
@@ -99,7 +99,7 @@ test('QOL-9: default hair is enabled and hair presets & swatches load GLBs clean
 test('QOL-10: draped CC0 clothing presets, wearables, and Glasses/Hat removed from Props picker', async ({ page }) => {
   const { errors, glbs, failedRequests } = await boot(page);
 
-  await openTab(page, 'body');
+  await openStyleSubTab(page, 'clothes');
   await expandSection(page, 'section-clothing');
 
   // Sweater preset
@@ -137,6 +137,7 @@ test('QOL-10: draped CC0 clothing presets, wearables, and Glasses/Hat removed fr
     .toBe(CLOTHING_SWATCHES[2]!.color.toLowerCase());
 
   // Toggle Wearables ON: Glasses & Hat
+  await openStyleSubTab(page, 'wearables');
   const glassesBtn = page.getByTestId('wearable-glasses');
   await glassesBtn.scrollIntoViewIfNeeded();
   await glassesBtn.click();
@@ -150,12 +151,8 @@ test('QOL-10: draped CC0 clothing presets, wearables, and Glasses/Hat removed fr
   await expect.poll(() => page.evaluate(() => window.__ripple!.getCharacter('char-1')!.wearables?.hat)).toBe(true);
   await expect.poll(() => glbs.some((g) => g.url.includes('/clothing/hat.glb') && g.status === 200)).toBe(true);
 
-  // Confirm Glasses & Hat are no longer in the Scene → Props picker.
-  await openTab(page, 'scene');
-  const propsTab = page.getByTestId('add-tab-props');
-  await propsTab.scrollIntoViewIfNeeded();
-  await propsTab.click();
-  await expect(propsTab).toHaveAttribute('aria-selected', 'true');
+  // Confirm Glasses & Hat are no longer in the Scene → Add → Props picker.
+  await openSceneAdd(page, 'props');
   await expect(page.getByTestId('add-prop-glasses')).toHaveCount(0);
   await expect(page.getByTestId('add-prop-hat')).toHaveCount(0);
   const pickerText = await page.locator('.prop-picker-grid').innerText();
@@ -281,11 +278,7 @@ test('iPad Pro 12.9" portrait (1024x1366): collapsed top-right drawer with zero 
 test('QOL-7: 3D Prop manipulation gizmo renders, drags cleanly, and restores in 1 Undo step', async ({ page }) => {
   const { errors } = await boot(page);
 
-  await openTab(page, 'scene');
-  const propsTab = page.getByTestId('add-tab-props');
-  await propsTab.scrollIntoViewIfNeeded();
-  await propsTab.click();
-  await expect(propsTab).toHaveAttribute('aria-selected', 'true');
+  await openSceneAdd(page, 'props');
 
   const addCube = page.getByTestId('add-prop-cube');
   await addCube.scrollIntoViewIfNeeded();
@@ -355,11 +348,7 @@ test('QOL-8: Cat IK handles (including gold hips & tail tip), Pin All Paws, drag
 }) => {
   const { errors } = await boot(page);
 
-  await openTab(page, 'scene');
-  const animalsTab = page.getByTestId('add-tab-animals');
-  await animalsTab.scrollIntoViewIfNeeded();
-  await animalsTab.click();
-  await expect(animalsTab).toHaveAttribute('aria-selected', 'true');
+  await openSceneAdd(page, 'animals');
 
   const addCat = page.getByTestId('add-animal-cat');
   await addCat.scrollIntoViewIfNeeded();

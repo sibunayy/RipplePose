@@ -5,7 +5,7 @@ import {
   createSyntheticObjText,
   createSyntheticRiggedGlbBytes,
 } from '../helpers/syntheticModels';
-import { openTab } from './helpers/ui';
+import { openSceneSubTab } from './helpers/ui';
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -571,17 +571,17 @@ test('6. UI touch targets (>=44x44px) & Scene -> Import tab layout', async ({ pa
 
   await expectMinTouchTarget(page, 'btn-import');
 
-  await openTab(page, 'scene');
+  await openSceneSubTab(page, 'add');
 
-  const subTabs = ['add-tab-figures', 'add-tab-props', 'add-tab-animals', 'scene-tab-import'];
+  const subTabs = ['scene-subtab-objects', 'scene-subtab-props', 'scene-subtab-animals', 'scene-subtab-import'];
   for (const id of subTabs) {
     await expectMinTouchTarget(page, id);
   }
 
-  await page.getByTestId('scene-tab-import').click();
+  await page.getByTestId('scene-subtab-import').click();
   await expectMinTouchTarget(page, 'btn-import-model');
 
-  const panelOverflow = await page.getByTestId('scene-tab-import').evaluate((el) => {
+  const panelOverflow = await page.getByTestId('scene-subtab-import').evaluate((el) => {
     const container = el.closest('.panel-scroll') ?? el.parentElement!;
     return {
       scrollWidth: container.scrollWidth,

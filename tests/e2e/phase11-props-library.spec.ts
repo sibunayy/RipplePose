@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import type { PropObject } from '../../src/doc/types';
-import { openInspector, openTab, settled } from './helpers/ui';
+import { openInspector, openSceneAdd, openSceneSubTab, openTab, settled } from './helpers/ui';
 
 test.describe.configure({ timeout: 90_000 });
 
@@ -107,9 +107,7 @@ test('Pose Library controls and every category chip fit cleanly with zero horizo
 test('lightweight CC0 GLB props (sword & chair) load under 30 KB and switch clay swatches cleanly', async ({ page }) => {
   const { errors, failedRequests } = await boot(page);
 
-  await openTab(page, 'scene');
-  await page.getByTestId('add-tab-props').click();
-  await expect(page.getByTestId('add-tab-props')).toHaveAttribute('aria-selected', 'true');
+  await openSceneAdd(page, 'props');
 
   // Add sword and verify its GLB response is HTTP 200 and < 30 KB.
   const swordResPromise = page.waitForResponse((res) => res.url().endsWith('/models/props/sword.glb'));
@@ -131,9 +129,9 @@ test('lightweight CC0 GLB props (sword & chair) load under 30 KB and switch clay
   });
   expect(swordId).toBeTruthy();
 
-  // Switch clay swatches on sword.
+  // Adding a prop auto-switches to Selected (Prop); switch clay swatches directly.
   for (const idx of [1, 2, 0]) {
-    const swatch = page.getByTestId(`prop-variant-${idx}`);
+    const swatch = page.getByTestId(`prop-shade-${idx}`);
     await swatch.scrollIntoViewIfNeeded();
     await swatch.click();
     await expect
@@ -144,6 +142,7 @@ test('lightweight CC0 GLB props (sword & chair) load under 30 KB and switch clay
   }
 
   // Add chair and verify its GLB response is HTTP 200 and < 30 KB.
+  await openSceneAdd(page, 'props');
   const chairResPromise = page.waitForResponse((res) => res.url().endsWith('/models/props/chair.glb'));
   const addChair = page.getByTestId('add-prop-chair');
   await addChair.scrollIntoViewIfNeeded();
@@ -164,7 +163,7 @@ test('lightweight CC0 GLB props (sword & chair) load under 30 KB and switch clay
   expect(chairId).toBeTruthy();
 
   // Switch clay swatch on chair.
-  const chairSwatch = page.getByTestId('prop-variant-3');
+  const chairSwatch = page.getByTestId('prop-shade-3');
   await chairSwatch.scrollIntoViewIfNeeded();
   await chairSwatch.click();
   await expect
@@ -183,8 +182,7 @@ test('cross-character tap-to-attach hand works on a non-selected figure and surv
 }) => {
   const { errors, failedRequests } = await boot(page);
 
-  await openTab(page, 'scene');
-  await page.getByTestId('add-tab-figures').click();
+  await openSceneAdd(page, 'objects');
   const addCharBtn = page.getByTestId('scene-add-char-btn');
   await addCharBtn.scrollIntoViewIfNeeded();
   await addCharBtn.click();
@@ -200,7 +198,7 @@ test('cross-character tap-to-attach hand works on a non-selected figure and surv
   await waitFrames(page, 4);
 
   // Add a sword prop so the sword (NOT Character 2) is the selected/active object.
-  await page.getByTestId('add-tab-props').click();
+  await openSceneAdd(page, 'props');
   const addSword = page.getByTestId('add-prop-sword');
   await addSword.scrollIntoViewIfNeeded();
   await addSword.click();
@@ -257,11 +255,12 @@ test('cross-character tap-to-attach hand works on a non-selected figure and surv
   expect(reloadedAttachment?.objectId).toBe(char2Id);
   expect(reloadedAttachment?.bone).toBe('leftHand');
 
-  // Outliner displays the attached holder label (Character 2 · Left Hand).
-  await openTab(page, 'scene');
+  // Select the sword in Scene -> Layers and confirm Selected shows the attached holder label.
+  await openSceneSubTab(page, 'layers');
   const selectSword = page.getByTestId(`outliner-select-${swordId!}`);
   await selectSword.scrollIntoViewIfNeeded();
   await selectSword.click();
+  await openTab(page, 'selected');
 
   const status = page.getByTestId('prop-attached-status');
   await status.scrollIntoViewIfNeeded();

@@ -1,65 +1,83 @@
 import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
+import type { SceneObjectKind } from '../doc/types';
 import { useScene } from '../store/sceneStore';
-import { BodyPanel } from './BodyPanel';
-import { BodyIcon, PoseIcon, SceneIcon, StudioIcon } from './icons';
-import { PosePanel } from './PosePanel';
+import { FigureIcon, GroupIcon, PawIcon, PropCubeIcon, SceneIcon, StudioIcon } from './icons';
 import { ScenePanel } from './ScenePanel';
+import { SelectedPanel } from './SelectedPanel';
 import { StudioPanel } from './StudioPanel';
-import { useUi, type InspectorTab } from './uiStore';
+import { useUi, type InspectorTab, type TopInspectorTab } from './uiStore';
 
 export const TAB_LABELS: Record<InspectorTab, string> = {
+  selected: 'Selected',
   scene: 'Scene',
+  studio: 'Studio',
   pose: 'Pose',
   hands: 'Hands',
   library: 'Library',
-  body: 'Body',
-  studio: 'Studio',
+  body: 'Shape',
 };
 
-type WorkflowTab = 'pose' | 'body' | 'scene' | 'studio';
+const TOP_TAB_ORDER: readonly TopInspectorTab[] = ['selected', 'scene', 'studio'];
 
-const TABS: readonly { id: WorkflowTab; label: string; Icon: () => ReactNode }[] = [
-  { id: 'pose', label: 'Pose', Icon: PoseIcon },
-  { id: 'body', label: 'Body', Icon: BodyIcon },
-  { id: 'scene', label: 'Scene', Icon: SceneIcon },
-  { id: 'studio', label: 'Studio', Icon: StudioIcon },
-];
+function selectedTabMeta(kind: SceneObjectKind | undefined): { label: string; Icon: () => ReactNode } {
+  switch (kind) {
+    case 'character':
+      return { label: 'Figure', Icon: FigureIcon };
+    case 'prop':
+      return { label: 'Prop', Icon: PropCubeIcon };
+    case 'animal':
+      return { label: 'Animal', Icon: PawIcon };
+    case 'group':
+      return { label: 'Selected', Icon: GroupIcon };
+    default:
+      return { label: 'Selected', Icon: FigureIcon };
+  }
+}
 
-/** Four evenly spaced workflow tabs: Pose (with Controls | Library | Hands inside), Body, Scene, Studio. */
+/** Three evenly spaced context-first tabs: Selected (dynamic Figure/Prop/Animal), Scene, Studio. */
 export function InspectorTabs() {
-  const activeTab = useUi((s) => s.activeTab);
-  const setActiveTab = useUi((s) => s.setActiveTab);
-  // 'hands' / 'library' are folded into Pose by the store, but stay safe if one slips through.
-  const current: WorkflowTab = activeTab === 'hands' || activeTab === 'library' ? 'pose' : activeTab;
+  const tab = useUi((s) => s.tab);
+  const setTab = useUi((s) => s.setTab);
+  const activeKind = useScene((s) => {
+    const id = s.selection?.objectId ?? s.activeObjectId ?? s.doc.order[0];
+    return id ? s.doc.objects[id]?.kind : undefined;
+  });
+
+  const selectedMeta = selectedTabMeta(activeKind);
+  const tabs: readonly { id: TopInspectorTab; label: string; Icon: () => ReactNode }[] = [
+    { id: 'selected', label: selectedMeta.label, Icon: selectedMeta.Icon },
+    { id: 'scene', label: 'Scene', Icon: SceneIcon },
+    { id: 'studio', label: 'Studio', Icon: StudioIcon },
+  ];
 
   const onKeyDown = (e: ReactKeyboardEvent) => {
     if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
     e.preventDefault();
-    const idx = TABS.findIndex((t) => t.id === current);
+    const idx = TOP_TAB_ORDER.indexOf(tab);
     const step = e.key === 'ArrowRight' ? 1 : -1;
-    const next = TABS[(idx + step + TABS.length) % TABS.length]!;
-    setActiveTab(next.id);
-    const btn = (e.currentTarget as HTMLElement).querySelector<HTMLElement>(`[data-testid="tab-${next.id}"]`);
+    const next = TOP_TAB_ORDER[(idx + step + TOP_TAB_ORDER.length) % TOP_TAB_ORDER.length]!;
+    setTab(next);
+    const btn = (e.currentTarget as HTMLElement).querySelector<HTMLElement>(`[data-testid="tab-${next}"]`);
     btn?.focus();
   };
 
   return (
     <div className="inspector-tabs" role="tablist" aria-label="Inspector sections" onKeyDown={onKeyDown}>
-      {TABS.map((tab) => {
-        const selected = current === tab.id;
+      {tabs.map((item) => {
+        const selected = tab === item.id;
         return (
           <button
-            key={tab.id}
+            key={item.id}
             type="button"
             role="tab"
             className="inspector-tab"
-            data-testid={`tab-${tab.id}`}
+            data-testid={`tab-${item.id}`}
             aria-selected={selected}
             tabIndex={selected ? 0 : -1}
-            onClick={() => setActiveTab(tab.id)}
+            onClick={() => setTab(item.id)}
           >
-            <tab.Icon />
-            <span>{tab.label}</span>
+            <item.Icon />
+            <span>{item.label}</span>
           </button>
         );
       })}
@@ -67,35 +85,32 @@ export function InspectorTabs() {
   );
 }
 
-/** The active workflow tab's body. */
+/** The active top-level inspector tab's body. */
 export function InspectorTabContent() {
-  const activeTab = useUi((s) => s.activeTab);
-  switch (activeTab) {
+  const tab = useUi((s) => s.tab);
+  switch (tab) {
     case 'scene':
       return <ScenePanel />;
-    case 'body':
-      return <BodyPanel />;
     case 'studio':
       return <StudioPanel />;
-    case 'pose':
-    case 'hands':
-    case 'library':
-      return <PosePanel />;
+    case 'selected':
+    default:
+      return <SelectedPanel />;
   }
 }
 
 /**
- * The Properties inspector. Landscape: docked on the right (300px). Portrait: a drawer that slides
+ * The Properties inspector. Landscape: docked on the right. Portrait: a glass drawer that slides
  * in from the top-right edge under the top bar. One element for both, so nothing remounts on rotate.
  */
 export function InspectorPanel() {
   const open = useUi((s) => s.inspectorOpen);
-  const activeTab = useUi((s) => s.activeTab);
-  const name = useScene((s) => {
+  const tab = useUi((s) => s.tab);
+  const activeKind = useScene((s) => {
     const id = s.selection?.objectId ?? s.activeObjectId ?? s.doc.order[0];
-    return id ? s.doc.objects[id]?.name : undefined;
+    return id ? s.doc.objects[id]?.kind : undefined;
   });
-  const label = TAB_LABELS[activeTab === 'hands' || activeTab === 'library' ? 'pose' : activeTab];
+  const label = tab === 'selected' ? selectedTabMeta(activeKind).label : TAB_LABELS[tab];
 
   return (
     <aside
@@ -107,7 +122,6 @@ export function InspectorPanel() {
     >
       <div className="inspector-head">
         <InspectorTabs />
-        {name && <p className="inspector-name">{name}</p>}
       </div>
       <div className="panel-scroll" role="tabpanel" aria-label={label}>
         <InspectorTabContent />

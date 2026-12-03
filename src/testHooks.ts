@@ -84,9 +84,20 @@ import {
 } from './ui/importActions';
 import {
   useUi,
+  type AddSubTab,
   type AutoRigUiState,
   type CameraMode,
+  type CameraSubTab,
   type CanvasTool,
+  type InspectorTab,
+  type LightSubTab,
+  type LookSubTab,
+  type PoseSubTab,
+  type SceneSubTab,
+  type SelectedSubTab,
+  type StudioSubTab,
+  type StyleSubTab,
+  type TopInspectorTab,
   type WeightPaintUiState,
 } from './ui/uiStore';
 import {
@@ -262,6 +273,22 @@ export interface RippleHooks {
   setWorkMode(on: boolean): void;
   /** Opens or closes the Properties inspector (docked in landscape, drawer in portrait). */
   setInspectorOpen(open: boolean): void;
+  /** Switches the inspector tab (supports top tabs and legacy shortcuts like 'pose', 'body', 'hands', 'library'). */
+  setTab(tab: InspectorTab): void;
+  /** Reads the current context-first inspector tab, sub-tabs, and remembered section open states. */
+  getTabState(): {
+    tab: TopInspectorTab;
+    selectedSubTab: SelectedSubTab;
+    poseSubTab: PoseSubTab;
+    styleSubTab: StyleSubTab;
+    sceneSubTab: SceneSubTab;
+    addSubTab: AddSubTab;
+    studioSubTab: StudioSubTab;
+    lightSubTab: LightSubTab;
+    cameraSubTab: CameraSubTab;
+    lookSubTab: LookSubTab;
+    openSections: Record<string, boolean>;
+  };
 }
 
 declare global {
@@ -713,5 +740,22 @@ export function installTestHooks(): void {
     getWorkMode: () => useQuality.getState().workMode,
     setWorkMode: (on) => useQuality.getState().setWorkMode(on),
     setInspectorOpen: (open) => useUi.getState().setInspectorOpen(open),
+    setTab: (tab) => useUi.getState().setTab(tab),
+    getTabState: () => {
+      const ui = useUi.getState();
+      return {
+        tab: ui.tab,
+        selectedSubTab: ui.selectedSubTab,
+        poseSubTab: ui.poseSubTab,
+        styleSubTab: ui.styleSubTab,
+        sceneSubTab: ui.sceneSubTab,
+        addSubTab: ui.addSubTab,
+        studioSubTab: ui.studioSubTab,
+        lightSubTab: ui.lightSubTab,
+        cameraSubTab: ui.cameraSubTab,
+        lookSubTab: ui.lookSubTab,
+        openSections: { ...ui.openSections },
+      };
+    },
   };
 }

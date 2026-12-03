@@ -1,7 +1,10 @@
-import { useId, useState } from 'react';
+import { useId } from 'react';
 import type { ReactNode } from 'react';
+import { useUi } from './uiStore';
 
 export interface SectionProps {
+  /** Optional stable memory key; falls back to `testId ?? title`. */
+  id?: string;
   /** Compact uppercase micro-title. */
   title: string;
   /** Optional muted value shown beside the title (e.g. the current preset). */
@@ -16,10 +19,11 @@ export interface SectionProps {
 }
 
 /**
- * A hairline-separated, collapsible inspector section in the compact Apple/Procreate style.
- * The whole header is a >=44px button; the chevron rotates smoothly as the body opens.
+ * A hairline-separated, collapsible inspector section in the Apple Studio Warm Minimal style.
+ * Remembers its open/closed state in `useUi` across tab switches; the header is always >= 44px.
  */
 export function Section({
+  id,
   title,
   badge,
   defaultOpen = true,
@@ -27,7 +31,9 @@ export function Section({
   children,
   rightAction,
 }: SectionProps) {
-  const [open, setOpen] = useState(defaultOpen);
+  const sectionKey = id ?? testId ?? title;
+  const stored = useUi((s) => s.openSections[sectionKey]);
+  const open = stored ?? defaultOpen;
   const bodyId = useId();
 
   return (
@@ -35,7 +41,7 @@ export function Section({
       className="rp-section"
       data-testid={testId}
       style={{
-        borderTop: '1px solid color-mix(in srgb, currentColor 14%, transparent)',
+        borderTop: '1px solid var(--border)',
       }}
     >
       <div
@@ -52,7 +58,7 @@ export function Section({
           className="rp-section__toggle"
           aria-expanded={open}
           aria-controls={bodyId}
-          onClick={() => setOpen((value) => !value)}
+          onClick={() => useUi.getState().setSectionOpen(sectionKey, !open)}
           style={{
             flex: 1,
             minWidth: 0,
@@ -78,7 +84,7 @@ export function Section({
               display: 'inline-flex',
               flex: '0 0 auto',
               transform: open ? 'rotate(180deg)' : 'rotate(0deg)',
-              transition: 'transform 160ms ease',
+              transition: 'transform var(--dur) var(--ease)',
             }}
           >
             <svg
@@ -100,10 +106,9 @@ export function Section({
               flex: '0 0 auto',
               fontSize: 11,
               fontWeight: 600,
-              letterSpacing: '0.07em',
+              letterSpacing: '0.06em',
               lineHeight: 1.2,
               textTransform: 'uppercase',
-              opacity: 0.92,
             }}
           >
             {title}
@@ -119,7 +124,6 @@ export function Section({
                 fontSize: 12,
                 fontWeight: 500,
                 lineHeight: 1.2,
-                opacity: 0.55,
               }}
             >
               {badge}

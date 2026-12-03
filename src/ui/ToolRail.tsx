@@ -1,4 +1,5 @@
 import { useRef, type ReactNode } from 'react';
+import { ACCEPTED_MODEL_EXTENSIONS } from '../import/types';
 import { useScene } from '../store/sceneStore';
 import { frameAll, frameCharacter, mod, redo, saveQuickPngAction, undo } from './actions';
 import { importModelFileAction } from './importActions';
@@ -75,7 +76,7 @@ export function ToolRail() {
       <input
         ref={importInputRef}
         type="file"
-        accept=".glb,.gltf,.vrm,.fbx,.obj"
+        accept={ACCEPTED_MODEL_EXTENSIONS}
         style={{ display: 'none' }}
         onChange={(e) => {
           const file = e.currentTarget.files?.[0];

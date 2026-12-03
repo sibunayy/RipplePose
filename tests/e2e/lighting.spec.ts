@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import type { LightingPresetId } from '../../src/doc/types';
 import { touchDrag } from './helpers/pointers';
-import { closeDrawerIfPortrait, expandSection, openStudio } from './helpers/ui';
+import { closeDrawerIfPortrait, expandSection, openSceneSubTab, openStudio } from './helpers/ui';
 
 test.describe.configure({ timeout: 90_000 });
 
@@ -27,8 +27,8 @@ async function waitFrames(page: Page, count = 2) {
   );
 }
 
-async function openStudioLight(page: Page) {
-  await openStudio(page, 'light');
+async function openStudioLight(page: Page, sub: 'presets' | 'lights' = 'presets') {
+  await openStudio(page, 'light', sub);
   await expect(page.getByTestId('light-panel')).toBeVisible();
 }
 
@@ -160,7 +160,7 @@ test('CC0 HDRI skies load, rotate, and toggle sky backdrop with zero 404s', asyn
     }
   });
 
-  await openStudioLight(page);
+  await openSceneSubTab(page, 'stage');
 
   for (const id of ['studio', 'golden', 'moonlight', 'none'] as const) {
     const chip = page.getByTestId(`hdri-${id}`);
@@ -280,7 +280,7 @@ test('drag-to-light aims the selected light in one undoable step', async ({ page
 
 test('custom lights, kinds, and quality shadow-caster cap', async ({ page }) => {
   const errors = await boot(page);
-  await openStudioLight(page);
+  await openStudioLight(page, 'lights');
 
   const initialCount = await page.evaluate(() => window.__ripple!.getLighting().lights.length);
   const addBtn = page.getByTestId('btn-add-light');

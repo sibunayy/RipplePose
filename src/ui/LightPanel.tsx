@@ -1,10 +1,9 @@
-import { useEffect, useId, useRef, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
+import { useEffect, useId, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
 import type { LightKind, LightRole, LightSpec } from '../doc/types';
 import { lightColorHex } from '../lighting/kelvin';
 import { MAX_LIGHTS } from '../lighting/lightOps';
-import { HDRI_CATALOG, LIGHTING_PRESET_LIST, selectShadowCasterIds } from '../lighting/presets';
+import { LIGHTING_PRESET_LIST, selectShadowCasterIds } from '../lighting/presets';
 import { useQuality } from '../platform/quality';
-import { Section } from './Section';
 import { useScene } from '../store/sceneStore';
 import {
   addLightAction,
@@ -16,12 +15,41 @@ import {
   endLightDragInteraction,
   removeLightAction,
   setAmbientIntensityAction,
-  setHdriAction,
   toggleDragToLightAction,
   updateLightAction,
 } from './actions';
 import { EyeIcon, EyeOffIcon, PlusIcon, TrashIcon, WandLightIcon } from './icons';
 import { useUi } from './uiStore';
+
+type LightSubTab = 'presets' | 'lights';
+
+type LightSubTabSlice = {
+  lightSubTab?: LightSubTab;
+  setLightSubTab?: (sub: LightSubTab) => void;
+};
+
+function useLightSubTab(): [LightSubTab, (sub: LightSubTab) => void] {
+  const stored = useUi((s) => (s as unknown as LightSubTabSlice).lightSubTab);
+  const storedSetter = useUi((s) => (s as unknown as LightSubTabSlice).setLightSubTab);
+  const [local, setLocal] = useState<LightSubTab>('presets');
+  const current = stored ?? local;
+  const set = (sub: LightSubTab) => {
+    if (storedSetter) storedSetter(sub);
+    else setLocal(sub);
+  };
+  return [current, set];
+}
+
+function jumpToSceneStage(): void {
+  const ui = useUi.getState() as unknown as {
+    setTab?: (t: 'selected' | 'scene' | 'studio') => void;
+    setActiveTab?: (t: string) => void;
+    setSceneSubTab?: (sub: 'layers' | 'add' | 'stage') => void;
+  };
+  if (ui.setTab) ui.setTab('scene');
+  else ui.setActiveTab?.('scene');
+  ui.setSceneSubTab?.('stage');
+}
 
 const LIGHT_KINDS: readonly { kind: LightKind; label: string }[] = [
   { kind: 'directional', label: 'Sun' },
@@ -29,6 +57,26 @@ const LIGHT_KINDS: readonly { kind: LightKind; label: string }[] = [
   { kind: 'point', label: 'Bulb' },
   { kind: 'area', label: 'Softbox' },
 ];
+
+const ROLE_LABELS: Record<LightRole, string> = {
+  key: 'Key',
+  fill: 'Fill',
+  rim: 'Rim',
+  custom: 'Custom',
+};
+
+const CARD_STYLE = {
+  marginTop: 0,
+  gap: 'var(--space-2)',
+} as const;
+
+const CARD_TITLE_STYLE = {
+  fontSize: 'var(--fs-xs)',
+  fontWeight: 600,
+  letterSpacing: '0.06em',
+  textTransform: 'uppercase' as const,
+  color: 'var(--text-muted)',
+};
 
 function beginLightPanelSlider(): void {
   beginLightSliderEdit();
@@ -39,13 +87,6 @@ function commitLightPanelSlider(label: string): void {
   commitLightSliderEdit(label);
   endLightDragInteraction();
 }
-
-const ROLE_LABELS: Record<LightRole, string> = {
-  key: 'Key',
-  fill: 'Fill',
-  rim: 'Rim',
-  custom: 'Custom',
-};
 
 interface ContinuousSliderProps {
   label: string;
@@ -163,7 +204,7 @@ function SelectedLightCard({
   const isArea = light.kind === 'area';
 
   return (
-    <div className="studio-card" data-testid="selected-light-card">
+    <div className="rp-card studio-card" data-testid="selected-light-card" style={{ ...CARD_STYLE, marginTop: 0 }}>
       <div className="studio-card-head">
         <span className="studio-card-title">
           <span className="light-swatch-dot" style={{ background: displayHex }} aria-hidden="true" />
@@ -390,14 +431,14 @@ function SelectedLightCard({
   );
 }
 
-/** Studio → Light controls: presets, drag-to-light, light list, selected light & HDRI sky. */
+/** Studio → Light controls: split into Presets and Lights (HDRI sky lives in Scene → Stage). */
 export function LightPanel() {
   const lighting = useScene((s) => s.doc.lighting);
   const selectedLightId = useUi((s) => s.selectedLightId);
   const setSelectedLightId = useUi((s) => s.setSelectedLightId);
   const canvasTool = useUi((s) => s.canvasTool);
   const qualityLevel = useQuality((s) => s.level);
-  const hdriBgId = useId();
+  const [subTab, setSubTab] = useLightSubTab();
 
   const isDragLight = canvasTool === 'dragLight';
   const activeLight =
@@ -405,189 +446,188 @@ export function LightPanel() {
 
   const activeShadowIds = selectShadowCasterIds(lighting.lights, qualityLevel);
 
+  const dragLightButton = (
+    <button
+      type="button"
+      className={`btn studio-cta${isDragLight ? ' btn-accent' : ''}`}
+      aria-pressed={isDragLight}
+      data-testid="btn-drag-light"
+      onClick={toggleDragToLightAction}
+    >
+      <WandLightIcon />
+      <span>{isDragLight ? 'Drag on figure to aim — Done' : 'Drag on Figure to Aim Light'}</span>
+    </button>
+  );
+
+  const skyJumpLink = (
+    <button
+      type="button"
+      className="btn btn-quiet studio-cta"
+      data-testid="jump-scene-stage"
+      onClick={jumpToSceneStage}
+      style={{ justifyContent: 'space-between', padding: '0 var(--space-3)' }}
+    >
+      <span>Environment Sky &amp; HDRI</span>
+      <span aria-hidden="true">Scene → Stage →</span>
+    </button>
+  );
+
   return (
-    <div className="studio-panel" data-testid="light-panel">
-      <button
-        type="button"
-        className={`btn studio-cta${isDragLight ? ' btn-accent' : ''}`}
-        aria-pressed={isDragLight}
-        data-testid="btn-drag-light"
-        onClick={toggleDragToLightAction}
-      >
-        <WandLightIcon />
-        <span>{isDragLight ? 'Drag on figure to aim light — Done' : 'Drag on Figure to Aim Light'}</span>
-      </button>
+    <div
+      className="studio-panel"
+      data-testid="light-panel"
+      style={{ display: 'grid', gap: 'var(--space-2)' }}
+    >
+      <div className="rp-pills rp-subpills" role="tablist" aria-label="Lighting section" style={{ margin: 0 }}>
+        <button
+          type="button"
+          role="tab"
+          className="rp-pill rp-subpill"
+          aria-selected={subTab === 'presets'}
+          data-testid="light-subtab-presets"
+          onClick={() => setSubTab('presets')}
+        >
+          Presets
+        </button>
+        <button
+          type="button"
+          role="tab"
+          className="rp-pill rp-subpill"
+          aria-selected={subTab === 'lights'}
+          data-testid="light-subtab-lights"
+          onClick={() => setSubTab('lights')}
+        >
+          Lights ({lighting.lights.length})
+        </button>
+      </div>
 
-      <Section title="Presets" defaultOpen={true} testId="section-light-presets">
-        <div className="light-preset-grid">
-          {LIGHTING_PRESET_LIST.map((preset) => {
-            const active = lighting.preset === preset.id;
-            return (
-              <button
-                key={preset.id}
-                type="button"
-                className="light-preset-card"
-                aria-pressed={active}
-                data-testid={`light-preset-${preset.id}`}
-                onClick={() => applyLightingPresetAction(preset.id)}
-              >
-                <span className="light-preset-swatches" aria-hidden="true">
-                  <span className="light-swatch-dot" style={{ background: preset.swatches[0] }} />
-                  <span className="light-swatch-dot" style={{ background: preset.swatches[1] }} />
-                </span>
-                <span className="light-preset-name">{preset.name}</span>
-              </button>
-            );
-          })}
-        </div>
-      </Section>
+      {subTab === 'presets' && (
+        <>
+          {dragLightButton}
 
-      <Section
-        title="Custom Lights"
-        badge={`${lighting.lights.length} / ${MAX_LIGHTS}`}
-        defaultOpen={false}
-        testId="section-custom-lights"
-        rightAction={
-          <button
-            type="button"
-            className="btn btn-quiet studio-head-btn"
-            data-testid="btn-add-light"
-            disabled={lighting.lights.length >= MAX_LIGHTS}
-            onClick={() => addLightAction()}
-          >
-            <PlusIcon />
-            <span>Add Light</span>
-          </button>
-        }
-      >
-        <ul className="light-list" role="list">
-          {lighting.lights.map((light) => {
-            const selected = activeLight?.id === light.id;
-            const hex = lightColorHex(light);
-            return (
-              <li
-                key={light.id}
-                className={`light-row${!light.enabled ? ' is-off' : ''}`}
-                data-active={selected || undefined}
-                data-testid={`light-row-${light.id}`}
-              >
-                <button
-                  type="button"
-                  className="light-row-select"
-                  aria-current={selected ? 'true' : undefined}
-                  onClick={() => setSelectedLightId(light.id)}
-                >
-                  <span className="light-swatch-dot" style={{ background: hex }} aria-hidden="true" />
-                  <span className="light-row-name">{light.name}</span>
-                  <span className="light-role-badge">{ROLE_LABELS[light.role]}</span>
-                </button>
-                <button
-                  type="button"
-                  className="outliner-icon-btn"
-                  aria-pressed={light.enabled}
-                  aria-label={light.enabled ? `Turn off ${light.name}` : `Turn on ${light.name}`}
-                  data-off={!light.enabled || undefined}
-                  data-testid={`light-toggle-${light.id}`}
-                  onClick={() => updateLightAction(light.id, { enabled: !light.enabled })}
-                >
-                  {light.enabled ? <EyeIcon /> : <EyeOffIcon />}
-                </button>
-              </li>
-            );
-          })}
-        </ul>
+          <div className="studio-card rp-card" data-testid="section-light-presets" style={CARD_STYLE}>
+            <span style={CARD_TITLE_STYLE}>Lighting Presets</span>
+            <div className="light-preset-grid">
+              {LIGHTING_PRESET_LIST.map((preset) => {
+                const active = lighting.preset === preset.id;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    className="light-preset-card"
+                    aria-pressed={active}
+                    data-testid={`light-preset-${preset.id}`}
+                    onClick={() => applyLightingPresetAction(preset.id)}
+                  >
+                    <span className="light-preset-swatches" aria-hidden="true">
+                      <span className="light-swatch-dot" style={{ background: preset.swatches[0] }} />
+                      <span className="light-swatch-dot" style={{ background: preset.swatches[1] }} />
+                    </span>
+                    <span className="light-preset-name">{preset.name}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
 
-        {activeLight && (
-          <SelectedLightCard
-            light={activeLight}
-            canDelete={lighting.lights.length > 1}
-            shadowPaused={
-              activeLight.kind !== 'area' &&
-              activeLight.enabled &&
-              activeLight.castShadow &&
-              !activeShadowIds.has(activeLight.id)
-            }
-          />
-        )}
-      </Section>
-
-      <Section title="Environment Sky (HDRI)" defaultOpen={true} testId="section-light-sky">
-        <div className="hdri-grid">
-          {HDRI_CATALOG.map((entry) => {
-            const active = lighting.hdri.id === entry.id;
-            return (
-              <button
-                key={entry.id}
-                type="button"
-                className="pose-chip hdri-chip"
-                aria-pressed={active}
-                data-testid={`hdri-${entry.id}`}
-                onClick={() => setHdriAction({ id: entry.id })}
-              >
-                {entry.label}
-              </button>
-            );
-          })}
-        </div>
-
-        {lighting.hdri.id !== 'none' && (
-          <div className="studio-subcard">
+          <div className="studio-card rp-card" style={CARD_STYLE}>
             <ContinuousSlider
-              label="Sky brightness"
-              value={lighting.hdri.intensity}
+              label="Ambient fill"
+              value={lighting.ambientIntensity}
               min={0}
-              max={3}
+              max={2}
               step={0.05}
               formatValue={(v) => v.toFixed(2)}
               onBegin={beginLightPanelSlider}
-              onChange={(v) => setHdriAction({ intensity: v })}
+              onChange={(v) => setAmbientIntensityAction(v)}
               onCommit={commitLightPanelSlider}
-              commitLabel="Sky brightness"
-              testId="slider-hdri-intensity"
+              commitLabel="Ambient fill"
+              testId="slider-ambient-intensity"
             />
-            <ContinuousSlider
-              label="Sky rotation"
-              value={lighting.hdri.rotationDeg}
-              min={0}
-              max={360}
-              step={1}
-              formatValue={(v) => `${Math.round(v)}°`}
-              onBegin={beginLightPanelSlider}
-              onChange={(v) => setHdriAction({ rotationDeg: v })}
-              onCommit={commitLightPanelSlider}
-              commitLabel="Sky rotation"
-              testId="slider-hdri-rotation"
-            />
-            <label className="toggle-row" htmlFor={hdriBgId}>
-              <span className="toggle-row-label">Show Sky Backdrop</span>
-              <button
-                id={hdriBgId}
-                type="button"
-                role="switch"
-                className="toggle-switch"
-                aria-checked={lighting.hdri.showBackground}
-                aria-label="Show Sky Backdrop"
-                data-testid="toggle-hdri-bg"
-                onClick={() => setHdriAction({ showBackground: !lighting.hdri.showBackground })}
-              />
-            </label>
           </div>
-        )}
 
-        <ContinuousSlider
-          label="Ambient fill"
-          value={lighting.ambientIntensity}
-          min={0}
-          max={2}
-          step={0.05}
-          formatValue={(v) => v.toFixed(2)}
-          onBegin={beginLightPanelSlider}
-          onChange={(v) => setAmbientIntensityAction(v)}
-          onCommit={commitLightPanelSlider}
-          commitLabel="Ambient fill"
-          testId="slider-ambient-intensity"
-        />
-      </Section>
+          {skyJumpLink}
+        </>
+      )}
+
+      {subTab === 'lights' && (
+        <>
+          {dragLightButton}
+
+          <div className="studio-card rp-card" data-testid="section-custom-lights" style={CARD_STYLE}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <span style={CARD_TITLE_STYLE}>Scene Lights</span>
+                <span className="outliner-badge">
+                  {lighting.lights.length} / {MAX_LIGHTS}
+                </span>
+              </div>
+              <button
+                type="button"
+                className="btn btn-quiet studio-head-btn"
+                data-testid="btn-add-light"
+                disabled={lighting.lights.length >= MAX_LIGHTS}
+                onClick={() => addLightAction()}
+              >
+                <PlusIcon />
+                <span>Add Light</span>
+              </button>
+            </div>
+
+            <ul className="light-list" role="list">
+              {lighting.lights.map((light) => {
+                const selected = activeLight?.id === light.id;
+                const hex = lightColorHex(light);
+                return (
+                  <li
+                    key={light.id}
+                    className={`light-row${!light.enabled ? ' is-off' : ''}`}
+                    data-active={selected || undefined}
+                    data-testid={`light-row-${light.id}`}
+                  >
+                    <button
+                      type="button"
+                      className="light-row-select"
+                      aria-current={selected ? 'true' : undefined}
+                      onClick={() => setSelectedLightId(light.id)}
+                    >
+                      <span className="light-swatch-dot" style={{ background: hex }} aria-hidden="true" />
+                      <span className="light-row-name">{light.name}</span>
+                      <span className="light-role-badge">{ROLE_LABELS[light.role]}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="outliner-icon-btn"
+                      aria-pressed={light.enabled}
+                      aria-label={light.enabled ? `Turn off ${light.name}` : `Turn on ${light.name}`}
+                      data-off={!light.enabled || undefined}
+                      data-testid={`light-toggle-${light.id}`}
+                      onClick={() => updateLightAction(light.id, { enabled: !light.enabled })}
+                    >
+                      {light.enabled ? <EyeIcon /> : <EyeOffIcon />}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+
+          {activeLight && (
+            <SelectedLightCard
+              light={activeLight}
+              canDelete={lighting.lights.length > 1}
+              shadowPaused={
+                activeLight.kind !== 'area' &&
+                activeLight.enabled &&
+                activeLight.castShadow &&
+                !activeShadowIds.has(activeLight.id)
+              }
+            />
+          )}
+
+          {skyJumpLink}
+        </>
+      )}
     </div>
   );
 }
