@@ -275,7 +275,7 @@ export function SettingsModal() {
             </div>
 
             <details className="rp-credits-details">
-              <summary className="rp-credits-summary">Credits &amp; Licences</summary>
+              <summary className="rp-credits-summary">Source &amp; Licences</summary>
               <ul className="rp-credits-list">
                 <li>
                   <strong>Mannequin figure:</strong> MakeHuman Community base mesh &amp; rig via MPFB (CC0 1.0 public
@@ -290,6 +290,19 @@ export function SettingsModal() {
                 </li>
                 <li>
                   <strong>Props &amp; backdrops:</strong> Original procedural geometry built in RipplePose.
+                </li>
+                <li>
+                  <strong>Source code &amp; licence:</strong> RipplePose is free software under the GNU GPL v3 or
+                  later. Parts are ported from MPFB 2 (© MakeHuman Community). The full source is public at{' '}
+                  <a
+                    href="https://github.com/sibunayy/RipplePose"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    data-testid="link-source-code"
+                  >
+                    github.com/sibunayy/RipplePose
+                  </a>
+                  .
                 </li>
               </ul>
             </details>
