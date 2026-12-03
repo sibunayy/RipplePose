@@ -29,6 +29,9 @@ jobs:
           mkdir -p "$RUNNER_TEMP/blender-user"
           BLENDER_USER_RESOURCES="$RUNNER_TEMP/blender-user" "$RUNNER_TEMP/venv/bin/python" -I \
             scripts/mh-golden/make_golden.py "$RUNNER_TEMP/mh-work/download/add-on-mpfb-v2.0.18.zip" "$RUNNER_TEMP/golden"
+          mkdir -p "$RUNNER_TEMP/golden/sweep"
+          GOLDEN_SWEEP=1 BLENDER_USER_RESOURCES="$RUNNER_TEMP/blender-user" "$RUNNER_TEMP/venv/bin/python" -I \
+            scripts/mh-golden/make_golden.py "$RUNNER_TEMP/mh-work/download/add-on-mpfb-v2.0.18.zip" "$RUNNER_TEMP/golden/sweep"
       - uses: actions/upload-artifact@v4
         with:
           name: golden-fixtures

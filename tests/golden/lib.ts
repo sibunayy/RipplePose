@@ -18,6 +18,8 @@ export interface GoldenCase {
   name: string;
   macro: Record<string, unknown> & { race: Record<string, number> };
   targetStack: [string, number][];
+  /** Phase 3 detail sliders, set through MPFB's Model panel: [section, category, side, value] */
+  details?: [string, string, 'unsided' | 'left' | 'right', number][];
   lowestBodyY: number;
   file: string;
   sha256: string;
@@ -56,6 +58,27 @@ export function loadFixture(c: GoldenCase, boneCount: number): Fixture {
     vertices: floats.subarray(0, VERTEX_COUNT * 3),
     bones: floats.subarray(VERTEX_COUNT * 3, VERTEX_COUNT * 3 + boneCount * 23),
   };
+}
+
+/**
+ * The fixture with its lowest body vertex moved to y = 0 (the engine's rule). MPFB grounds a new
+ * human once, for its macro body (humanservice.py 1562-1564); its Model panel leaves detail changes
+ * where they land, and its file-loading path re-grounds with `abs(lowest)` (1136-1138), which lifts a
+ * figure whose details raised its feet. Macro-only fixtures are already grounded (shift ~0).
+ */
+export function loadGroundedFixture(c: GoldenCase, boneCount: number): Fixture {
+  const fx = loadFixture(c, boneCount);
+  const dy = c.lowestBodyY;
+  const vertices = Float32Array.from(fx.vertices);
+  for (let i = 1; i < vertices.length; i += 3) vertices[i] -= dy;
+  const bones = Float32Array.from(fx.bones);
+  for (let b = 0; b < boneCount; b++) {
+    const o = b * 23;
+    bones[o + 1] -= dy; // head y
+    bones[o + 4] -= dy; // tail y
+    bones[o + 7 + 7] -= dy; // matrix row 1, column 3 (translation y)
+  }
+  return { vertices, bones };
 }
 
 export interface WorstVertex {

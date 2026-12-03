@@ -1,5 +1,26 @@
 # Changelog
 
+## MakeHuman port — Phase 3 (detail sliders)
+
+### What's new
+
+- **234 new detail sliders** in **Selected → Body → Details**: nose, eyes, mouth, ears, chin, cheeks, neck, chest, stomach, hips, arms, hands, legs, feet and more — all of MakeHuman's own fine-tuning controls.
+- **A Measure group comes first:** bust, waist, hips, shoulder width, neck, and arm and leg lengths and girths — handy for setting up proportions.
+- **Plain names** like "Nose hump" or "Upper arm width" instead of MakeHuman's code names.
+- **Find sliders fast:** pick an area (Measure, Face, Head & neck, Torso, Arms & legs, Asymmetry), then a part; or type in the search box; or tick **Changed only** to see what you've moved.
+- **Mirror left/right** (on by default): one drag changes both sides. Untick it to shape each side on its own.
+- **Reset** a whole part in one tap, or double-tap a slider's name to reset just that one. Undo works as usual.
+- Checked against MakeHuman's Blender add-on with **every slider on its own at both ends** (592 bodies) and 6 bodies with many sliders mixed: all within 0.005 mm (limit 0.1 mm). A detail change takes about 2 ms.
+- Report: `docs/makehuman-port.md` section 12 and `docs/images/makehuman-phase3/`.
+
+### Try this on your iPad
+
+1. **Selected → Body → Details**: **Measure** opens first. Drag **Waist**, then **Legs → Thigh length**.
+2. **Face → Nose**, drag **Nose hump**, and zoom in on the face.
+3. **Arms & legs → Arms**, drag **Upper arm width (both)**: both arms change.
+4. Untick **Mirror left/right** and change one arm only.
+5. Search "ear"; tick **Changed only**; tap **Reset these**, then two-finger tap to undo.
+
 ## MakeHuman port — Phase 2 (new body engine)
 
 ### What's new

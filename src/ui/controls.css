@@ -472,3 +472,70 @@ button.slider-value:focus-visible {
     0 1px 3px rgba(0, 0, 0, 0.28),
     inset 0 0 0 1px var(--border-strong);
 }
+
+/* ---------- Detail sliders (Body → Details) ---------- */
+
+.slider-row--dense .slider-ends {
+  display: none;
+}
+.details-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  padding-bottom: var(--space-2);
+  min-width: 0;
+}
+.details-search {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: var(--hit);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.12));
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text);
+  font-size: 16px; /* 16px stops iOS Safari zooming in on focus */
+}
+.details-toggles {
+  display: flex;
+  margin-top: calc(-1 * var(--space-2));
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+}
+.details-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--hit);
+  font-size: var(--fs-s);
+  color: var(--text);
+}
+.details-toggle input {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--accent);
+}
+.details-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.details-count {
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+.details-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+  min-width: 0;
+}
+.details-where {
+  margin-top: var(--space-1, 4px);
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+.details-panel .pose-chips {
+  margin: 0;
+}

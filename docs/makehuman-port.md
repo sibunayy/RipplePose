@@ -219,3 +219,52 @@ Comparison pictures (MPFB's body from Blender left, RipplePose right, tinted red
 6. Open a project you saved before this update: the figure looks close to how it did (25-year-olds stay 25; glutes become MakeHuman's buttocks setting).
 7. Turn on Airplane mode after using the app once and reload: the figure still loads.
 8. Optional: open `https://sibunayy.github.io/RipplePose/?perf` and screenshot the black readout (bottom left) after dragging sliders.
+
+## 12. Phase 3 report — detail sliders
+
+### Done
+- **All 234 MakeHuman detail sliders** are in **Selected → Body → Details**, from MPFB's own `target.json` (the same list its Model panel draws, `ui/model/_modelsubpanels.py` 225-234, 380-414). Ranges follow MPFB: a slider with opposite targets runs −1…1, a single target 0…1 (lines 392-394). Sided sliders have separate left and right values and no unsided one (lines 35-43, 86-90). The engine part (`modifiers.ts`, lines 236-259 and 283-322) was ported in Phase 2; this phase adds the panel.
+- **Readable names** (`src/makehuman/detailCatalogue.ts`): MPFB shows raw names such as `upperarm-scale-horiz-decr-incr`; RipplePose shows "Upper arm width" with "Less/More" ends. Where two sliders in one part would share a name, the direction is added ("Nose position down/up"). `measure-*` sliders say "(measured)". Unit tests check every one of the 234 has a unique, valid name and key.
+- **Measure group first** (like MakeHuman's Measure tab): MPFB's 20 `measure-*` sliders, which it spreads over its arms, hands, legs, feet, neck and torso sections (its own `measure` section is empty), gathered as Torso (bust, underbust, waist, hips, shoulder width, front chest, nape to waist, waist to hip), Neck (girth, length), Arms (upper arm and forearm length, upper arm and wrist girth) and Legs (thigh and lower leg length, thigh, knee, calf and ankle girth). They shape both sides at once in MPFB too.
+- **The other 214, grouped for a small screen:** Face (forehead, eyebrows, eyes, nose, cheeks, mouth, chin & jaw, ears), Head & neck, Torso (torso, chest, stomach, hips, buttocks, pelvis, genitals), Arms & legs (arms, hands, legs, feet), Asymmetry. MPFB lists its sections alphabetically; within a part, sliders are sorted by name as MPFB does.
+- **Search** across all parts, **Changed only** (with a count), **Reset <part>** (one undo step), double-tap a label to reset one slider, a drag is one undo step.
+- **Mirror left/right** mirrors a move to the other side for opposed sliders only, exactly like MPFB's symmetry option (`_set_opposed_modifier_value`, lines 289-296). **Deliberate difference:** it starts *on* in RipplePose (MPFB starts with it off) so a symmetric face is one drag on an iPad; untick it for left/right sliders.
+- Values are stored in `body.details` (schema v7, unchanged); a slider at 0 is not stored.
+
+### Golden results (tolerances unchanged)
+**Every slider on its own (the Phase 3 "done when"):** `GOLDEN_SWEEP=1 make_golden.py` asks MPFB for the body with each slider side at −1 and +1 (simple sliders at +1; 0 is the neutral fixture): 592 bodies, stored as only the vertices that moved (`tests/golden/fixtures/sweep/`, 7.6 MB). `tests/golden/sweep.test.ts` runs all 592 through the engine on every CI run: **worst 0.0042 mm** (`genitals/penis-length-decr-incr` at +1), tolerance 0.1 mm. This includes every measurement slider at both ends, so limb lengths reach MakeHuman's own extremes.
+
+Six more MPFB fixtures mix many detail sliders, made by `scripts/mh-golden/make_golden.py` through MPFB's own panel properties (the 30 Phase 1 fixtures are byte-identical): a face set, a body set (raises the feet 10 cm, see note), asymmetry, an old female with chest details, and two random sets of 20 sliders.
+
+| Check | Cases | Worst | Tolerance |
+| --- | --- | --- | --- |
+| Vertices, each slider alone at −1/+1 | 592 | 0.0042 mm | 0.1 mm |
+| Vertices (engine vs MPFB) | 6 mixed detail cases | 0.0038 mm (`d-body`) | 0.1 mm |
+| Joint heads/tails | 6 | 0.0014 mm | 0.5 mm |
+| Bone rotation (roll) | 6 | 0.053° | 0.5° |
+| All 36 cases together | 36 | unchanged from Phase 2 | |
+
+Note on standing on the floor: MPFB grounds a figure once, when it is created (`humanservice.py` 1562-1564), and its panel does not re-ground after a detail change, so a long-legs detail pushes MPFB's feet below the floor. RipplePose always stands the figure on the floor. The golden tests compare shapes with MPFB's figure shifted to stand on the floor (`loadGroundedFixture` in `tests/golden/lib.ts`), which moves every vertex by the same amount and changes no tolerance.
+
+Comparison pictures: `docs/images/makehuman-phase3/` (`MH_SCREENSHOT_SET=phase3` with `tests/golden/screenshots.test.ts`).
+
+### Performance (Chromium, this container)
+| Budget | Target | Result |
+| --- | --- | --- |
+| Engine per detail change (median / worst of 40) | ≤ 8 ms | 2.0 ms / 2.8 ms |
+| Main thread per detail change (median / worst) | ≤ 4 ms | 1.2 ms / 2.5 ms |
+| Extra download per detail slider | | one target file the first time it moves (a few KB to ~100 KB), then cached |
+
+### Not done / honest gaps
+- The slider list (`target.json`) is precached with the app, so Details opens offline; a detail slider's *shape file* is downloaded the first time that slider moves, so a slider never moved before needs a connection once.
+- Face details are small on a full-body view; zoom in to see them.
+- With **Mirror** on, a left/right slider shows one combined slider. If the two sides already differ (an old save, or after editing with Mirror off) the combined slider shows the left value, and moving it sets both sides to the same value.
+
+### iPad test list
+1. **Selected → Body → Details** (tap to open). It shows **Measure → Torso** first. Drag **Waist** and **Shoulder width**; tap **Legs** and drag **Thigh length** end to end.
+2. Tap **Face → Nose**, drag **Nose hump** to the right and zoom in on the face: the nose changes.
+3. Tap **Arms & legs → Arms**, drag **Upper arm width (both)**: both arms change together.
+4. Untick **Mirror left/right**: the arm sliders split into L and R; drag only L.
+5. Type "ear" in the search box: every ear slider appears, from any part.
+6. Tick **Changed only**: just the sliders you moved are listed. Tap **Reset these**, then two-finger tap to undo.
+7. Double-tap a slider's name: it goes back to 0.

@@ -80,6 +80,7 @@
      "african": 0.33
     }
    },
+   "details": [],
    "targetStack": [
     [
      "macrodetails/asian-female-young",
@@ -136,6 +137,7 @@
      "african": 0.33
     }
    },
+   "details": [],
    "targetStack": [
     [
      "macrodetails/asian-female-young",
@@ -176,6 +178,7 @@
      "african": 0.33
     }
    },
+   "details": [],
    "targetStack": [
     [
      "macrodetails/asian-male-young",
@@ -216,6 +219,7 @@
      "african": 0.33
     }
    },
+   "details": [],
    "targetStack": [
     [
      "macrodetails/asian-female-baby",
@@ -280,6 +284,7 @@
      "african": 0.33
     }
    },
+   "details": [],
    "targetStack": [
     [
      "macrodetails/asian-female-old",
@@ -336,6 +341,7 @@
      "african": 0.33
     }
    },
+   "details": [],
    "targetStack": [
     [
      "macrodetails/asian-female-young",
@@ -392,6 +398,7 @@
      "african": 0.33
     }
    },
+   "details": [],
    "targetStack": [
     [
      "macrodetails/asian-female-young",
@@ -448,6 +455,7 @@
      "african": 0.33
     }
    },
+   "details": [],
    "targetStack": [
     [
      "macrodetails/asian-female-young",
@@ -504,6 +512,7 @@
      "african": 0.33
     }
    },
+   "details": [],
    "targetStack": [
     [
      "macrodetails/asian-female-young",
@@ -560,6 +569,7 @@
      "african": 0.33
     }
    },
+   "details": [],
    "targetStack": [
     [
      "macrodetails/asian-female-young",
@@ -624,6 +634,7 @@
      "african": 0.33
     }
    },
+   "details": [],
    "targetStack": [
     [
      "macrodetails/asian-female-young",
@@ -688,6 +699,7 @@
      "african": 0.33
     }
    },
+   "details": [],
    "targetStack": [
     [
      "macrodetails/asian-female-young",
@@ -752,6 +764,7 @@
      "african": 0.33
     }
    },
+   "details": [],
    "targetStack": [
     [
      "macrodetails/asian-female-young",
@@ -816,6 +829,7 @@
      "african": 0.33
     }
    },
+   "details": [],
    "targetStack": [
     [
      "macrodetails/asian-female-young",
@@ -876,6 +890,7 @@
      "african": 0.33
     }
    },
+   "details": [],
    "targetStack": [
     [
      "macrodetails/asian-female-young",
@@ -936,6 +951,7 @@
      "african": 0.33
     }
    },
+   "details": [],
    "targetStack": [
     [
      "macrodetails/asian-female-young",
@@ -996,6 +1012,7 @@
      "african": 0.33
     }
    },
+   "details": [],
    "targetStack": [
     [
      "macrodetails/asian-female-young",
@@ -1056,6 +1073,7 @@
      "african": 0.33
     }
    },
+   "details": [],
    "targetStack": [
     [
      "macrodetails/asian-female-old",
@@ -1108,6 +1126,7 @@
      "african": 0.33
     }
    },
+   "details": [],
    "targetStack": [
     [
      "macrodetails/asian-female-child",
@@ -1172,6 +1191,7 @@
      "african": 0.33
     }
    },
+   "details": [],
    "targetStack": [
     [
      "macrodetails/asian-female-baby",
@@ -1236,6 +1256,7 @@
      "african": 0.33
     }
    },
+   "details": [],
    "targetStack": [
     [
      "macrodetails/asian-male-old",
@@ -1288,6 +1309,7 @@
      "african": 0.33
     }
    },
+   "details": [],
    "targetStack": [
     [
      "macrodetails/asian-female-young",
@@ -1348,6 +1370,7 @@
      "african": 0.0
     }
    },
+   "details": [],
    "targetStack": [
     [
      "macrodetails/asian-female-young",
@@ -1384,6 +1407,7 @@
      "african": 0.33
     }
    },
+   "details": [],
    "targetStack": [
     [
      "macrodetails/asian-male-young",
@@ -1444,6 +1468,7 @@
      "african": 0.33
     }
    },
+   "details": [],
    "targetStack": [
     [
      "macrodetails/asian-female-old",
@@ -1512,6 +1537,7 @@
      "african": 0.33
     }
    },
+   "details": [],
    "targetStack": [
     [
      "macrodetails/asian-female-young",
@@ -1560,6 +1586,7 @@
      "african": 0.3
     }
    },
+   "details": [],
    "targetStack": [
     [
      "macrodetails/asian-female-child",
@@ -1920,6 +1947,7 @@
      "african": 0.3233
     }
    },
+   "details": [],
    "targetStack": [
     [
      "macrodetails/asian-female-baby",
@@ -2148,6 +2176,7 @@
      "african": 0.4474
     }
    },
+   "details": [],
    "targetStack": [
     [
      "macrodetails/asian-female-young",
@@ -2348,6 +2377,7 @@
      "african": 0.4444
     }
    },
+   "details": [],
    "targetStack": [
     [
      "macrodetails/asian-female-young",
@@ -2526,6 +2556,744 @@
    "file": "random-02.f32.gz",
    "sha256": "ea960b62b3c49a77be06cf81c4c51efffc294ff64e19986c080d56ad15713e39",
    "bytes": 189304
+  },
+  {
+   "name": "d-face",
+   "macro": {
+    "gender": 0.5,
+    "age": 0.5,
+    "muscle": 0.5,
+    "weight": 0.5,
+    "proportions": 0.5,
+    "height": 0.5,
+    "cupsize": 0.5,
+    "firmness": 0.5,
+    "race": {
+     "asian": 0.33,
+     "caucasian": 0.33,
+     "african": 0.33
+    }
+   },
+   "details": [
+    [
+     "nose",
+     "nose-scale-horiz-decr-incr",
+     "unsided",
+     0.8
+    ],
+    [
+     "nose",
+     "nose-hump-decr-incr",
+     "unsided",
+     0.6
+    ],
+    [
+     "mouth",
+     "mouth-scale-horiz-decr-incr",
+     "unsided",
+     -0.5
+    ],
+    [
+     "eyes",
+     "eye-scale-decr-incr",
+     "left",
+     0.7
+    ],
+    [
+     "eyes",
+     "eye-scale-decr-incr",
+     "right",
+     0.7
+    ],
+    [
+     "chin",
+     "chin-prominent-decr-incr",
+     "unsided",
+     -0.4
+    ],
+    [
+     "head",
+     "head-square",
+     "unsided",
+     0.6
+    ],
+    [
+     "ears",
+     "ear-scale-decr-incr",
+     "left",
+     1.0
+    ],
+    [
+     "ears",
+     "ear-scale-decr-incr",
+     "right",
+     -1.0
+    ],
+    [
+     "eyebrows",
+     "eyebrows-angle-down-up",
+     "unsided",
+     0.5
+    ]
+   ],
+   "targetStack": [
+    [
+     "macrodetails/asian-female-young",
+     0.165
+    ],
+    [
+     "macrodetails/asian-male-young",
+     0.165
+    ],
+    [
+     "macrodetails/caucasian-female-young",
+     0.165
+    ],
+    [
+     "macrodetails/caucasian-male-young",
+     0.165
+    ],
+    [
+     "macrodetails/african-female-young",
+     0.165
+    ],
+    [
+     "macrodetails/african-male-young",
+     0.165
+    ],
+    [
+     "macrodetails/universal-female-young-averagemuscle-averageweight",
+     0.5
+    ],
+    [
+     "macrodetails/universal-male-young-averagemuscle-averageweight",
+     0.5
+    ]
+   ],
+   "lowestBodyY": 1.132139004766941e-08,
+   "file": "d-face.f32.gz",
+   "sha256": "995cf6f08db7e0ad6452c55454ff217b6962107d70aaad7d7de26c07b2e6d524",
+   "bytes": 189322
+  },
+  {
+   "name": "d-body",
+   "macro": {
+    "gender": 0.5,
+    "age": 0.5,
+    "muscle": 0.5,
+    "weight": 0.5,
+    "proportions": 0.5,
+    "height": 0.5,
+    "cupsize": 0.5,
+    "firmness": 0.5,
+    "race": {
+     "asian": 0.33,
+     "caucasian": 0.33,
+     "african": 0.33
+    }
+   },
+   "details": [
+    [
+     "torso",
+     "torso-vshape-decr-incr",
+     "unsided",
+     0.8
+    ],
+    [
+     "stomach",
+     "stomach-pregnant-decr-incr",
+     "unsided",
+     0.5
+    ],
+    [
+     "buttocks",
+     "buttocks-volume-decr-incr",
+     "unsided",
+     -0.7
+    ],
+    [
+     "legs",
+     "upperleg-fat-decr-incr",
+     "left",
+     0.6
+    ],
+    [
+     "legs",
+     "upperleg-fat-decr-incr",
+     "right",
+     0.6
+    ],
+    [
+     "arms",
+     "upperarm-muscle-decr-incr",
+     "left",
+     1.0
+    ],
+    [
+     "torso",
+     "measure-shoulder-dist-decr-incr",
+     "unsided",
+     0.5
+    ],
+    [
+     "hip",
+     "hip-scale-horiz-decr-incr",
+     "unsided",
+     0.4
+    ],
+    [
+     "neck",
+     "neck-scale-vert-decr-incr",
+     "unsided",
+     0.3
+    ],
+    [
+     "hands",
+     "hand-scale-decr-incr",
+     "left",
+     0.5
+    ],
+    [
+     "feet",
+     "foot-scale-decr-incr",
+     "right",
+     -0.5
+    ],
+    [
+     "legs",
+     "measure-upperleg-height-decr-incr",
+     "unsided",
+     1.0
+    ]
+   ],
+   "targetStack": [
+    [
+     "macrodetails/asian-female-young",
+     0.165
+    ],
+    [
+     "macrodetails/asian-male-young",
+     0.165
+    ],
+    [
+     "macrodetails/caucasian-female-young",
+     0.165
+    ],
+    [
+     "macrodetails/caucasian-male-young",
+     0.165
+    ],
+    [
+     "macrodetails/african-female-young",
+     0.165
+    ],
+    [
+     "macrodetails/african-male-young",
+     0.165
+    ],
+    [
+     "macrodetails/universal-female-young-averagemuscle-averageweight",
+     0.5
+    ],
+    [
+     "macrodetails/universal-male-young-averagemuscle-averageweight",
+     0.5
+    ]
+   ],
+   "lowestBodyY": -0.10512345284223557,
+   "file": "d-body.f32.gz",
+   "sha256": "02cfff97c14dedae8a7ef57082a0f54988a46bcbe8cf1b21af2996f130061842",
+   "bytes": 196382
+  },
+  {
+   "name": "d-asym",
+   "macro": {
+    "gender": 0.5,
+    "age": 0.5,
+    "muscle": 0.5,
+    "weight": 0.5,
+    "proportions": 0.5,
+    "height": 0.5,
+    "cupsize": 0.5,
+    "firmness": 0.5,
+    "race": {
+     "asian": 0.33,
+     "caucasian": 0.33,
+     "african": 0.33
+    }
+   },
+   "details": [
+    [
+     "asym",
+     "asym-eye-3-l-r",
+     "unsided",
+     -0.6
+    ],
+    [
+     "asym",
+     "asym-jaw-1-l-r",
+     "unsided",
+     0.8
+    ],
+    [
+     "asym",
+     "asymm-trunk-1-l-r",
+     "unsided",
+     0.5
+    ]
+   ],
+   "targetStack": [
+    [
+     "macrodetails/asian-female-young",
+     0.165
+    ],
+    [
+     "macrodetails/asian-male-young",
+     0.165
+    ],
+    [
+     "macrodetails/caucasian-female-young",
+     0.165
+    ],
+    [
+     "macrodetails/caucasian-male-young",
+     0.165
+    ],
+    [
+     "macrodetails/african-female-young",
+     0.165
+    ],
+    [
+     "macrodetails/african-male-young",
+     0.165
+    ],
+    [
+     "macrodetails/universal-female-young-averagemuscle-averageweight",
+     0.5
+    ],
+    [
+     "macrodetails/universal-male-young-averagemuscle-averageweight",
+     0.5
+    ]
+   ],
+   "lowestBodyY": 1.132139004766941e-08,
+   "file": "d-asym.f32.gz",
+   "sha256": "c9195daa9ae2e43092e84c32b387c63c9e9d8db2d90adaaae299bdba0884496e",
+   "bytes": 191780
+  },
+  {
+   "name": "d-old-female-breast",
+   "macro": {
+    "gender": 0.0,
+    "age": 1.0,
+    "muscle": 0.5,
+    "weight": 0.5,
+    "proportions": 0.5,
+    "height": 0.5,
+    "cupsize": 0.5,
+    "firmness": 0.5,
+    "race": {
+     "asian": 0.33,
+     "caucasian": 0.33,
+     "african": 0.33
+    }
+   },
+   "details": [
+    [
+     "breast",
+     "breast-dist-decr-incr",
+     "unsided",
+     0.5
+    ],
+    [
+     "breast",
+     "breast-trans-down-up",
+     "unsided",
+     -0.6
+    ],
+    [
+     "breast",
+     "nipple-size-decr-incr",
+     "unsided",
+     0.4
+    ],
+    [
+     "head",
+     "head-age-decr-incr",
+     "unsided",
+     1.0
+    ]
+   ],
+   "targetStack": [
+    [
+     "macrodetails/asian-female-old",
+     0.3203613864
+    ],
+    [
+     "macrodetails/caucasian-female-old",
+     0.3203613864
+    ],
+    [
+     "macrodetails/african-female-old",
+     0.3203613864
+    ],
+    [
+     "macrodetails/universal-female-young-averagemuscle-averageweight",
+     0.01940792
+    ],
+    [
+     "macrodetails/universal-female-old-averagemuscle-averageweight",
+     0.9707920800000001
+    ]
+   ],
+   "lowestBodyY": -4.7963112592697144e-08,
+   "file": "d-old-female-breast.f32.gz",
+   "sha256": "74a368ad9ea50ac501912cce4e7559bfa3dc168cbf5aa4eac8980b45341f0aac",
+   "bytes": 187719
+  },
+  {
+   "name": "d-random-00",
+   "macro": {
+    "gender": 0.5,
+    "age": 0.5,
+    "muscle": 0.5,
+    "weight": 0.5,
+    "proportions": 0.5,
+    "height": 0.5,
+    "cupsize": 0.5,
+    "firmness": 0.5,
+    "race": {
+     "asian": 0.33,
+     "caucasian": 0.33,
+     "african": 0.33
+    }
+   },
+   "details": [
+    [
+     "pelvis",
+     "bulge-decr-incr",
+     "unsided",
+     0.9868
+    ],
+    [
+     "eyes",
+     "eye-bag-height-decr-incr",
+     "right",
+     -0.2238
+    ],
+    [
+     "eyebrows",
+     "eyebrows-angle-down-up",
+     "unsided",
+     -0.0915
+    ],
+    [
+     "feet",
+     "foot-scale-horiz-decr-incr",
+     "right",
+     -0.0004
+    ],
+    [
+     "forehead",
+     "forehead-trans-backward-forward",
+     "unsided",
+     0.4533
+    ],
+    [
+     "mouth",
+     "mouth-philtrum-volume-decr-incr",
+     "unsided",
+     -0.3794
+    ],
+    [
+     "ears",
+     "ear-rot-backward-forward",
+     "left",
+     -0.848
+    ],
+    [
+     "eyes",
+     "eye-eyefold-down-up",
+     "right",
+     0.3485
+    ],
+    [
+     "genitals",
+     "penis-circ-decr-incr",
+     "unsided",
+     -0.9968
+    ],
+    [
+     "arms",
+     "measure-lowerarm-length-decr-incr",
+     "unsided",
+     0.2811
+    ],
+    [
+     "chin",
+     "chin-width-decr-incr",
+     "unsided",
+     0.8492
+    ],
+    [
+     "mouth",
+     "mouth-lowerlip-ext-down-up",
+     "unsided",
+     0.5035
+    ],
+    [
+     "ears",
+     "ear-trans-down-up",
+     "left",
+     -0.6072
+    ],
+    [
+     "breast",
+     "breast-volume-vert-down-up",
+     "unsided",
+     0.6434
+    ],
+    [
+     "breast",
+     "breast-trans-down-up",
+     "unsided",
+     0.3824
+    ],
+    [
+     "buttocks",
+     "buttocks-volume-decr-incr",
+     "unsided",
+     -0.7918
+    ],
+    [
+     "legs",
+     "lowerlegs-height-decr-incr",
+     "unsided",
+     -0.1171
+    ],
+    [
+     "chin",
+     "chin-jaw-drop-decr-incr",
+     "unsided",
+     0.6722
+    ],
+    [
+     "cheek",
+     "cheek-trans-down-up",
+     "left",
+     0.501
+    ],
+    [
+     "eyes",
+     "eye-height2-decr-incr",
+     "left",
+     -0.0526
+    ]
+   ],
+   "targetStack": [
+    [
+     "macrodetails/asian-female-young",
+     0.165
+    ],
+    [
+     "macrodetails/asian-male-young",
+     0.165
+    ],
+    [
+     "macrodetails/caucasian-female-young",
+     0.165
+    ],
+    [
+     "macrodetails/caucasian-male-young",
+     0.165
+    ],
+    [
+     "macrodetails/african-female-young",
+     0.165
+    ],
+    [
+     "macrodetails/african-male-young",
+     0.165
+    ],
+    [
+     "macrodetails/universal-female-young-averagemuscle-averageweight",
+     0.5
+    ],
+    [
+     "macrodetails/universal-male-young-averagemuscle-averageweight",
+     0.5
+    ]
+   ],
+   "lowestBodyY": 0.006908911280333996,
+   "file": "d-random-00.f32.gz",
+   "sha256": "fcc2e1cf2222262ca819e7d2f210784ef4bb7ae6579c77eeae8c4b584a5b42d5",
+   "bytes": 190847
+  },
+  {
+   "name": "d-random-01",
+   "macro": {
+    "gender": 0.5,
+    "age": 0.5,
+    "muscle": 0.5,
+    "weight": 0.5,
+    "proportions": 0.5,
+    "height": 0.5,
+    "cupsize": 0.5,
+    "firmness": 0.5,
+    "race": {
+     "asian": 0.33,
+     "caucasian": 0.33,
+     "african": 0.33
+    }
+   },
+   "details": [
+    [
+     "hip",
+     "hip-trans-in-out",
+     "unsided",
+     -0.2874
+    ],
+    [
+     "asym",
+     "asymm-breast-1-l-r",
+     "unsided",
+     0.7662
+    ],
+    [
+     "cheek",
+     "cheek-trans-down-up",
+     "left",
+     0.1933
+    ],
+    [
+     "arms",
+     "upperarm-shoulder-muscle-decr-incr",
+     "right",
+     0.2613
+    ],
+    [
+     "eyebrows",
+     "eyebrows-angle-down-up",
+     "unsided",
+     -0.1732
+    ],
+    [
+     "hands",
+     "hand-fingers-distance-decr-incr",
+     "right",
+     -0.0227
+    ],
+    [
+     "chin",
+     "chin-prognathism-decr-incr",
+     "unsided",
+     -0.5206
+    ],
+    [
+     "neck",
+     "neck-trans-backward-forward",
+     "unsided",
+     -0.9809
+    ],
+    [
+     "hip",
+     "hip-waist-down-up",
+     "unsided",
+     0.2081
+    ],
+    [
+     "head",
+     "head-scale-depth-decr-incr",
+     "unsided",
+     -0.5233
+    ],
+    [
+     "mouth",
+     "mouth-trans-down-up",
+     "unsided",
+     0.4774
+    ],
+    [
+     "buttocks",
+     "buttocks-volume-decr-incr",
+     "unsided",
+     0.1385
+    ],
+    [
+     "hands",
+     "hand-fingers-distance-decr-incr",
+     "left",
+     -0.916
+    ],
+    [
+     "torso",
+     "measure-waist-circ-decr-incr",
+     "unsided",
+     -0.9906
+    ],
+    [
+     "hip",
+     "hip-trans-backward-forward",
+     "unsided",
+     -0.0477
+    ],
+    [
+     "hands",
+     "hand-scale-decr-incr",
+     "left",
+     0.398
+    ],
+    [
+     "genitals",
+     "penis-testicles-decr-incr",
+     "unsided",
+     -0.4003
+    ],
+    [
+     "neck",
+     "neck-scale-vert-decr-incr",
+     "unsided",
+     -0.2828
+    ]
+   ],
+   "targetStack": [
+    [
+     "macrodetails/asian-female-young",
+     0.165
+    ],
+    [
+     "macrodetails/asian-male-young",
+     0.165
+    ],
+    [
+     "macrodetails/caucasian-female-young",
+     0.165
+    ],
+    [
+     "macrodetails/caucasian-male-young",
+     0.165
+    ],
+    [
+     "macrodetails/african-female-young",
+     0.165
+    ],
+    [
+     "macrodetails/african-male-young",
+     0.165
+    ],
+    [
+     "macrodetails/universal-female-young-averagemuscle-averageweight",
+     0.5
+    ],
+    [
+     "macrodetails/universal-male-young-averagemuscle-averageweight",
+     0.5
+    ]
+   ],
+   "lowestBodyY": 1.132139004766941e-08,
+   "file": "d-random-01.f32.gz",
+   "sha256": "27b8d0146621f306c6ec331d83a09a570953d6b53a9766130744ddf677d1a2eb",
+   "bytes": 194697
   }
  ]
 }

@@ -370,7 +370,7 @@ function parsePosing(raw: unknown): PosingSettings {
 }
 
 /** "<section>/<category>" with an optional ":left" / ":right". */
-const DETAIL_KEY = /^[a-z0-9-]+\/[a-z0-9-]+(?::(?:left|right))?$/;
+export const DETAIL_KEY = /^[a-z0-9-]+\/[a-z0-9-]+(?::(?:left|right))?$/;
 
 function parseBody(raw: unknown): BodyParams {
   const b = isObj(raw) ? raw : {};
