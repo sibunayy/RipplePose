@@ -74,7 +74,7 @@ export function createMannequinInstance(engine: MhEngine): MannequinInstance {
 
 /** An engine result as the body shape applyBody bakes (bone order = skeleton order). */
 export function toBodyShape(key: string, r: EngineBody): BodyShape {
-  return { key, positions: r.positions, normals: r.normals, heads: r.heads };
+  return { key, positions: r.positions, normals: r.normals, heads: r.heads, mhPositions: r.mhPositions };
 }
 
 export const MANNEQUIN_LOAD_ERROR = "Couldn't load the mannequin — check your connection and reload.";

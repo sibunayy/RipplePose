@@ -1,0 +1,235 @@
+{
+ "version": 1,
+ "items": [
+  {
+   "id": "tee",
+   "slot": "top",
+   "label": "Casual Tee",
+   "file": "tee.bin.gz",
+   "bytes": 65261,
+   "sha256": "657a07ea0602eccfa4f9e97bc2205a0b10c4e2e035122ed84fee3343d340d5d3",
+   "vertices": 1391,
+   "triangles": 2700
+  },
+  {
+   "id": "sweater",
+   "slot": "top",
+   "label": "Fisherman Sweater",
+   "file": "sweater.bin.gz",
+   "bytes": 94142,
+   "sha256": "18354e229cf71be7e92e92c5a09001c315d6cdd65f992af1b88375ad7839d587",
+   "vertices": 2126,
+   "triangles": 4164
+  },
+  {
+   "id": "jacket",
+   "slot": "top",
+   "label": "Tailored Jacket",
+   "file": "jacket.bin.gz",
+   "bytes": 459382,
+   "sha256": "d38550d154346d9d1ea28b38cde0febe70ea9cf04abbe26b644d7483ae3e52ff",
+   "vertices": 9980,
+   "triangles": 19202
+  },
+  {
+   "id": "polo",
+   "slot": "top",
+   "label": "Polo Shirt",
+   "file": "polo.bin.gz",
+   "bytes": 97969,
+   "sha256": "8110298e8f44c81fde9cbf6c35559aeaf45029fe1f34a8923f7a7c0684e944ff",
+   "vertices": 2189,
+   "triangles": 4106
+  },
+  {
+   "id": "tank",
+   "slot": "top",
+   "label": "Tank Top",
+   "file": "tank.bin.gz",
+   "bytes": 34352,
+   "sha256": "f0f2f0288b7f3cff453232fbe3b46c7084ca74ff2a7f32d1a2f0a4c638458712",
+   "vertices": 726,
+   "triangles": 1352
+  },
+  {
+   "id": "shorts",
+   "slot": "bottom",
+   "label": "Denim Shorts",
+   "file": "shorts.bin.gz",
+   "bytes": 13192,
+   "sha256": "5d99d72030305a7f0b66fc54470173eeff286b230cae8f58b29831ce9cda7e13",
+   "vertices": 285,
+   "triangles": 500
+  },
+  {
+   "id": "pants",
+   "slot": "bottom",
+   "label": "Tailored Pants",
+   "file": "pants.bin.gz",
+   "bytes": 57458,
+   "sha256": "f0486a30e56b19133ee5f12be21b1a1ac949f7cb11aebc751e7d7768a3237934",
+   "vertices": 1372,
+   "triangles": 2674
+  },
+  {
+   "id": "cargo",
+   "slot": "bottom",
+   "label": "Cargo Pants",
+   "file": "cargo.bin.gz",
+   "bytes": 8745,
+   "sha256": "7d3a68d28e53f77f873f5f5dfff4207b0cdb10e7ead73690d9a081f8321ba033",
+   "vertices": 211,
+   "triangles": 392
+  },
+  {
+   "id": "skirt",
+   "slot": "bottom",
+   "label": "Draped Skirt",
+   "file": "skirt.bin.gz",
+   "bytes": 138346,
+   "sha256": "5b7fb7229eec590256e480a2a98d075f40d7fdca14c3721f54d20ab4cdf5bf1f",
+   "vertices": 2992,
+   "triangles": 5848
+  },
+  {
+   "id": "tiered-skirt",
+   "slot": "bottom",
+   "label": "Tiered Skirt",
+   "file": "tiered-skirt.bin.gz",
+   "bytes": 289947,
+   "sha256": "89e351b6cf26db8c164677aa994fc85f54fcf4934afc564a5b4fbe6d0b4498f7",
+   "vertices": 6552,
+   "triangles": 12960
+  },
+  {
+   "id": "dress-shoes",
+   "slot": "shoes",
+   "label": "Dress Shoes",
+   "file": "dress-shoes.bin.gz",
+   "bytes": 63586,
+   "sha256": "a680e0e136b6430981643855e1ed98e7d11dff0faefb9193f57f3caef572e885",
+   "vertices": 1722,
+   "triangles": 3320
+  },
+  {
+   "id": "boots",
+   "slot": "shoes",
+   "label": "Boots",
+   "file": "boots.bin.gz",
+   "bytes": 78657,
+   "sha256": "7fd529bd494c8f2d29c0943783b00e587cbd2dfc865985652b26741fb0ff5d80",
+   "vertices": 2222,
+   "triangles": 4128
+  },
+  {
+   "id": "sneakers",
+   "slot": "shoes",
+   "label": "Sneakers",
+   "file": "sneakers.bin.gz",
+   "bytes": 59526,
+   "sha256": "fa6d72efac3cf484269af51c11ac7c7b7470d3c3595f66ceb39bb3806ea7c76f",
+   "vertices": 1594,
+   "triangles": 3064
+  },
+  {
+   "id": "flats",
+   "slot": "shoes",
+   "label": "Ballet Flats",
+   "file": "flats.bin.gz",
+   "bytes": 145423,
+   "sha256": "83fa50bf14a826a27f906738c78bc35d938dee43132ead099fb7a244fabef86d",
+   "vertices": 4558,
+   "triangles": 8960
+  },
+  {
+   "id": "hat",
+   "slot": "hat",
+   "label": "Fedora Hat",
+   "file": "hat.bin.gz",
+   "bytes": 21661,
+   "sha256": "ff96a2b19f25291ae8c059d5a0141c8b92a2b993e177e6108c9540c0eea35ef2",
+   "vertices": 634,
+   "triangles": 1244
+  },
+  {
+   "id": "short-clean",
+   "slot": "hair",
+   "label": "Short Clean",
+   "file": "short-clean.bin.gz",
+   "bytes": 66798,
+   "sha256": "9800ffed1dadecc46ea78410a7216005a40aa2e7a10b1ebb2084623e0d2d0db3",
+   "vertices": 1755,
+   "triangles": 3344
+  },
+  {
+   "id": "short-messy",
+   "slot": "hair",
+   "label": "Short Messy",
+   "file": "short-messy.bin.gz",
+   "bytes": 24355,
+   "sha256": "0acbc59503c2ef3743c0725ff5a7b431df76d81e888009de6373d49265c54112",
+   "vertices": 832,
+   "triangles": 1092
+  },
+  {
+   "id": "medium-clean",
+   "slot": "hair",
+   "label": "Shoulder-Length Clean",
+   "file": "medium-clean.bin.gz",
+   "bytes": 59691,
+   "sha256": "c7fd7ffb2234b67a9182076802ba4cd17a13aa28999932a9565a24f1efc0b11d",
+   "vertices": 1510,
+   "triangles": 2858
+  },
+  {
+   "id": "medium-messy",
+   "slot": "hair",
+   "label": "Shoulder-Length Messy",
+   "file": "medium-messy.bin.gz",
+   "bytes": 30342,
+   "sha256": "4853f5b198f5f9de421752648fa1019ad1c6d940a7722e0313a27f077d322b23",
+   "vertices": 968,
+   "triangles": 1284
+  },
+  {
+   "id": "long-clean",
+   "slot": "hair",
+   "label": "Long Clean",
+   "file": "long-clean.bin.gz",
+   "bytes": 127231,
+   "sha256": "90fc51ae6a11dade2cef9ff720ab0c6362c9a099334f18242ba83e58e309e84b",
+   "vertices": 3239,
+   "triangles": 4108
+  },
+  {
+   "id": "long-messy",
+   "slot": "hair",
+   "label": "Long Messy",
+   "file": "long-messy.bin.gz",
+   "bytes": 251338,
+   "sha256": "694a32c71b82bc198387744f9cc9189f9402cc7adefbf41843bc1422538a980f",
+   "vertices": 7548,
+   "triangles": 14688
+  },
+  {
+   "id": "ponytail-short",
+   "slot": "hair",
+   "label": "Short Ponytail",
+   "file": "ponytail-short.bin.gz",
+   "bytes": 135763,
+   "sha256": "870c131cb9d076db7b7129c6d657bf6bd6be8ce4cac44ca7cb9e0ff2901ab4f7",
+   "vertices": 3718,
+   "triangles": 5352
+  },
+  {
+   "id": "ponytail-long",
+   "slot": "hair",
+   "label": "Long Braid",
+   "file": "ponytail-long.bin.gz",
+   "bytes": 167724,
+   "sha256": "9c22c67b0fb2ccc4141a525d09703fcc22dfd12f6644a30b5b88e178fa4dcc88",
+   "vertices": 4493,
+   "triangles": 5518
+  }
+ ]
+}

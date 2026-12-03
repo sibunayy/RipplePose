@@ -19,7 +19,8 @@ import {
   type WardrobeColors,
   type WardrobeInstance,
   type WardrobeSelection,
-} from './wardrobe';
+  maskedBodyIndex,
+} from './mhWardrobe';
 import { MANNEQUIN_RIG, createMannequinInstance, loadMannequin, toBodyShape, type MannequinInstance } from './mannequinAsset';
 
 export interface CharacterRig {
@@ -204,15 +205,25 @@ export function Mannequin({ objectId }: { objectId: string }) {
     requestBody(objectId, bodyToInput(b), (r) => setShape(toBodyShape(shapeKey, r)));
   }, [objectId, engine, shapeKey, shape.key]);
   useEffect(() => () => cancelBody(objectId), [objectId]);
-  const wardrobeSlotsKey = `${clothing.top}|${clothing.bottom}|${clothing.outer}|${hair.style}|${wearables.hat ? 1 : 0}|${wearables.glasses ? 1 : 0}`;
+  const shoes = clothing.shoes ?? 'none';
+  const wardrobeSlotsKey = `${clothing.top}|${clothing.bottom}|${shoes}|${clothing.outer}|${hair.style}|${wearables.hat ? 1 : 0}|${wearables.glasses ? 1 : 0}`;
   const wardrobeColors: WardrobeColors = {
     clothing: clothing.color,
+    shoes: clothing.shoesColor ?? DEFAULT_CLOTHING.shoesColor!,
     hair: hair.color || DEFAULT_HAIR_COLOR,
     hat: wearables.hatColor ?? DEFAULT_WEARABLES.hatColor ?? '#363940',
     glasses: wearables.glassesColor ?? DEFAULT_WEARABLES.glassesColor ?? '#1f2228',
   };
   const wardrobeColorsRef = useRef<WardrobeColors>(wardrobeColors);
   wardrobeColorsRef.current = wardrobeColors;
+  const shapeRef = useRef(shape);
+  shapeRef.current = shape;
+  /** The body's complete triangle list; garments hide parts of it (MPFB delete groups). */
+  const fullIndexRef = useRef<{ inst: MannequinInstance; index: Uint32Array } | null>(null);
+  const maskBody = (i: MannequinInstance, hidden: ReadonlySet<number>) => {
+    if (fullIndexRef.current?.inst !== i) fullIndexRef.current = { inst: i, index: Uint32Array.from(i.mesh.geometry.index!.array) };
+    i.mesh.geometry.setIndex(new THREE.BufferAttribute(maskedBodyIndex(fullIndexRef.current.index, engine.topology.renderToMh, hidden), 1));
+  };
   const parentChainKey = useScene((s) => {
     const parts: string[] = [];
     let cur: SceneObject | undefined = s.doc.objects[objectId];
@@ -247,7 +258,7 @@ export function Mannequin({ objectId }: { objectId: string }) {
       rigMetricsRef.current = metrics;
       if (lastFittedInstRef.current !== inst || metrics.rebaked) {
         lastFittedInstRef.current = inst;
-        refitWardrobeInstance(wardrobeRef.current, inst.mesh, inst.bind.bakes[0]?.src.basePos);
+        refitWardrobeInstance(wardrobeRef.current, inst.mesh, { mhPositions: shape.mhPositions, bind: inst.bind });
       } else {
         syncWardrobeBindMatrix(wardrobeRef.current, inst.mesh);
       }
@@ -269,7 +280,9 @@ export function Mannequin({ objectId }: { objectId: string }) {
         disposeWardrobeGroup(prev.group);
         wardrobeRef.current = null;
       }
+      if (inst) maskBody(inst, new Set());
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [objectId, inst]);
 
   useEffect(() => {
@@ -277,6 +290,7 @@ export function Mannequin({ objectId }: { objectId: string }) {
     const selection: WardrobeSelection = {
       top: clothing.top,
       bottom: clothing.bottom,
+      shoes,
       outer: clothing.outer,
       hair: hair.style,
       hat: wearables.hat,
@@ -290,6 +304,7 @@ export function Mannequin({ objectId }: { objectId: string }) {
         disposeWardrobeGroup(prev.group);
         wardrobeRef.current = null;
       }
+      maskBody(inst, new Set());
       const entry = registry.get(objectId);
       if (entry && entry.skeleton === inst.skeleton) {
         entry.meshes = [inst.mesh];
@@ -299,15 +314,9 @@ export function Mannequin({ objectId }: { objectId: string }) {
     }
 
     let cancelled = false;
-    const basePos = inst.bind.bakes[0]?.src.basePos;
+    const ctx = () => ({ mhPositions: shapeRef.current.mhPositions, bind: inst.bind });
 
-    void buildWardrobeInstance(
-      inst.mesh,
-      selection,
-      wardrobeColorsRef.current,
-      objectId,
-      basePos,
-    )
+    void buildWardrobeInstance(inst.mesh, selection, wardrobeColorsRef.current, ctx(), objectId)
       .then((built) => {
         if (cancelled) {
           disposeWardrobeGroup(built.group);
@@ -315,7 +324,7 @@ export function Mannequin({ objectId }: { objectId: string }) {
         }
         try {
           updateWardrobeColors(built, wardrobeColorsRef.current);
-          refitWardrobeInstance(built, inst.mesh, basePos);
+          refitWardrobeInstance(built, inst.mesh, ctx());
         } catch {
           disposeWardrobeGroup(built.group);
           return;
@@ -331,6 +340,7 @@ export function Mannequin({ objectId }: { objectId: string }) {
         built.group.scale.copy(inst.mesh.scale);
         parent.add(built.group);
         wardrobeRef.current = built;
+        maskBody(inst, built.hidden);
         lastFittedInstRef.current = inst;
         const entry = registry.get(objectId);
         if (entry && entry.skeleton === inst.skeleton) {

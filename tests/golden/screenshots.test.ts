@@ -66,9 +66,145 @@ window.draw = (mpfb, ours, index, caption) => {
   document.getElementById('cap').textContent = caption + ' — worst vertex difference ' + worst.toFixed(3) + ' mm (tolerance 0.1 mm)';
   return worst;
 };
+// Phase 4: [{mpfb, ours, index, color, tol}] — the body (color null) plus garments, side by side
+window.drawParts = (parts, caption) => {
+  const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+  r.setPixelRatio(2); r.setSize(900, 700); document.body.appendChild(r.domElement);
+  const scene = new THREE.Scene();
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x444444, 1.6));
+  const sun = new THREE.DirectionalLight(0xffffff, 1.8); sun.position.set(1, 2, 3); scene.add(sun);
+  let worst = 0; let top = 0;
+  for (const p of parts) {
+    const base = new THREE.Color(p.color ?? 0xb8b3ad);
+    for (const [pos, x, tint] of [[p.mpfb, -0.62, false], [p.ours, 0.62, true]]) {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.setIndex(p.index);
+      g.computeVertexNormals();
+      const col = [];
+      for (let i = 0; i < pos.length; i += 3) {
+        let t = 0;
+        if (tint) {
+          const d = Math.hypot(p.ours[i] - p.mpfb[i], p.ours[i + 1] - p.mpfb[i + 1], p.ours[i + 2] - p.mpfb[i + 2]) * 1000;
+          worst = Math.max(worst, d); t = Math.min(1, d / p.tol);
+        }
+        top = Math.max(top, pos[i + 1]);
+        col.push(base.r + (0.9 - base.r) * t, base.g * (1 - t) + 0.1 * t, base.b * (1 - t) + 0.1 * t);
+      }
+      g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+      const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, side: THREE.DoubleSide }));
+      m.position.x = x; scene.add(m);
+    }
+  }
+  scene.background = new THREE.Color(0x1d1e21);
+  const cam = new THREE.PerspectiveCamera(30, 900 / 700, 0.1, 50);
+  const h = Math.max(top, 1.0);
+  cam.position.set(0, h * 0.55, h * 3.4); cam.lookAt(0, h * 0.5, 0);
+  r.render(scene, cam);
+  document.getElementById('cap').textContent = caption + ' — worst garment vertex difference ' + worst.toFixed(3) + ' mm (tolerance 0.5 mm)';
+  return worst;
+};
 </script></body></html>`;
 
-describe.skipIf(!out || !dir)('phase report screenshots (needs MH_PACK_DIR, MH_SCREENSHOTS)', () => {
+const OUTFITS: Record<string, string[]> = {
+  neutral: ['tee', 'pants', 'sneakers', 'short-clean'],
+  'gender-0': ['tank', 'tiered-skirt', 'flats', 'long-clean'],
+  'gender-1': ['polo', 'cargo', 'boots', 'short-messy'],
+  'age-0': ['tee', 'shorts', 'sneakers', 'medium-messy'],
+  'x-old-female-maxweight-minmuscle': ['sweater', 'skirt', 'flats', 'ponytail-long'],
+  'x-male-maxheight-maxmuscle-maxweight': ['jacket', 'pants', 'dress-shoes', 'hat'],
+};
+const COLORS: Record<string, number> = { top: 0x4a6fa5, bottom: 0x3b3f4a, shoes: 0x5a3b2a, hair: 0x3a2a1e, hat: 0x6b5a45 };
+
+describe.skipIf(!out || !dir || process.env.MH_SCREENSHOT_SET !== 'phase4')('phase 4 report screenshots (needs MH_PACK_DIR, MH_SCREENSHOTS)', () => {
+  it('renders MPFB vs RipplePose clothes on 6 bodies', async () => {
+    const { gunzipSync } = await import('node:zlib');
+    const { parseGarment } = await import('../../src/makehuman/garment');
+    const { fitProxy } = await import('../../src/makehuman/proxy');
+    const { calculateTargetStack } = await import('../../src/makehuman/macro');
+    const { TargetEngine } = await import('../../src/makehuman/targets');
+    const { parseBase, parseTarget, targetPath } = await import('../../src/makehuman/pack');
+    const { FIXTURE_DIR } = await import('./lib');
+    const require = createRequire(import.meta.url);
+    const { chromium } = require('playwright') as typeof import('playwright');
+    const three = readFileSync('node_modules/three/build/three.module.js');
+    const threeCore = readFileSync('node_modules/three/build/three.core.js');
+    mkdirSync(out!, { recursive: true });
+    const ab = (b: Buffer) => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer;
+    const meta = JSON.parse(gunzipSync(readFileSync(join(FIXTURE_DIR, 'clothes', 'clothes.json.gz'))).toString('utf8')) as {
+      bodies: { name: string; macro: Record<string, unknown>; file: string }[];
+      items: { id: string; vertices: number }[];
+    };
+    const garments = new Map(meta.items.map((it) => [it.id, parseGarment(ab(gunzipSync(readFileSync(`public/models/wardrobe/${it.id}.bin.gz`))))]));
+    const engine = new TargetEngine(parseBase(ab(readFileSync(join(dir!, 'base.bin')))), async (name) => parseTarget(ab(gunzipSync(readFileSync(join(dir!, targetPath(name)))))));
+    const core = makeCore(dir!);
+    const t = core.topology;
+    const manifest = readManifest();
+    const browser = await chromium.launch();
+    try {
+      for (const [bodyName, outfit] of Object.entries(OUTFITS)) {
+        const body = meta.bodies.find((b) => b.name === bodyName)!;
+        await engine.apply(calculateTargetStack(body.macro as unknown as MacroInfo));
+        const ours = engine.positions();
+        const mpfbAll = new Float32Array(ab(gunzipSync(readFileSync(join(FIXTURE_DIR, 'clothes', body.file)))));
+        const c = manifest.cases.find((x) => x.name === bodyName)!;
+        const fx = loadGroundedFixture(c, manifest.boneOrder.length);
+        // body: render triangles over hm08 vertices, minus those the outfit hides
+        const hidden = new Set<number>();
+        for (const id of outfit) for (const v of garments.get(id)!.deleteVerts) hidden.add(v);
+        const index: number[] = [];
+        for (let i = 0; i < t.index.length; i += 3) {
+          const tri = [t.renderToMh[t.index[i]!]!, t.renderToMh[t.index[i + 1]!]!, t.renderToMh[t.index[i + 2]!]!];
+          if (tri.some((v) => hidden.has(v) || v >= 13380)) continue;
+          index.push(...tri);
+        }
+        const dy = c.lowestBodyY;
+        const lift = (a: ArrayLike<number>) => Array.from(a, (v, i) => (i % 3 === 1 ? v - dy : v));
+        const parts: { mpfb: number[]; ours: number[]; index: number[]; color: number | null; tol: number }[] = [
+          { mpfb: Array.from(fx.vertices), ours: lift(ours), index, color: null, tol: 0.1 },
+        ];
+        let o = 0;
+        const offsets = new Map<string, number>();
+        for (const it of meta.items) {
+          offsets.set(it.id, o);
+          o += it.vertices * 3;
+        }
+        for (const id of outfit) {
+          const g = garments.get(id)!;
+          const start = offsets.get(id)!;
+          parts.push({
+            mpfb: lift(mpfbAll.subarray(start, start + g.vertexCount * 3)),
+            ours: lift(fitProxy(g, ours)),
+            index: Array.from(g.index),
+            color: COLORS[g.header.slot] ?? 0x888888,
+            tol: 0.5,
+          });
+        }
+        const page = await browser.newPage({ viewport: { width: 900, height: 700 }, deviceScaleFactor: 2 });
+        await page.route('http://render.local/**', (route) => {
+          const u = route.request().url();
+          if (u.endsWith('/three.module.js')) return route.fulfill({ body: three, contentType: 'text/javascript' });
+          if (u.endsWith('/three.core.js')) return route.fulfill({ body: threeCore, contentType: 'text/javascript' });
+          return route.fulfill({ body: PAGE, contentType: 'text/html' });
+        });
+        await page.goto('http://render.local/index.html');
+        await page.waitForFunction(() => 'drawParts' in window);
+        const caption = `${bodyName}: ${outfit.join(', ')}`;
+        const worst = await page.evaluate(
+          ([p, cap]) => (window as unknown as { drawParts: (...x: unknown[]) => number }).drawParts(p, cap),
+          [parts, caption] as const,
+        );
+        await page.screenshot({ path: join(out!, `${bodyName}.png`) });
+        writeFileSync(join(out!, `${bodyName}.txt`), `${worst.toFixed(4)} mm\n`);
+        await page.close();
+      }
+    } finally {
+      await browser.close();
+    }
+  }, 300_000);
+});
+
+describe.skipIf(!out || !dir || process.env.MH_SCREENSHOT_SET === 'phase4')('phase report screenshots (needs MH_PACK_DIR, MH_SCREENSHOTS)', () => {
   it('renders MPFB vs RipplePose for 6 bodies (MH_SCREENSHOT_SET=phase3 for detail sliders)', async () => {
     const require = createRequire(import.meta.url);
     const { chromium } = require('playwright') as typeof import('playwright');

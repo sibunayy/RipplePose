@@ -30,6 +30,8 @@ export interface BodyResult {
   /** render vertices, metres, Y up, +Z front, feet on the ground */
   positions: Float32Array;
   normals: Float32Array;
+  /** all 19,158 hm08 vertices (helpers too), same frame: garments are fitted to these (proxy.ts) */
+  mhPositions: Float32Array;
   /** per bone in `boneOrder`: head xyz */
   heads: Float32Array;
   /** per bone in `boneOrder`: tail xyz */
@@ -88,7 +90,7 @@ export class EngineCore {
       matrices.set(b.matrix, i * 16);
     });
     const engineMs = now() - t0;
-    return { positions, normals, heads, tails, matrices, engineMs, stackSize: stack.length, stats: this.targets.stats() };
+    return { positions, normals, mhPositions: full.slice(), heads, tails, matrices, engineMs, stackSize: stack.length, stats: this.targets.stats() };
   }
 
   /** Warm the cache with the targets each main slider would need one small step either way. */

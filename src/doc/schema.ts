@@ -23,6 +23,7 @@ import type {
   CharacterObject,
   ClothingBottom,
   ClothingConfig,
+  ClothingShoes,
   ClothingOuter,
   ClothingTop,
   CustomCharacterAssetRef,
@@ -67,6 +68,7 @@ import {
   CLOTHING_BOTTOMS,
   CLOTHING_OUTERS,
   CLOTHING_TOPS,
+  CLOTHING_SHOES,
   ENVIRONMENT_IDS,
   FRAME_PRESET_IDS,
   HAIR_STYLES,
@@ -236,6 +238,7 @@ const RIG_SOURCE_SET = new Set<string>(RIG_SOURCE_KINDS);
 const CLOTHING_TOP_SET = new Set<string>(CLOTHING_TOPS);
 const CLOTHING_BOTTOM_SET = new Set<string>(CLOTHING_BOTTOMS);
 const CLOTHING_OUTER_SET = new Set<string>(CLOTHING_OUTERS);
+const CLOTHING_SHOES_SET = new Set<string>(CLOTHING_SHOES);
 const HAIR_STYLE_SET = new Set<string>(HAIR_STYLES);
 const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 
@@ -615,6 +618,8 @@ function parseClothing(raw: unknown): ClothingConfig {
         ? (c.outer as ClothingOuter)
         : DEFAULT_CLOTHING.outer,
     color: parseHexColor(c.color, DEFAULT_CLOTHING.color),
+    shoes: typeof c.shoes === 'string' && CLOTHING_SHOES_SET.has(c.shoes) ? (c.shoes as ClothingShoes) : DEFAULT_CLOTHING.shoes,
+    shoesColor: parseHexColor(c.shoesColor, DEFAULT_CLOTHING.shoesColor!),
   };
 }
 

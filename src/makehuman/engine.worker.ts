@@ -60,7 +60,7 @@ async function body(id: number, input: BodyInput): Promise<void> {
   const r = await core.compute(input);
   reply(
     { type: 'body', id, result: { ...r, bytesFetched: loader?.bytesFetched ?? 0 } },
-    [r.positions.buffer, r.normals.buffer, r.heads.buffer, r.tails.buffer, r.matrices.buffer],
+    [r.positions.buffer, r.normals.buffer, r.mhPositions.buffer, r.heads.buffer, r.tails.buffer, r.matrices.buffer],
   );
   core.prefetchNeighbours(input);
 }

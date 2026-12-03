@@ -25,3 +25,10 @@ Regenerate **only** when the MPFB pin changes or cases are added: use the manual
 "Regenerate golden fixtures", then review the artifact and copy it in. Tolerances live in
 `tests/golden/lib.ts` (vertices 0.1 mm, joints 0.5 mm, roll 0.5°, garments 0.5 mm, poses 0.5°). If a test
 can't pass, do not loosen them; describe the case in the phase report.
+
+## Clothes fixtures (Phase 4)
+
+`GOLDEN_CLOTHES=<work>/assets` (packs from `node scripts/mh-clothes/fetch.ts <work>`) fits every
+item of `scripts/mh-clothes/wardrobe.json` with MPFB's own `HumanService.add_mhclo_asset` on 10
+bodies and writes `clothes-<body>.f32.gz` + `clothes.json` (gzip it to `clothes.json.gz`) for
+`tests/golden/fixtures/clothes/`. The workflow does all of this.

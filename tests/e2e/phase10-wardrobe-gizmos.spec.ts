@@ -20,7 +20,7 @@ async function boot(page: Page, size?: { width: number; height: number }) {
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('requestfailed', (req) => failedRequests.push(`${req.method()} ${req.url()} (${req.failure()?.errorText ?? 'failed'})`));
   page.on('response', (res) => {
-    if (res.url().toLowerCase().includes('.glb')) {
+    if (res.url().toLowerCase().includes('.glb') || res.url().includes('/wardrobe/')) {
       glbs.push({ url: res.url(), status: res.status() });
     }
   });
@@ -67,7 +67,7 @@ test('QOL-9: default hair is enabled and hair presets & swatches load GLBs clean
   await expect
     .poll(() => page.evaluate(() => window.__ripple!.getCharacter('char-1')!.hair?.style))
     .toBe('ponytail-long');
-  await expect.poll(() => glbs.some((g) => g.url.includes('/hair/ponytail-long.glb') && g.status === 200)).toBe(true);
+  await expect.poll(() => glbs.some((g) => g.url.includes('/wardrobe/ponytail-long.bin.gz') && g.status === 200)).toBe(true);
 
   const longMessy = page.getByTestId('hair-style-long-messy');
   await longMessy.scrollIntoViewIfNeeded();
@@ -75,7 +75,7 @@ test('QOL-9: default hair is enabled and hair presets & swatches load GLBs clean
   await expect
     .poll(() => page.evaluate(() => window.__ripple!.getCharacter('char-1')!.hair?.style))
     .toBe('long-messy');
-  await expect.poll(() => glbs.some((g) => g.url.includes('/hair/long-messy.glb') && g.status === 200)).toBe(true);
+  await expect.poll(() => glbs.some((g) => g.url.includes('/wardrobe/long-messy.bin.gz') && g.status === 200)).toBe(true);
 
   const color1 = page.getByTestId('hair-color-1');
   await color1.scrollIntoViewIfNeeded();
@@ -109,8 +109,8 @@ test('QOL-10: draped CC0 clothing presets, wearables, and Glasses/Hat removed fr
   await expect
     .poll(() => page.evaluate(() => window.__ripple!.getCharacter('char-1')!.clothing))
     .toMatchObject({ top: 'sweater', bottom: 'pants', outer: 'none' });
-  await expect.poll(() => glbs.some((g) => g.url.includes('/clothing/sweater.glb') && g.status === 200)).toBe(true);
-  await expect.poll(() => glbs.some((g) => g.url.includes('/clothing/pants.glb') && g.status === 200)).toBe(true);
+  await expect.poll(() => glbs.some((g) => g.url.includes('/wardrobe/sweater.bin.gz') && g.status === 200)).toBe(true);
+  await expect.poll(() => glbs.some((g) => g.url.includes('/wardrobe/pants.bin.gz') && g.status === 200)).toBe(true);
 
   // Jacket preset
   const jacketBtn = page.getByTestId('clothing-preset-jacket');
@@ -119,7 +119,7 @@ test('QOL-10: draped CC0 clothing presets, wearables, and Glasses/Hat removed fr
   await expect
     .poll(() => page.evaluate(() => window.__ripple!.getCharacter('char-1')!.clothing))
     .toMatchObject({ top: 'jacket', bottom: 'pants', outer: 'none' });
-  await expect.poll(() => glbs.some((g) => g.url.includes('/clothing/jacket.glb') && g.status === 200)).toBe(true);
+  await expect.poll(() => glbs.some((g) => g.url.includes('/wardrobe/jacket.bin.gz') && g.status === 200)).toBe(true);
 
   // Skirt preset + swatch check
   const skirtBtn = page.getByTestId('clothing-preset-skirt');
@@ -128,7 +128,7 @@ test('QOL-10: draped CC0 clothing presets, wearables, and Glasses/Hat removed fr
   await expect
     .poll(() => page.evaluate(() => window.__ripple!.getCharacter('char-1')!.clothing))
     .toMatchObject({ top: 'tee', bottom: 'skirt', outer: 'none' });
-  await expect.poll(() => glbs.some((g) => g.url.includes('/clothing/skirt.glb') && g.status === 200)).toBe(true);
+  await expect.poll(() => glbs.some((g) => g.url.includes('/wardrobe/skirt.bin.gz') && g.status === 200)).toBe(true);
   const swatch2 = page.getByTestId('clothing-color-2');
   await swatch2.scrollIntoViewIfNeeded();
   await swatch2.click();
@@ -149,7 +149,7 @@ test('QOL-10: draped CC0 clothing presets, wearables, and Glasses/Hat removed fr
   await hatBtn.click();
   await expect(hatBtn).toHaveAttribute('aria-pressed', 'true');
   await expect.poll(() => page.evaluate(() => window.__ripple!.getCharacter('char-1')!.wearables?.hat)).toBe(true);
-  await expect.poll(() => glbs.some((g) => g.url.includes('/clothing/hat.glb') && g.status === 200)).toBe(true);
+  await expect.poll(() => glbs.some((g) => g.url.includes('/wardrobe/hat.bin.gz') && g.status === 200)).toBe(true);
 
   // Confirm Glasses & Hat are no longer in the Scene → Add → Props picker.
   await openSceneAdd(page, 'props');

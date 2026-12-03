@@ -35,6 +35,7 @@ import { parseSceneDoc } from '../../src/doc/schema';
 import {
   characterIn,
   CLOTHING_BOTTOMS,
+  CLOTHING_SHOES,
   CLOTHING_TOPS,
   HAIR_STYLES,
   type ClothingConfig,
@@ -179,6 +180,8 @@ describe('wardrobe schema, defaults & hair QOL-9/QOL-10', () => {
       bottom: 'none',
       outer: 'none',
       color: '#4d5563',
+      shoes: 'none',
+      shoesColor: '#2e2a27',
     });
     expect(DEFAULT_WEARABLES).toEqual({
       glasses: false,
@@ -290,6 +293,8 @@ describe('wardrobe schema, defaults & hair QOL-9/QOL-10', () => {
         bottom: 'pants',
         outer: 'cape',
         color: '#9c5642',
+        shoes: 'none',
+        shoesColor: '#2e2a27',
       });
       expect(validRes.doc.objects['char-1'].hair).toEqual({
         style: 'ponytail-long',
@@ -373,40 +378,30 @@ describe('setHairAction & setWearablesAction (undoable store transactions)', () 
   });
 });
 
-describe('wardrobe.manifest.json alignment with schema & runtime', () => {
-  it('ships all 15 CC0 MakeHuman GLBs matching every clothing top/bottom, hat, and hair style', () => {
-    const manifestPath = path.resolve(process.cwd(), 'public/models/wardrobe.manifest.json');
-    const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8')) as {
-      items: Array<{ id: string; category: string; path: string; vertices: number; triangles: number }>;
+describe('MakeHuman wardrobe (public/models/wardrobe) alignment with schema', () => {
+  it('ships one fitted MakeHuman item for every top, bottom, shoe, hat and hair style', () => {
+    const dir = path.resolve(process.cwd(), 'public/models/wardrobe');
+    const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'wardrobe.json'), 'utf8')) as {
+      items: Array<{ id: string; slot: string; file: string; vertices: number; triangles: number }>;
     };
-
-    expect(manifest.items).toHaveLength(15);
-    const byId = new Map(manifest.items.map((i) => [`${i.category}/${i.id}`, i]));
-
-    for (const id of WARDROBE_CLOTHING_IDS) {
-      const item = byId.get(`clothing/${id}`);
-      expect(item, `missing clothing/${id} in manifest`).toBeDefined();
-      expect(fs.existsSync(path.resolve(process.cwd(), 'public', item!.path))).toBe(true);
-      expect(item!.vertices).toBeGreaterThan(0);
-      expect(item!.triangles).toBeGreaterThan(0);
-    }
-
-    for (const id of WARDROBE_HAIR_IDS) {
-      const item = byId.get(`hair/${id}`);
-      expect(item, `missing hair/${id} in manifest`).toBeDefined();
-      expect(fs.existsSync(path.resolve(process.cwd(), 'public', item!.path))).toBe(true);
-      expect(item!.vertices).toBeGreaterThan(0);
-      expect(item!.triangles).toBeGreaterThan(0);
-    }
-
-    for (const top of CLOTHING_TOPS) {
-      if (top !== 'none') expect(byId.has(`clothing/${top}`)).toBe(true);
-    }
-    for (const bottom of CLOTHING_BOTTOMS) {
-      if (bottom !== 'none') expect(byId.has(`clothing/${bottom}`)).toBe(true);
-    }
-    for (const style of HAIR_STYLES) {
-      if (style !== 'none') expect(byId.has(`hair/${style}`)).toBe(true);
+    const byId = new Map(manifest.items.map((i) => [i.id, i]));
+    const want: [string, readonly string[]][] = [
+      ['top', CLOTHING_TOPS],
+      ['bottom', CLOTHING_BOTTOMS],
+      ['shoes', CLOTHING_SHOES],
+      ['hair', HAIR_STYLES],
+      ['hat', ['hat']],
+    ];
+    for (const [slot, ids] of want) {
+      for (const id of ids) {
+        if (id === 'none') continue;
+        const item = byId.get(id);
+        expect(item, `missing ${id}`).toBeDefined();
+        expect(item!.slot).toBe(slot);
+        expect(fs.existsSync(path.join(dir, item!.file))).toBe(true);
+        expect(item!.vertices).toBeGreaterThan(0);
+        expect(item!.triangles).toBeGreaterThan(0);
+      }
     }
   });
 });

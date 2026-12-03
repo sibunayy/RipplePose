@@ -51,3 +51,33 @@ RipplePose is free software, released under the **GNU General Public License v3.
 | Prop `public/models/props/table.glb` — *Furniture Kit* (`furniture/table.glb`) | https://github.com/shorepine/kenney/blob/main/3d/furniture/table.glb (https://kenney.nl/) | Kenney | CC0 1.0 Universal | Studio / dining table prop (110 tris, meshopt compressed, matte studio clay) |
 | Prop `public/models/props/stool.glb` — *Furniture Kit* (`furniture/stoolBar.glb`) | https://github.com/shorepine/kenney/blob/main/3d/furniture/stoolBar.glb (https://kenney.nl/) | Kenney | CC0 1.0 Universal | Studio stool prop (170 tris, meshopt compressed, matte studio clay) |
 | Prop `public/models/props/bench.glb` — *Holiday Kit* (`holiday/bench.glb`) | https://github.com/shorepine/kenney/blob/main/3d/holiday/bench.glb (https://kenney.nl/) | Kenney | CC0 1.0 Universal | Park / studio bench prop (160 tris, meshopt compressed, matte studio clay) |
+
+## MakeHuman wardrobe (Phase 4)
+
+Clothes, shoes, hat and hair are MakeHuman community assets, fitted at runtime by the MPFB port (src/makehuman/proxy.ts). Built by `scripts/mh-clothes/build.ts` from the pinned packs in `scripts/mh-clothes/wardrobe.json` (sha256-checked); an item is used only if its pack listing and its own file both say CC0.
+
+| Asset | Source | Author | Licence | Used as |
+| --- | --- | --- | --- | --- |
+| `public/models/wardrobe/tee.bin.gz` — `T-shirt_basic_tucked` (Shirts 01) | https://files.makehumancommunity.org/asset_packs/shirts01/shirts01_cc0.zip | MRT | CC0 1.0 Universal | Casual Tee (top) |
+| `public/models/wardrobe/sweater.bin.gz` — `Sweater_Fisherman` (Shirts 01) | https://files.makehumancommunity.org/asset_packs/shirts01/shirts01_cc0.zip | MRT | CC0 1.0 Universal | Fisherman Sweater (top) |
+| `public/models/wardrobe/jacket.bin.gz` — `Jacket_Tie_Pants` (Suits 01) | https://files.makehumancommunity.org/asset_packs/suits01/suits01_cc0.zip | MRT | CC0 1.0 Universal | Tailored Jacket (top) |
+| `public/models/wardrobe/polo.bin.gz` — `Polo t-shirt` (Shirts 01) | https://files.makehumancommunity.org/asset_packs/shirts01/shirts01_cc0.zip | namuhekam | CC0 1.0 Universal | Polo Shirt (top) |
+| `public/models/wardrobe/tank.bin.gz` — `Tank_Keyhole_Neck` (Shirts 01) | https://files.makehumancommunity.org/asset_packs/shirts01/shirts01_cc0.zip | MRT | CC0 1.0 Universal | Tank Top (top) |
+| `public/models/wardrobe/shorts.bin.gz` — `jean_shorts` (Pants 01) | https://files.makehumancommunity.org/asset_packs/pants01/pants01_cc0.zip | Cortu | CC0 1.0 Universal | Denim Shorts (bottom) |
+| `public/models/wardrobe/pants.bin.gz` — `Pants_Wool` (Pants 01) | https://files.makehumancommunity.org/asset_packs/pants01/pants01_cc0.zip | MRT | CC0 1.0 Universal | Tailored Pants (bottom) |
+| `public/models/wardrobe/cargo.bin.gz` — `cargo_pants` (Pants 01) | https://files.makehumancommunity.org/asset_packs/pants01/pants01_cc0.zip | Cortu | CC0 1.0 Universal | Cargo Pants (bottom) |
+| `public/models/wardrobe/skirt.bin.gz` — `Skirt_Full_Long` (Skirts 01) | https://files.makehumancommunity.org/asset_packs/skirts01/skirts01_cc0.zip | MRT | CC0 1.0 Universal | Draped Skirt (bottom) |
+| `public/models/wardrobe/tiered-skirt.bin.gz` — `Tier_Skirt` (Skirts 01) | https://files.makehumancommunity.org/asset_packs/skirts01/skirts01_cc0.zip | MRT | CC0 1.0 Universal | Tiered Skirt (bottom) |
+| `public/models/wardrobe/dress-shoes.bin.gz` — `shoes01` (MakeHuman system assets) | https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip | MakeHuman Project | CC0 1.0 Universal | Dress Shoes (shoes) |
+| `public/models/wardrobe/boots.bin.gz` — `shoes03` (MakeHuman system assets) | https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip | MakeHuman Project | CC0 1.0 Universal | Boots (shoes) |
+| `public/models/wardrobe/sneakers.bin.gz` — `shoes06` (MakeHuman system assets) | https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip | MakeHuman Project | CC0 1.0 Universal | Sneakers (shoes) |
+| `public/models/wardrobe/flats.bin.gz` — `Flats_ballet` (Shoes 01) | https://files.makehumancommunity.org/asset_packs/shoes01/shoes01_cc0.zip | MRT | CC0 1.0 Universal | Ballet Flats (shoes) |
+| `public/models/wardrobe/hat.bin.gz` — `fedora` (MakeHuman system assets) | https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip | MakeHuman Project | CC0 1.0 Universal | Fedora Hat (hat) |
+| `public/models/wardrobe/short-clean.bin.gz` — `short02` (MakeHuman system assets) | https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip | MakeHuman Project | CC0 1.0 Universal | Short Clean (hair) |
+| `public/models/wardrobe/short-messy.bin.gz` — `short_messy` (Hair 01) | https://files.makehumancommunity.org/asset_packs/hair01/hair01_cc0.zip | Cortu | CC0 1.0 Universal | Short Messy (hair) |
+| `public/models/wardrobe/medium-clean.bin.gz` — `Bob_Blunt` (Hair 01) | https://files.makehumancommunity.org/asset_packs/hair01/hair01_cc0.zip | MRT | CC0 1.0 Universal | Shoulder-Length Clean (hair) |
+| `public/models/wardrobe/medium-messy.bin.gz` — `shaggy_green` (Hair 01) | https://files.makehumancommunity.org/asset_packs/hair01/hair01_cc0.zip | Cortu | CC0 1.0 Universal | Shoulder-Length Messy (hair) |
+| `public/models/wardrobe/long-clean.bin.gz` — `long01` (MakeHuman system assets) | https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip | MakeHuman Project | CC0 1.0 Universal | Long Clean (hair) |
+| `public/models/wardrobe/long-messy.bin.gz` — `hair_06` (Hair 01) | https://files.makehumancommunity.org/asset_packs/hair01/hair01_cc0.zip | culturalibre | CC0 1.0 Universal | Long Messy (hair) |
+| `public/models/wardrobe/ponytail-short.bin.gz` — `ponytail01` (MakeHuman system assets) | https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip | MakeHuman Project | CC0 1.0 Universal | Short Ponytail (hair) |
+| `public/models/wardrobe/ponytail-long.bin.gz` — `Braid01` (MakeHuman system assets) | https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip | MakeHuman Project | CC0 1.0 Universal | Long Braid (hair) |

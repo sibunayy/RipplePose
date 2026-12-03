@@ -268,3 +268,50 @@ Comparison pictures: `docs/images/makehuman-phase3/` (`MH_SCREENSHOT_SET=phase3`
 5. Type "ear" in the search box: every ear slider appears, from any part.
 6. Tick **Changed only**: just the sliders you moved are listed. Tap **Reset these**, then two-finger tap to undo.
 7. Double-tap a slider's name: it goes back to 0.
+
+## 13. Phase 4 report — clothes, shoes and hair
+
+### Done
+- **Runtime fitting, ported from MPFB** (`src/makehuman/proxy.ts`, port of `services/clothesservice.py`): `fit_clothes_to_human` (121-258: each garment vertex = its 3 body vertices mixed by its weights + its offset scaled by the body's size along each axis), `_conservative_mask` + `update_delete_group` (260-350: the body faces a garment hides), and `interpolate_weights` (426-522: the garment's bone weights). `.mhclo` reading is `src/makehuman/mhclo.ts` (port of `entities/clothes/mhclo.py` 41-180). Offsets stay in MakeHuman's Y-up frame, the same arithmetic as MPFB's axis swap.
+- **The wardrobe is rebuilt from MakeHuman's CC0 packs** (`scripts/mh-clothes/build.ts` + `wardrobe.json`, pinned pack URLs with sha256): **23 items** — tops: tee, sweater, jacket, polo (new), tank (new); bottoms: shorts, pants, cargo (new), long skirt, tiered skirt (new); **shoes (new slot)**: sneakers, dress shoes, boots, ballet flats; fedora hat; 8 hairstyles. Each item is a small file (`public/models/wardrobe/<id>.bin.gz`, 9-460 KB, 2.5 MB in all, precached for offline use) holding MPFB's fitting data, triangles, the body vertices it hides and its bone weights.
+- **Licence gate:** an item is used only if its pack listing *and* its own file say CC0. The old "Long Messy" hair (`o4saken_long01`) says CC BY 4.0 inside its file, so it was replaced by culturalibre's `hair_06` (CC0). Every item is listed in `CREDITS.md`.
+- **In the app** (`src/character/mhWardrobe.ts`): the garments are fitted to the live body whenever its shape changes (the worker now also returns the full 19,158-vertex MakeHuman mesh), given the body's style proportions (`bakeLikeBody`), and skinned to the same skeleton, so they follow every pose and every body slider. Body faces under a garment are hidden like MPFB's mask modifier. Layers use MakeHuman's `z_depth` order. The old nearest-vertex binding and clearance hacks are no longer used for clothes (the code is deleted in Phase 7); the cape and glasses are still RipplePose's own.
+- **UI:** Style → Clothes gains Polo, Tank, Cargo, Tiered Skirt and a **Shoes** row (Barefoot / Sneakers / Dress / Boots / Flats) with 4 shoe colours. Clothing presets keep your shoes. Saved scenes without shoes open barefoot (no schema change: `shoes` is optional).
+
+### Golden results (tolerances unchanged)
+MPFB itself fitted all 23 items on 10 bodies (`GOLDEN_CLOTHES=<assets> make_golden.py`, `HumanService.add_mhclo_asset`; fixtures in `tests/golden/fixtures/clothes/`, 6.8 MB). `tests/golden/clothes.test.ts`:
+
+| Check | Cases | Worst | Tolerance |
+| --- | --- | --- | --- |
+| Garment vertices (our fit on our body vs MPFB's fit on MPFB's body) | 23 items × 10 bodies | 0.183 mm (`age-0`, medium-clean hair) | 0.5 mm |
+| Hidden body vertices | 23 items | identical | exact |
+| Bone weights | 23 items | 5.4e-7 | |
+
+Fitted on MPFB's own body our fit matches to 0.001 mm; the 0.18 mm is the body's own 0.03 mm difference amplified by a few hair rows whose fitting weights extrapolate (up to ±6.6), as in MPFB.
+
+Comparison pictures (garments tinted red at 0.5 mm): `docs/images/makehuman-phase4/` — neutral (tee, pants, sneakers, short hair) 0.142 mm; female (tank, tiered skirt, flats, long hair) 0.004 mm; male (polo, cargo, boots, short messy) 0.016 mm; child (tee, shorts, sneakers) 0.003 mm; old heavy female (sweater, skirt, flats, braid) 0.052 mm; tall muscular heavy male (jacket, pants, dress shoes, fedora) 0.005 mm. Made with `MH_SCREENSHOT_SET=phase4` and `tests/golden/screenshots.test.ts`.
+
+### Poke-through in 20 library poses
+- **Rendered check:** 4 outfits × 20 library poses from every category (`WARDROBE_SHOTS=<dir> WARDROBE_POSES=… npx playwright test makehuman-wardrobe -g "pose sheet"`). **No skin shows through any garment** in the 80 renders. The one visible problem: the **long jacket** (Suits 01's coat reaches the floor) is pierced by the legs in kicks and wide strides, and long skirts do the same in the widest poses. That is garment against limb, which needs cloth simulation; MPFB doesn't have it either.
+- **Measured** (`tests/golden/pokethrough.test.ts`, 5 outfits × the same 20 poses): how much further posing pushes each garment vertex into the skin under it than at rest. Most items stay within a few mm; the largest numbers are skirts against legs (up to 81 mm, slide tackle) and fabric sliding over bending joints (hips while sitting, 40-46 mm on the pants measure, which the renders show as creasing, not skin). The test guards against this getting worse (budget 90 mm); it is not a "zero" claim.
+
+### Performance (this container)
+| Budget | Result |
+| --- | --- |
+| Fit one garment to a new body | 0.003-0.12 ms (jacket, 9,980 vertices, is the largest) |
+| Read one garment file | 0.02-0.4 ms after download |
+| Download | 9-460 KB per item, once (precached) |
+| Refit after a body change | runs only when the body shape or proportions change, never per pose edit |
+
+### Not done / honest gaps
+- No cloth simulation: long coats and skirts can be pierced by the legs in extreme poses (see above).
+- Shoes use one colour; the MakeHuman textures (fabric patterns) are not used yet — garments are flat colours like before.
+- The old clothing GLBs and their builder stay in the repo until Phase 7 deletes them; the app no longer loads them.
+
+### iPad test list
+1. **Selected → Style → Clothes**: tap **Polo** and **Cargo**. They fit the figure; no skin shows through.
+2. Tap **Shoes → Sneakers**, then try **Boots**, **Dress**, **Flats**, and a shoe colour. **Barefoot** removes them.
+3. Go to **Body** and drag **Weight**, **Height** and **Gender** end to end: the clothes and shoes follow the body.
+4. **Pose → Library**: try a sitting and an action pose. Clothes bend with the body.
+5. **Style → Hair**: try every hairstyle, including the new **Long Messy**.
+6. Turn on airplane mode and reload: clothes still load.
