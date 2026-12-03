@@ -18,12 +18,12 @@ async function controlledPage(browser: Browser, baseURL: string | undefined) {
       await new Promise<void>((res) => navigator.serviceWorker.addEventListener('controllerchange', () => res(), { once: true }));
     }
   });
-  // Precache install (shell + models) finishes with activation; the model is cached.
+  // Precache install (shell + models + MakeHuman first-load files) finishes with activation.
   await page.waitForFunction(async () => {
     const keys = await caches.keys();
     for (const k of keys) {
       const c = await caches.open(k);
-      if ((await c.keys()).some((r) => r.url.endsWith('/models/mannequin.glb'))) return true;
+      if ((await c.keys()).some((r) => new URL(r.url).pathname.endsWith('/mh/base.bin.gz'))) return true;
     }
     return false;
   });
@@ -38,8 +38,9 @@ test('the service worker precaches everything an offline launch needs', async ({
     const needed = [
       // Every navigation (any query, e.g. ?e2e) is answered with the precached index.html.
       'index.html',
-      'models/mannequin.glb',
-      'models/mannequin.rig.json',
+      // The MakeHuman pack's first-load files (base mesh, rig, weights, neutral body targets).
+      'mh/manifest.json',
+      ...(await (await fetch('mh/manifest.json')).json() as { precache: string[] }).precache.map((p) => `mh/${p}`),
       'manifest.webmanifest',
       ...[...document.querySelectorAll<HTMLScriptElement>('script[src]')].map((s) => s.src),
       ...[...document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"], link[rel="modulepreload"]')].map((l) => l.href),

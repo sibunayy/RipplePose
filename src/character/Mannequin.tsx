@@ -243,6 +243,7 @@ export function Mannequin({ objectId }: { objectId: string }) {
     if (inst && body && pose) {
       const t0 = performance.now();
       const metrics = applyBody(inst.skeleton, inst.bind, manifest, body, pose, poseRootOffset, shape);
+      const t1 = performance.now();
       rigMetricsRef.current = metrics;
       if (lastFittedInstRef.current !== inst || metrics.rebaked) {
         lastFittedInstRef.current = inst;
@@ -250,7 +251,7 @@ export function Mannequin({ objectId }: { objectId: string }) {
       } else {
         syncWardrobeBindMatrix(wardrobeRef.current, inst.mesh);
       }
-      if (metrics.rebaked) recordMainThread(performance.now() - t0);
+      if (metrics.rebaked) recordMainThread(t1 - t0, performance.now() - t1);
       const entry = registry.get(objectId);
       if (entry && entry.skeleton === inst.skeleton) {
         entry.rootScale = metrics.rootScale;

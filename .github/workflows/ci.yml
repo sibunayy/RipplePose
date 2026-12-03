@@ -29,6 +29,8 @@ jobs:
           node scripts/mh-pack/build.ts "$RUNNER_TEMP/mh-work" "$RUNNER_TEMP/mh-pack-b"
           diff -r "$RUNNER_TEMP/mh-pack-a" "$RUNNER_TEMP/mh-pack-b"
       - run: npm run validate:mh-pack -- "$RUNNER_TEMP/mh-pack-a"
+      - name: Install the MakeHuman pack into the app (public/mh)
+        run: npm run mh:install -- "$RUNNER_TEMP/mh-pack-a" public/mh
       - run: npm run typecheck
       - name: Unit + golden tests
         run: npm test
@@ -62,6 +64,11 @@ jobs:
           key: npm-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
           restore-keys: npm-${{ runner.os }}-
       - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          name: mh-pack
+          path: .mh-pack # workspace-relative: runner.temp paths differ inside the container
+      - run: npm run mh:install -- .mh-pack public/mh
       - run: npx playwright test --project=${{ matrix.project }} --grep-invert "soak:" --trace off
 
   soak:
@@ -78,6 +85,11 @@ jobs:
           key: npm-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
           restore-keys: npm-${{ runner.os }}-
       - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          name: mh-pack
+          path: .mh-pack # workspace-relative: runner.temp paths differ inside the container
+      - run: npm run mh:install -- .mh-pack public/mh
       - run: npx playwright test --project=webkit-ipad tests/e2e/soak.spec.ts --trace off
 
   deploy:

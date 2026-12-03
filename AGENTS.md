@@ -14,12 +14,12 @@ Browser-based 3D posing studio (Vite + React + React Three Fiber + Three.js + Zu
 - `npm test` — Vitest unit tests, single run
 - `npm run e2e` — Playwright; its webServer auto-runs `build` + `preview --port 4173`
 - `npm run build` — production build to `dist/`
-- `npm run validate:mannequin` — asserts the mannequin asset contract
 - `npm run validate:animals` — asserts all 4 CC0 animal GLB + rig.json contracts
-- `node scripts/mh-pack/build.ts <work-dir> <out-dir>` — build the MakeHuman data packs from the pinned MPFB zip (`npm run mh:build -- …`); `npm run validate:mh-pack -- <out-dir>` checks them; `MH_PACK_DIR=<out-dir> npm test` also runs the packed-targets golden tests. See `scripts/mh-pack/README.md`.
+- `node scripts/mh-pack/build.ts <work-dir> <out-dir>` — build the MakeHuman data packs from the pinned MPFB zip (`npm run mh:build -- …`); `npm run validate:mh-pack -- <out-dir>` checks them; `MH_PACK_DIR=<out-dir> npm test` also runs the engine golden tests and the mannequin tests. See `scripts/mh-pack/README.md`.
+- `npm run mh:install -- <pack-dir> public/mh` — install a built pack into the app. **The app has no figure without it** (`public/mh/` is gitignored); `dev`, `build` and `e2e` all need it.
 - `scripts/mh-golden/make_golden.py` — regenerates the MPFB golden fixtures in `tests/golden/fixtures/` (needs `bpy`; manual CI workflow). See `scripts/mh-golden/README.md`.
 
-CI runs in parallel: `check` (`validate:mannequin` → `typecheck` → `test` → `build`) → 4 parallel `e2e` matrix jobs (`chromium-desktop`, `chromium-ipad`, `webkit-ipad`, `webkit-iphone`) + `soak` on `main` → `deploy`.
+CI runs in parallel: `check` (validators → build + install the MakeHuman pack → `typecheck` → `test` → `build`) → 4 parallel `e2e` matrix jobs (`chromium-desktop`, `chromium-ipad`, `webkit-ipad`, `webkit-iphone`) + `soak` on `main` → `deploy`.
 
 ## Gotchas
 - The MakeHuman engine port is in progress: `docs/makehuman-port.md` is the plan + phase reports. Port MPFB exactly (cite file + lines); never guess. Tolerances in `tests/golden/lib.ts` must not be loosened.
@@ -38,12 +38,13 @@ CI runs in parallel: `check` (`validate:mannequin` → `typecheck` → `test` �
 - Bone names are VRM 1.0 humanoid names (`src/rig/humanBones.ts`), keeping poses portable to future VRM/Mixamo imports.
 - All canvas gestures go through the pure `gestureArbiter` (`src/input/gestureArbiter.ts`), which turns Pointer Events into intents. Extend the arbiter; don't hand-roll gesture handling in components.
 - Autosave (`src/persist/autosave.ts`): IndexedDB key `ripplepose:autosave:v1`, 800ms debounce, flush on `visibilitychange`/`pagehide`. A corrupt save is kept under `ripplepose:autosave:corrupt:<epoch>` and the app starts fresh — never open to a blank screen.
-- `applyBody` order matters (reset → `calculateInverses` rebind → stretch proportions → apply pose); rebind runs only when morph weights change, not per pose edit.
+- The figure is MakeHuman's body from the engine port (`src/makehuman/`), computed in a Web Worker (`engine.worker.ts`, driven by `client.ts`: at most one run per frame, superseded requests dropped). `?perf` shows the engine's numbers.
+- `applyBody` order matters (reset → bake engine shape + style proportions → `calculateInverses` rebind → apply pose); rebind runs only when the engine shape or the proportions change, never per pose edit. Posing is rotation-only.
 
 ## Mannequin asset pipeline
-- `public/models/mannequin.glb` + `mannequin.rig.json` are committed, deterministic MakeHuman/MPFB (CC0) outputs. Rebuild (rarely) via `scripts/assets/build-mannequin.sh <workdir-outside-repo>` — needs Python 3.13, `bpy==5.3.0`, MPFB 2.0.18 (details in `scripts/assets/README.md`).
-- MPFB's code is GPL-3.0 but build-time only — never ship it. List every asset's source/licence in `CREDITS.md`.
-- `npm run validate:mannequin` runs the validator `.ts` directly with Node (type-stripping, Node ≥22) — don't add TS-only runtime features to it.
+- The figure comes from the MakeHuman pack (see Commands), built from the pinned MPFB 2.0.18 zip (CC0 assets). Body schema v7 = MakeHuman macro sliders + detail modifiers; v6 saves migrate in `src/doc/bodyMigration.ts`.
+- `scripts/assets/reference/mannequin-v6.glb` is the pre-engine mannequin, kept only as a build/test reference for the legacy garments (Phase 4 replaces them) and for joint-limit/IK tests (same rest skeleton). Never ship or load it in the app.
+- MPFB's code is GPL-3.0 and RipplePose is GPL-3.0-or-later; ported files cite MPFB file + lines. List every asset's source/licence in `CREDITS.md`.
 
 ## Conventions
 - Touch targets ≥44×44px; transitions ≤200ms and off under `prefers-reduced-motion`; two-finger tap = undo, three-finger tap = redo; block Safari's own gestures inside the canvas.

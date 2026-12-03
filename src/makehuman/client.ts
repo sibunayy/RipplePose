@@ -27,6 +27,8 @@ export const mhPerf = {
   lastRoundTripMs: 0,
   lastMainMs: 0,
   maxMainMs: 0,
+  lastGarmentMs: 0,
+  maxGarmentMs: 0,
   lastStack: 0,
   cachedTargets: 0,
   cachedBytes: 0,
@@ -153,9 +155,12 @@ export function cancelBody(key: string): void {
   pending.delete(key);
 }
 
-export function recordMainThread(ms: number): void {
-  mhPerf.lastMainMs = ms;
-  if (ms > mhPerf.maxMainMs) mhPerf.maxMainMs = ms;
+/** Main-thread cost of showing a new body: the body bake, and refitting legacy garments to it. */
+export function recordMainThread(bodyMs: number, garmentMs = 0): void {
+  mhPerf.lastMainMs = bodyMs;
+  if (bodyMs > mhPerf.maxMainMs) mhPerf.maxMainMs = bodyMs;
+  mhPerf.lastGarmentMs = garmentMs;
+  if (garmentMs > mhPerf.maxGarmentMs) mhPerf.maxGarmentMs = garmentMs;
 }
 
 /** Resolves when no body request is queued or running (two quiet frames in a row). */

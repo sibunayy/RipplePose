@@ -5,3 +5,4 @@ playwright-report
 .superpowers/
 *.tsbuildinfo
 public/mh/
+.mh-pack/

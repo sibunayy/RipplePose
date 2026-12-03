@@ -44,9 +44,8 @@ test('Ctrl+Z / Ctrl+Shift+Z undo and redo a slider change', async ({ page, isMob
   await page.keyboard.press('ControlOrMeta+z');
   await expect.poll(async () => (await body(page)).weight).toBeGreaterThan(0.5);
   await expect.poll(async () => (await body(page)).weight).toBeLessThan(changed);
-  await expect.poll(async () => (await body(page)).weight).toBeLessThan(changed);
   await page.keyboard.press('ControlOrMeta+z');
-  await expect.poll(async () => (await body(page)).weight).toBe(0);
+  await expect.poll(async () => (await body(page)).weight).toBe(0.5);
   await page.keyboard.press('ControlOrMeta+Shift+z');
   await page.keyboard.press('Control+y');
   await expect.poll(async () => (await body(page)).weight).toBeCloseTo(changed);
@@ -265,7 +264,7 @@ test('double-tap a slider label resets it in one undo step', async ({ page }) =>
   await page.getByText('Height', { exact: true }).dblclick();
   await expect.poll(async () => (await body(page)).height).toBe(0.5);
   await page.evaluate(() => window.__ripple!.undo());
-  await expect.poll(async () => (await body(page)).height).toBeCloseTo(0.5);
+  await expect.poll(async () => (await body(page)).height).toBeCloseTo(0.8);
   expect(errors).toEqual([]);
 });
 

@@ -12,9 +12,9 @@ import { existsSync, readFileSync } from 'node:fs';
 function makeHumanPrecache(): { url: string; revision: string }[] {
   const path = 'public/mh/manifest.json';
   if (!existsSync(path)) return [];
-  const m = JSON.parse(readFileSync(path, 'utf8')) as { files: Record<string, string>; precache: string[] };
+  const m = JSON.parse(readFileSync(path, 'utf8')) as { packId: string; files: Record<string, string>; precache: string[] };
   return [
-    { url: 'mh/manifest.json', revision: m.files['base.bin.gz'] ?? '0' },
+    { url: 'mh/manifest.json', revision: m.packId },
     ...m.precache.map((p) => ({ url: `mh/${p}`, revision: m.files[p]! })),
   ];
 }

@@ -28,5 +28,21 @@ system assets) when a later phase needs them.
 Builds are byte-identical on every run (the CI job builds twice and diffs). The only lossy step is the
 16-bit delta quantisation (worst error about 0.016 mm per target).
 
+## Installing a pack into the app
+
+The app has no figure without an installed pack (`public/mh/` is gitignored):
+
+```sh
+npm run mh:install -- $W/pack public/mh
+```
+
+`install.ts` writes what the engine worker loads: `base.bin.gz`, `weights.game_engine.bin.gz`,
+`base.meta.json`, `rig.game_engine.json`, `target.json`, `targets/**` and a runtime `manifest.json`
+(`packId`, sha256 per file, and `precache`: the base files plus MPFB's default body's targets,
+about 1.7 MB gzipped). The PWA service worker precaches the `precache` list with the app shell; the
+worker fetches every other target on demand (`?v=<sha>`, cache-first) and keeps it in Cache Storage
+(`ripplepose-mh-<packId>`), so bodies used once keep working offline. CI builds the pack, installs it
+before `build`, and hands it to the e2e jobs as the `mh-pack` artifact.
+
 ## Not built yet
 Garments/hair (Phase 4), BVH poses (Phase 5), face units (Phase 6).

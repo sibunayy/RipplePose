@@ -28,7 +28,7 @@ test('pose survives reload', async ({ page }) => {
       }),
   );
 
-  // Let the initial mannequin.glb / studio.hdr fetches settle so WebKit doesn't log
+  // Let the initial MakeHuman pack / studio.hdr fetches settle so WebKit doesn't log
   // aborted-fetch "access control checks" errors when reloading.
   await page.waitForLoadState('networkidle');
 
