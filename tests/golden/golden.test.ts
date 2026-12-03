@@ -30,8 +30,9 @@ describe('golden fixtures', () => {
     expect(manifest.boneOrder).toHaveLength(53);
   });
 
-  it('cover 30 body settings, including the neutral body and every main slider at 0 and 1', () => {
-    expect(manifest.cases).toHaveLength(30);
+  it('cover 30 body settings and 6 detail-slider settings', () => {
+    expect(manifest.cases).toHaveLength(36);
+    expect(manifest.cases.filter((c) => c.name.startsWith('d-') && c.details?.length)).toHaveLength(6);
     const names = manifest.cases.map((c) => c.name);
     expect(names).toContain('neutral');
     for (const m of ['gender', 'age', 'muscle', 'weight', 'proportions', 'height', 'cupsize', 'firmness']) {
@@ -50,7 +51,9 @@ describe('golden fixtures', () => {
     expect(fx.vertices).toHaveLength(VERTEX_COUNT * 3);
     expect(fx.bones).toHaveLength(53 * 23);
     expect(fx.vertices.every(Number.isFinite)).toBe(true);
-    expect(Math.abs(c.lowestBodyY)).toBeLessThan(1e-5);
+    // macro bodies are grounded by MPFB; detail changes are left where they land (see loadGroundedFixture)
+    if (!c.details?.length) expect(Math.abs(c.lowestBodyY)).toBeLessThan(1e-5);
+    else expect(Math.abs(c.lowestBodyY)).toBeLessThan(0.2); // d-body: longer upper legs sink the feet 10.5 cm
     // the figure stands between about 0.5 m (baby) and 2.5 m (tallest setting)
     let maxY = 0;
     for (let i = 0; i < 13380; i++) maxY = Math.max(maxY, fx.vertices[i * 3 + 1]);
@@ -72,7 +75,8 @@ describe('worstVertexError', () => {
 });
 
 describe.skipIf(!packDir())('packed targets reproduce MPFB (needs MH_PACK_DIR)', () => {
-  it.each(manifest.cases.map((c) => [c.name, c] as const))('%s within 0.1 mm', (_n, c) => {
+  // detail cases need the modifier stack too: tests/golden/engine.test.ts covers them
+  it.each(manifest.cases.filter((c) => !c.details?.length).map((c) => [c.name, c] as const))('%s within 0.1 mm', (_n, c) => {
     const fx = loadFixture(c, manifest.boneOrder.length);
     const got = reconstructFromStack(packDir()!, c.targetStack);
     const worst = worstVertexError(got, fx.vertices);

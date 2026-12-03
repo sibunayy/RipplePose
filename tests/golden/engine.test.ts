@@ -6,14 +6,23 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
-import { calculateTargetStack, type MacroInfo } from '../../src/makehuman/macro';
+import { calculateTargetStack, type MacroInfo, type TargetStack } from '../../src/makehuman/macro';
+import { detailTargetStack, type TargetCatalogue } from '../../src/makehuman/modifiers';
 import { parseBase, parseTarget, targetPath } from '../../src/makehuman/pack';
 import { TargetEngine } from '../../src/makehuman/targets';
 import { RigFitter } from '../../src/makehuman/joints';
-import { TOLERANCE, describeWorst, loadFixture, packDir, readManifest, worstVertexError } from './lib';
+import { TOLERANCE, describeWorst, loadGroundedFixture as loadFixture, packDir, readManifest, worstVertexError, type GoldenCase } from './lib';
 
 const manifest = readManifest();
 const dir = packDir();
+
+/** Macro stack + the detail sliders' targets (modifiers.ts), like EngineCore.stackFor. */
+function stackOf(c: GoldenCase): TargetStack {
+  const stack = calculateTargetStack(c.macro as unknown as MacroInfo);
+  if (!c.details?.length) return stack;
+  const cat = JSON.parse(readFileSync(join(dir!, 'target.json'), 'utf8')) as TargetCatalogue;
+  return stack.concat(detailTargetStack(cat, c.details.map(([section, category, side, value]) => ({ section, category, side, value }))));
+}
 
 function makeEngine(opts = {}) {
   const raw = readFileSync(join(dir!, 'base.bin'));
@@ -31,15 +40,16 @@ function makeEngine(opts = {}) {
 describe.skipIf(!dir)('engine (macro.ts + targets.ts) reproduces MPFB (needs MH_PACK_DIR)', () => {
   it.each(manifest.cases.map((c) => [c.name, c] as const))('%s within 0.1 mm', async (_n, c) => {
     const engine = makeEngine();
-    await engine.apply(calculateTargetStack(c.macro as unknown as MacroInfo));
+    await engine.apply(stackOf(c));
     const fx = loadFixture(c, manifest.boneOrder.length);
     const worst = worstVertexError(engine.positions(), fx.vertices);
+    if (process.env.GOLDEN_REPORT) console.log(`GOLDEN ${c.name} vertex ${worst.errorMm.toFixed(4)} mm`);
     expect(worst.errorMm, describeWorst(c.name, worst)).toBeLessThanOrEqual(TOLERANCE.vertexMm);
   });
 
   it('incremental updates through every case land on the same body as a fresh build', async () => {
     const engine = makeEngine({ rebuildEvery: 1000, cacheBytes: 1 }); // tiny cache: evicts constantly
-    for (const c of manifest.cases) await engine.apply(calculateTargetStack(c.macro as unknown as MacroInfo));
+    for (const c of manifest.cases) await engine.apply(stackOf(c));
     const last = manifest.cases[manifest.cases.length - 1]!;
     const fx = loadFixture(last, manifest.boneOrder.length);
     const worst = worstVertexError(engine.positions(), fx.vertices);
@@ -53,7 +63,7 @@ describe.skipIf(!dir)('joints.ts fits the game_engine rig like MPFB (needs MH_PA
     const meta = JSON.parse(readFileSync(join(dir!, 'base.meta.json'), 'utf8'));
     const fitter = new RigFitter(rig, meta.vertexGroups);
     const engine = makeEngine();
-    await engine.apply(calculateTargetStack(c.macro as unknown as MacroInfo));
+    await engine.apply(stackOf(c));
     const bones = new Map(fitter.fit(engine.positions()).map((b) => [b.name, b]));
     const fx = loadFixture(c, manifest.boneOrder.length);
     let worstMm = 0;

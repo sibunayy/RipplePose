@@ -11,11 +11,11 @@ import { createRequire } from 'node:module';
 import { describe, it } from 'vitest';
 import type { MacroInfo } from '../../src/makehuman/macro';
 import { makeCore } from '../helpers/mhEngine';
-import { loadFixture, readManifest } from './lib';
+import { loadGroundedFixture, readManifest } from './lib';
 
 const out = process.env.MH_SCREENSHOTS;
 const dir = process.env.MH_PACK_DIR;
-const CASES = [
+const PHASE2 = [
   'neutral',
   'x-old-female-maxweight-minmuscle',
   'x-child-maxheight',
@@ -23,6 +23,8 @@ const CASES = [
   'x-male-maxheight-maxmuscle-maxweight',
   'x-baby-minweight',
 ];
+const PHASE3 = ['d-face', 'd-body', 'd-asym', 'd-old-female-breast', 'd-random-00', 'd-random-01'];
+const CASES = process.env.MH_SCREENSHOT_SET === 'phase3' ? PHASE3 : PHASE2;
 
 const PAGE = `<!doctype html><html><head><meta charset="utf-8"></head><body style="margin:0;background:#1d1e21;font:600 15px system-ui;color:#e8e6e3">
 <div style="position:absolute;top:12px;left:0;width:50%;text-align:center">MPFB 2.0.18 (Blender)</div>
@@ -67,7 +69,7 @@ window.draw = (mpfb, ours, index, caption) => {
 </script></body></html>`;
 
 describe.skipIf(!out || !dir)('phase report screenshots (needs MH_PACK_DIR, MH_SCREENSHOTS)', () => {
-  it('renders MPFB vs RipplePose for 6 bodies', async () => {
+  it('renders MPFB vs RipplePose for 6 bodies (MH_SCREENSHOT_SET=phase3 for detail sliders)', async () => {
     const require = createRequire(import.meta.url);
     const { chromium } = require('playwright') as typeof import('playwright');
     const three = readFileSync('node_modules/three/build/three.module.js');
@@ -81,8 +83,9 @@ describe.skipIf(!out || !dir)('phase report screenshots (needs MH_PACK_DIR, MH_S
     try {
       for (const name of CASES) {
         const c = manifest.cases.find((x) => x.name === name)!;
-        const fx = loadFixture(c, manifest.boneOrder.length);
-        const r = await core.compute({ macro: c.macro as unknown as MacroInfo, details: [] });
+        const fx = loadGroundedFixture(c, manifest.boneOrder.length);
+        const details = (c.details ?? []).map(([section, category, side, value]) => ({ section, category, side, value }));
+        const r = await core.compute({ macro: c.macro as unknown as MacroInfo, details });
         const ours = Array.from(r.positions);
         const mpfb = Array.from(t.renderToMh, (v) => [fx.vertices[v * 3]!, fx.vertices[v * 3 + 1]!, fx.vertices[v * 3 + 2]!]).flat();
         const page = await browser.newPage({ viewport: { width: 900, height: 700 }, deviceScaleFactor: 2 });
@@ -98,9 +101,10 @@ describe.skipIf(!out || !dir)('phase report screenshots (needs MH_PACK_DIR, MH_S
           .filter(([k, v]) => k !== 'race' && v !== 0.5)
           .map(([k, v]) => `${k} ${v}`)
           .join(', ') || 'MakeHuman default body';
+        const detailNote = c.details?.length ? ` + ${c.details.length} detail slider${c.details.length > 1 ? 's' : ''}` : '';
         const worst = await page.evaluate(
           ([a, b, i, cap]) => (window as unknown as { draw: (...x: unknown[]) => number }).draw(a, b, i, cap),
-          [mpfb, ours, index, caption] as const,
+          [mpfb, ours, index, caption + detailNote] as const,
         );
         await page.screenshot({ path: join(out!, `${name}.png`) });
         writeFileSync(join(out!, `${name}.txt`), `${worst.toFixed(4)} mm\n`);

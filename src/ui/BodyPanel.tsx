@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
+import { useId, useRef, useState } from 'react';
 import {
   CLOTHING_PRESETS,
   CLOTHING_SWATCHES,
@@ -26,6 +26,8 @@ import {
 } from './actions';
 import { ResetIcon, WeightBrushIcon } from './icons';
 import { enterWeightPaintAction } from './importActions';
+import { DetailsSection } from './DetailsSection';
+import { RangeSlider } from './RangeSlider';
 import { Section } from './Section';
 import { useUi } from './uiStore';
 
@@ -138,112 +140,22 @@ function resetBodyAction(id: string): void {
   });
 }
 
-function format(spec: SliderSpec, v: number): string {
-  const n = Math.round(v * 100);
-  if (spec.min < 0) return n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '0';
-  return String(n);
-}
-
-const DOUBLE_TAP_MS = 350;
-
 function BodySlider({ id, spec }: { id: string; spec: SliderSpec }) {
   const fallback = spec.fallback ?? DEFAULT_BODY[spec.key];
   const value = useScene((s) => characterIn(s.doc, id)?.body[spec.key] ?? fallback);
-  const inputId = useId();
-  const dragging = useRef(false);
-  const lastLabelTap = useRef(0);
-  const dragCleanup = useRef<(() => void) | null>(null);
-  const name = `Body: ${spec.label}`;
-
-  const endDrag = () => {
-    dragCleanup.current?.();
-    if (!dragging.current) return;
-    dragging.current = false;
-    useScene.getState().commitEdit(name);
-  };
-  useEffect(() => endDrag, []);
-
-  const onPointerDown = (e: ReactPointerEvent) => {
-    if (dragging.current) return;
-    dragging.current = true;
-    useScene.getState().beginEdit();
-    const pointerId = e.pointerId;
-    const done = (ev: PointerEvent) => {
-      if (ev.pointerId !== pointerId) return;
-      endDrag();
-    };
-    const cleanup = () => {
-      window.removeEventListener('pointerup', done, true);
-      window.removeEventListener('pointercancel', done, true);
-      if (dragCleanup.current === cleanup) dragCleanup.current = null;
-    };
-    dragCleanup.current?.();
-    dragCleanup.current = cleanup;
-    window.addEventListener('pointerup', done, true);
-    window.addEventListener('pointercancel', done, true);
-  };
-
-  const onInput = (v: number) => setBody(id, spec.key, v);
-  const reset = () => setBody(id, spec.key, fallback);
-
-  const onLabelPointerDown = (e: ReactPointerEvent) => {
-    const now = e.timeStamp;
-    if (now - lastLabelTap.current < DOUBLE_TAP_MS) {
-      lastLabelTap.current = 0;
-      reset();
-    } else lastLabelTap.current = now;
-  };
-
-  const t = (x: number) => (x - spec.min) / (spec.max - spec.min);
-  const origin = spec.min < 0 ? t(0) : 0;
-  const lo = Math.min(origin, t(value));
-  const hi = Math.max(origin, t(value));
-  const at = (k: number) => `calc(14px + (100% - 28px) * ${k.toFixed(4)})`;
-  const style = { '--fill-a': lo === 0 ? '0px' : at(lo), '--fill-b': at(hi) } as CSSProperties;
-
   return (
-    <div className="slider-row">
-      <div className="slider-head">
-        <label
-          htmlFor={inputId}
-          className="slider-label"
-          title="Double-tap to reset"
-          onPointerDown={onLabelPointerDown}
-        >
-          {spec.label}
-        </label>
-        <output htmlFor={inputId} className="slider-value" data-testid={`value-${spec.key}`}>
-          {format(spec, value)}
-        </output>
-      </div>
-      <input
-        id={inputId}
-        className="slider"
-        type="range"
-        min={spec.min}
-        max={spec.max}
-        step={0.01}
-        value={value}
-        style={style}
-        aria-label={spec.label}
-        aria-valuetext={spec.ends ? `${format(spec, value)} (${spec.ends[0]} to ${spec.ends[1]})` : format(spec, value)}
-        data-testid={spec.testId}
-        onPointerDown={onPointerDown}
-        onChange={(e) => onInput(Number(e.currentTarget.value))}
-        onKeyDown={(e) => {
-          if (e.key === 'Delete' || e.key === 'Backspace') {
-            e.preventDefault();
-            reset();
-          }
-        }}
-      />
-      {spec.ends && (
-        <div className="slider-ends" aria-hidden="true">
-          <span>{spec.ends[0]}</span>
-          <span>{spec.ends[1]}</span>
-        </div>
-      )}
-    </div>
+    <RangeSlider
+      label={spec.label}
+      min={spec.min}
+      max={spec.max}
+      value={value}
+      ends={spec.ends}
+      testId={spec.testId}
+      valueTestId={`value-${spec.key}`}
+      historyName={`Body: ${spec.label}`}
+      onChange={(v) => setBody(id, spec.key, v)}
+      onReset={() => setBody(id, spec.key, fallback)}
+    />
   );
 }
 
@@ -785,6 +697,12 @@ export function BodyControls({ mode = 'shape' }: { mode?: BodyPanelMode }) {
               <p className="panel-hint" style={{ margin: 0 }}>
                 Double-tap any label to reset it.
               </p>
+            </Section>
+          </div>
+
+          <div className="studio-card rp-card" style={{ marginTop: 0, padding: '0 12px', gap: 0 }}>
+            <Section title="Details" defaultOpen={false} testId="section-body-details">
+              <DetailsSection id={id} />
             </Section>
           </div>
         </>

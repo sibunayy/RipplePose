@@ -89,6 +89,127 @@ def build_cases():
     return cases
 
 
+# Detail modifiers (Phase 3): (section, category name, side, value), applied through MPFB's own Model
+# panel setters (ui/model/_modelsubpanels.py) so their opposite/side handling is what is tested.
+DETAIL_CASES = [
+    ("d-face", {}, [
+        ("nose", "nose-scale-horiz-decr-incr", "unsided", 0.8),
+        ("nose", "nose-hump-decr-incr", "unsided", 0.6),
+        ("mouth", "mouth-scale-horiz-decr-incr", "unsided", -0.5),
+        ("eyes", "eye-scale-decr-incr", "left", 0.7),
+        ("eyes", "eye-scale-decr-incr", "right", 0.7),
+        ("chin", "chin-prominent-decr-incr", "unsided", -0.4),
+        ("head", "head-square", "unsided", 0.6),
+        ("ears", "ear-scale-decr-incr", "left", 1.0),
+        ("ears", "ear-scale-decr-incr", "right", -1.0),
+        ("eyebrows", "eyebrows-angle-down-up", "unsided", 0.5),
+    ]),
+    ("d-body", {}, [
+        ("torso", "torso-vshape-decr-incr", "unsided", 0.8),
+        ("stomach", "stomach-pregnant-decr-incr", "unsided", 0.5),
+        ("buttocks", "buttocks-volume-decr-incr", "unsided", -0.7),
+        ("legs", "upperleg-fat-decr-incr", "left", 0.6),
+        ("legs", "upperleg-fat-decr-incr", "right", 0.6),
+        ("arms", "upperarm-muscle-decr-incr", "left", 1.0),
+        ("torso", "measure-shoulder-dist-decr-incr", "unsided", 0.5),
+        ("hip", "hip-scale-horiz-decr-incr", "unsided", 0.4),
+        ("neck", "neck-scale-vert-decr-incr", "unsided", 0.3),
+        ("hands", "hand-scale-decr-incr", "left", 0.5),
+        ("feet", "foot-scale-decr-incr", "right", -0.5),
+        ("legs", "measure-upperleg-height-decr-incr", "unsided", 1.0),
+    ]),
+    ("d-asym", {}, [
+        ("asym", "asym-eye-3-l-r", "unsided", -0.6),
+        ("asym", "asym-jaw-1-l-r", "unsided", 0.8),
+        ("asym", "asymm-trunk-1-l-r", "unsided", 0.5),
+    ]),
+    ("d-old-female-breast", {"age": 1.0, "gender": 0.0}, [
+        ("breast", "breast-dist-decr-incr", "unsided", 0.5),
+        ("breast", "breast-trans-down-up", "unsided", -0.6),
+        ("breast", "nipple-size-decr-incr", "unsided", 0.4),
+        ("head", "head-age-decr-incr", "unsided", 1.0),
+    ]),
+]
+
+
+def random_detail_cases(sections):
+    rng = random.Random(SEED + 3)
+    out = []
+    names = sorted(sections.keys())
+    for i in range(2):
+        picks = []
+        for _ in range(20):
+            sec = rng.choice([n for n in names if sections[n]["categories"]])
+            cat = rng.choice(sections[sec]["categories"])
+            side = rng.choice(["left", "right"]) if cat["has_left_and_right"] else "unsided"
+            lo = -1.0 if "opposites" in cat else 0.0
+            picks.append((sec, cat["name"], side, round(lo + (1.0 - lo) * rng.random(), 4)))
+        # one value per (section, category, side): the last pick wins, like moving a slider twice
+        seen = {}
+        for p in picks:
+            seen[(p[0], p[1], p[2])] = p
+        out.append(("d-random-%02d" % i, {}, list(seen.values())))
+    return out
+
+
+def apply_details(basemesh, details):
+    """Set detail sliders the way the Model panel does: through MPFB's registered scene properties."""
+    from bl_ext.user_default.mpfb.ui.model import _modelsubpanels as msp
+    bpy.context.view_layer.objects.active = basemesh
+    basemesh.select_set(True)
+    for section, name, side, value in details:
+        ident = msp._category_identifier(section, name, side)
+        setattr(bpy.context.scene, ident, value)
+
+
+def sweep_cases(sections):
+    """Every detail slider on its own at its MPFB ends: opposed sliders at -1 and +1, simple ones at
+    +1 (0 is the neutral fixture). Sided sliders are swept per side (MPFB's symmetry stays off)."""
+    out = []
+    for section in sorted(sections):
+        for cat in sections[section]["categories"]:
+            sides = ["left", "right"] if cat["has_left_and_right"] else ["unsided"]
+            values = [-1.0, 1.0] if cat.get("opposites") else [1.0]
+            for side in sides:
+                for value in values:
+                    out.append((section, cat["name"], side, value))
+    return out
+
+
+def run_sweep(out_dir, sections):
+    """Write sweep.json + sweep.bin.gz: for each case, only the vertices that differ from the neutral
+    body (uint32 index, float32 x y z in the fixture frame), as MPFB leaves the mesh (not re-grounded)."""
+    from bl_ext.user_default.mpfb.services.humanservice import HumanService
+    clear_scene()
+    basemesh = HumanService.create_human(feet_on_ground=True, scale=0.1, macro_detail_dict=dict(NEUTRAL))
+    neutral = morphed_vertices(basemesh)
+    blob = bytearray()
+    cases = []
+    for section, name, side, value in sweep_cases(sections):
+        apply_details(basemesh, [(section, name, side, value)])
+        coords = morphed_vertices(basemesh)
+        apply_details(basemesh, [(section, name, side, 0.0)])
+        changed = [i for i, (a, b) in enumerate(zip(coords, neutral)) if a != b]
+        for i in changed:
+            blob += struct.pack("<I3f", i, *yup(coords[i]))
+        cases.append({"section": section, "name": name, "side": side, "value": value,
+                      "count": len(changed), "lowestBodyY": lowest_body_y(coords)})
+        if not changed:
+            print("sweep: no change for", section, name, side, value)
+    check = morphed_vertices(basemesh)
+    if check != neutral:
+        raise RuntimeError("sweep did not return to the neutral body")
+    gz = gzip.compress(bytes(blob), compresslevel=9, mtime=0)
+    with open(os.path.join(out_dir, "sweep.bin.gz"), "wb") as f:
+        f.write(gz)
+    meta = {"mpfbVersion": MPFB_VERSION, "base": "neutral", "record": "uint32 index, float32 x y z",
+            "sha256": hashlib.sha256(gz).hexdigest(), "bytes": len(gz), "cases": cases}
+    with open(os.path.join(out_dir, "sweep.json"), "w") as f:
+        json.dump(meta, f, indent=0)
+        f.write("\n")
+    print("sweep", len(cases), "cases", len(gz), "bytes")
+
+
 def enable_mpfb(zip_path):
     bpy.ops.extensions.package_install_files(filepath=zip_path, repo="user_default", enable_on_install=True)
     addon_utils.enable(ADDON, default_set=True)
@@ -191,9 +312,25 @@ def main():
         "bonesFloatsPerBone": 23,
         "cases": [],
     }
-    for name, macro in build_cases():
+    from bl_ext.user_default.mpfb.services.locationservice import LocationService
+    with open(os.path.join(LocationService.get_mpfb_data("targets"), "target.json")) as f:
+        sections = json.load(f)
+    if os.environ.get("GOLDEN_SWEEP"):
+        run_sweep(out_dir, sections)
+        return
+    all_cases = [(n, m, []) for n, m in build_cases()]
+    for name, over, details in DETAIL_CASES + random_detail_cases(sections):
+        all_cases.append((name, case(name, **over)[1], details))
+    only = os.environ.get("GOLDEN_ONLY")
+    for name, macro, details in all_cases:
+        if only and not name.startswith(only):
+            continue
         clear_scene()
         basemesh = HumanService.create_human(feet_on_ground=True, scale=0.1, macro_detail_dict=macro)
+        if details:
+            apply_details(basemesh, details)
+            # create_human put the feet on the ground for the macro body; MPFB's panel does not
+            # re-ground after a detail change, so record the body exactly as MPFB leaves it.
         armature = HumanService.add_builtin_rig(basemesh, RIG, import_weights=True)
         if armature is None:
             raise RuntimeError("add_builtin_rig returned None")
@@ -208,6 +345,7 @@ def main():
         manifest["cases"].append({
             "name": name,
             "macro": macro,
+            "details": [list(d) for d in details],
             "targetStack": [[t[0], t[1]] for t in stack],
             "lowestBodyY": lowest_body_y(coords),
             "file": name + ".f32.gz",

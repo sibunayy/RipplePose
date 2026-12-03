@@ -10,11 +10,15 @@ python3.13 -m venv $W/venv && $W/venv/bin/pip install bpy==5.3.0
 mkdir -p $W/blender-user
 BLENDER_USER_RESOURCES=$W/blender-user $W/venv/bin/python -I scripts/mh-golden/make_golden.py \
   $W/download/add-on-mpfb-v2.0.18.zip tests/golden/fixtures
+GOLDEN_SWEEP=1 BLENDER_USER_RESOURCES=$W/blender-user $W/venv/bin/python -I scripts/mh-golden/make_golden.py \
+  $W/download/add-on-mpfb-v2.0.18.zip tests/golden/fixtures/sweep
 ```
 
 Phase 1 writes 30 body settings (neutral; every main slider at 0 and 1; 10 extreme mixes; 3 seeded random).
 Per case: all 19,158 morphed vertices, MPFB's macro target stack, and every `game_engine` bone's head, tail,
-roll and rest matrix. Numbers are metres, Y up, +Z front, feet on the ground. Output is byte-identical
+roll and rest matrix. Phase 3 adds 6 cases with detail sliders (`d-*`, `GOLDEN_ONLY=<prefix>` limits a run
+to matching names) and the sweep: every detail slider side alone at −1 and +1 (simple sliders at +1), 592
+bodies stored as only the vertices that moved (`sweep.json` + `sweep.bin.gz`). Numbers are metres, Y up, +Z front, feet on the ground. Output is byte-identical
 between runs.
 
 Regenerate **only** when the MPFB pin changes or cases are added: use the manual GitHub workflow
