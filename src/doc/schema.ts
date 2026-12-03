@@ -21,6 +21,7 @@ import type {
   CameraProjection,
   CameraState,
   CharacterObject,
+  ExpressionId,
   ClothingBottom,
   ClothingConfig,
   ClothingShoes,
@@ -62,6 +63,7 @@ import type {
   ViewportStyle,
   WearablesConfig,
 } from './types';
+import { EXPRESSION_IDS } from './types';
 import {
   ANIMAL_SPECIES,
   AUTO_RIG_MARKER_IDS,
@@ -769,6 +771,9 @@ function parseObject(key: string, o: Record<string, unknown>): SceneObject | nul
       }
       if (o.wearables !== undefined) {
         character.wearables = parseWearables(o.wearables);
+      }
+      if (isObj(o.expression) && EXPRESSION_IDS.includes(o.expression.preset as ExpressionId)) {
+        character.expression = { preset: o.expression.preset as ExpressionId, amount: clamp(o.expression.amount, 0, 1, 1) };
       }
       return character;
     }

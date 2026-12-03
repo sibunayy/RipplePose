@@ -1,0 +1,5 @@
+smile: worst 0.0025 mm
+frown: worst 0.0025 mm
+surprised: worst 0.0026 mm
+eyes-closed: worst 0.0027 mm
+old-female-half-smile: worst 0.0045 mm

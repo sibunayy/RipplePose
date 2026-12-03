@@ -4,7 +4,7 @@
  * is tinted by its distance from MPFB's (grey = identical, red = 0.1 mm, the golden tolerance).
  *
  *   MH_PACK_DIR=<pack> MH_SCREENSHOTS=<out-dir> npx vitest run tests/golden/screenshots.test.ts
- * MH_SCREENSHOT_SET=phase3 / phase4 / phase5 picks the detail sliders, the clothes, or the poses.
+ * MH_SCREENSHOT_SET=phase3 / phase4 / phase5 / phase6 picks the detail sliders, the clothes, the poses or the faces.
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -106,7 +106,7 @@ window.drawParts = (parts, caption) => {
   return worst;
 };
 // Phase 5: MPFB's posed body vs ours for the same BVH pose, framed on the pose's own extent
-window.drawPose = (mpfb, ours, index, tolMm, caption) => {
+window.drawPose = (mpfb, ours, index, tolMm, caption, minGap = 0.62) => {
   const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
   r.setPixelRatio(1); r.setSize(900, 700); document.body.appendChild(r.domElement);
   const scene = new THREE.Scene();
@@ -115,7 +115,7 @@ window.drawPose = (mpfb, ours, index, tolMm, caption) => {
   const box = new THREE.Box3().setFromArray(mpfb);
   const size = box.getSize(new THREE.Vector3());
   const c = box.getCenter(new THREE.Vector3());
-  const dx = Math.max(0.62, size.x / 2 + 0.12);
+  const dx = Math.max(minGap, size.x / 2 + 0.12 * minGap / 0.62);
   let worst = 0; const d = [];
   for (const [pos, x, tint] of [[mpfb, -dx, false], [ours, dx, true]]) {
     const g = new THREE.BufferGeometry();
@@ -137,13 +137,13 @@ window.drawPose = (mpfb, ours, index, tolMm, caption) => {
   }
   scene.background = new THREE.Color(0x1d1e21);
   const cam = new THREE.PerspectiveCamera(30, 900 / 700, 0.1, 50);
-  const span = Math.max(size.y + 0.25, (2 * dx + size.x) * 700 / 900, 1.0);
+  const span = Math.max(size.y + 0.25 * minGap / 0.62, (2 * dx + size.x) * 700 / 900, minGap / 0.62);
   const dist = span / 2 / Math.tan(THREE.MathUtils.degToRad(15)) * 1.05 + size.z / 2;
   cam.position.set(0, c.y + span * 0.12, dist); cam.lookAt(0, c.y, 0);
   r.render(scene, cam);
   d.sort((a, b) => a - b);
   const med = d[Math.floor(d.length / 2)];
-  document.getElementById('cap').textContent = caption + ' — median ' + med.toFixed(1) + ' mm, worst ' + worst.toFixed(0) + ' mm (red = ' + tolMm + ' mm)';
+  document.getElementById('cap').textContent = caption + ' — median ' + med.toFixed(1) + ' mm, worst ' + (tolMm < 1 ? worst.toFixed(4) : worst.toFixed(0)) + ' mm (red = ' + tolMm + ' mm)';
   return [med, worst];
 };
 </script></body></html>`;
@@ -246,6 +246,66 @@ describe.skipIf(!out || !dir || process.env.MH_SCREENSHOT_SET !== 'phase4')('pha
   }, 300_000);
 });
 
+describe.skipIf(!out || !dir || process.env.MH_SCREENSHOT_SET !== 'phase6')('phase 6 report screenshots (needs MH_PACK_DIR, MH_SCREENSHOTS)', () => {
+  it('renders MPFB vs RipplePose faces for the 5 expression settings', async () => {
+    const { gunzipSync } = await import('node:zlib');
+    const { expressionFor } = await import('../../src/makehuman/face');
+    const { FIXTURE_DIR } = await import('./lib');
+    const require = createRequire(import.meta.url);
+    const { chromium } = require('playwright') as typeof import('playwright');
+    const three = readFileSync('node_modules/three/build/three.module.js');
+    const threeCore = readFileSync('node_modules/three/build/three.core.js');
+    mkdirSync(out!, { recursive: true });
+    const meta = JSON.parse(readFileSync(join(FIXTURE_DIR, 'faces', 'faces.json'), 'utf8')) as { cases: { name: string; macro: MacroInfo; preset: 'smile'; amount: number; file: string }[] };
+    const core = makeCore(dir!);
+    const t = core.topology;
+    const browser = await chromium.launch();
+    const summary: string[] = [];
+    try {
+      for (const c of meta.cases) {
+        const raw = gunzipSync(readFileSync(join(FIXTURE_DIR, 'faces', c.file)));
+        const mpfb = Array.from(new Float32Array(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength)));
+        const r = await core.compute({ macro: c.macro, details: [], expression: expressionFor(c.preset, c.amount) });
+        const ours = Array.from(r.mhPositions);
+        let top = 0;
+        for (let i = 1; i < 13380 * 3; i += 3) top = Math.max(top, mpfb[i]!);
+        // the head only: triangles over body vertices in the top 24 cm
+        const index: number[] = [];
+        for (let i = 0; i < t.index.length; i += 3) {
+          const tri = [t.renderToMh[t.index[i]!]!, t.renderToMh[t.index[i + 1]!]!, t.renderToMh[t.index[i + 2]!]!];
+          if (tri.every((v) => v < 13380 && mpfb[v * 3 + 1]! > top - 0.24)) index.push(...tri);
+        }
+        const used = new Set(index);
+        // move unused vertices onto the head so the framing box is the head's
+        const head = [mpfb[index[0]! * 3]!, mpfb[index[0]! * 3 + 1]!, mpfb[index[0]! * 3 + 2]!];
+        const m2 = mpfb.slice();
+        const o2 = ours.slice();
+        for (let v = 0; v < mpfb.length / 3; v++) if (!used.has(v)) for (let k = 0; k < 3; k++) m2[v * 3 + k] = o2[v * 3 + k] = head[k]!;
+        const page = await browser.newPage({ viewport: { width: 900, height: 700 }, deviceScaleFactor: 1 });
+        await page.route('http://render.local/**', (route) => {
+          const u = route.request().url();
+          if (u.endsWith('/three.module.js')) return route.fulfill({ body: three, contentType: 'text/javascript' });
+          if (u.endsWith('/three.core.js')) return route.fulfill({ body: threeCore, contentType: 'text/javascript' });
+          return route.fulfill({ body: PAGE, contentType: 'text/html' });
+        });
+        await page.goto('http://render.local/index.html');
+        await page.waitForFunction(() => 'drawPose' in window);
+        const caption = `${c.preset} at ${Math.round(c.amount * 100)}% (${c.name})`;
+        const [, worst] = await page.evaluate(
+          ([a, b, i, cap]) => (window as unknown as { drawPose: (...x: unknown[]) => [number, number] }).drawPose(a, b, i, 0.1, cap, 0.13),
+          [m2, o2, index, caption] as const,
+        );
+        await page.screenshot({ path: join(out!, `${c.name}.png`) });
+        summary.push(`${c.name}: worst ${worst.toFixed(4)} mm`);
+        await page.close();
+      }
+    } finally {
+      await browser.close();
+    }
+    writeFileSync(join(out!, 'summary.txt'), summary.join('\n') + '\n');
+  }, 300_000);
+});
+
 describe.skipIf(!out || !dir || process.env.MH_SCREENSHOT_SET !== 'phase5')('phase 5 report screenshots (needs MH_PACK_DIR, MH_SCREENSHOTS)', () => {
   it('renders MPFB vs RipplePose for the 20 poses with a posed MPFB body', async () => {
     const { gunzipSync } = await import('node:zlib');
@@ -319,7 +379,7 @@ describe.skipIf(!out || !dir || process.env.MH_SCREENSHOT_SET !== 'phase5')('pha
   }, 300_000);
 });
 
-describe.skipIf(!out || !dir || process.env.MH_SCREENSHOT_SET === 'phase4' || process.env.MH_SCREENSHOT_SET === 'phase5')('phase report screenshots (needs MH_PACK_DIR, MH_SCREENSHOTS)', () => {
+describe.skipIf(!out || !dir || process.env.MH_SCREENSHOT_SET === 'phase4' || process.env.MH_SCREENSHOT_SET === 'phase5' || process.env.MH_SCREENSHOT_SET === 'phase6')('phase report screenshots (needs MH_PACK_DIR, MH_SCREENSHOTS)', () => {
   it('renders MPFB vs RipplePose for 6 bodies (MH_SCREENSHOT_SET=phase3 for detail sliders)', async () => {
     const require = createRequire(import.meta.url);
     const { chromium } = require('playwright') as typeof import('playwright');

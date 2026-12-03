@@ -360,3 +360,44 @@ Posed body, per pose (vertex distance to MPFB's own posed body, MPFB uses its 16
 4. With a MakeHuman pose on, drag a hand: it moves normally.
 5. Put clothes on (Style → Clothes) and pick **Floating**: clothes follow.
 6. Turn on airplane mode, reload, and apply a MakeHuman pose: it works offline.
+
+## 15. Phase 6 report — facial expressions
+
+### Done
+- **Face units in the engine** (`src/makehuman/face.ts`, port of `services/faceservice.py`: 59-112 `ARKIT_FACEUNITS`, 504-543 `set_expression`, 788-848 `aggregate_expression_stack`). The 52 ARKit face units of the CC0 **Faceunits 01** pack are ordinary MakeHuman targets; the pack build (`scripts/mh-pack/build.ts`) now adds them as `targets/faceunits/<unit>.bin.gz` (52 files, 352 KB; every unit must be listed as CC0 by the pack, or the build stops). An expression is face unit → weight, summed and clamped to 0-1 like MPFB.
+- **Applied after the skeleton** (`engineCore.ts`): MPFB adds expressions as shape keys after the rig is fitted, so the engine fits the joints on the body first, then adds the face. A smile never moves a bone or the feet (checked by the golden test).
+- **Five presets — our own data.** MPFB ships no expressions (`data/expressions/README.md`: "intentionally empty") and the MakeHuman system assets have none, so, as agreed, the presets are authored from the face units: **Neutral**, **Smile** (mouth smile, cheek and eye squint, dimples), **Frown** (brows down, mouth frown and press, lower lip shrug), **Surprise** (brows up, eyes wide, jaw open, a little funnel), **Eyes shut** (both blinks). Values are in `EXPRESSION_PRESETS`.
+- **In the app:** Pose → Controls has an **Expression** card: the 5 presets and a **Strength** slider (0-100%, one undo step per drag). Saved per figure (`expression: { preset, amount }`, optional, no schema change; old scenes open neutral). The face units the presets use are precached for offline use. Imported custom models don't show the card.
+
+### Golden results (tolerances unchanged)
+MPFB's own `FaceService.set_expression` with the Faceunits 01 targets installed (`GOLDEN_FACES=<faceunits01.zip> make_golden.py`; fixtures `tests/golden/fixtures/faces/`, 0.9 MB). `tests/golden/faces.test.ts`, all 19,158 vertices:
+
+| Setting | Worst vertex | Tolerance |
+| --- | --- | --- |
+| Smile 100%, neutral body | 0.0025 mm | 0.1 mm |
+| Frown 100%, neutral body | 0.0025 mm | 0.1 mm |
+| Surprise 100%, neutral body | 0.0026 mm | 0.1 mm |
+| Eyes shut 100%, neutral body | 0.0027 mm | 0.1 mm |
+| Smile 50%, old heavy female body | 0.0045 mm | 0.1 mm |
+
+The skeleton is bit-identical with and without an expression. The fixtures' face-unit weights are checked against the app's presets, so the two can't drift apart. Pictures (head only, red = 0.1 mm): `docs/images/makehuman-phase6/` — no red anywhere. Made with `MH_SCREENSHOT_SET=phase6`.
+
+### Performance
+| | Result |
+| --- | --- |
+| Engine time for an expression change | 1.5 ms median, 2.2 ms worst (40 runs) |
+| Download | the presets use 24 of the 52 face units (about 100 KB), precached with the first load (first load now 1.80 MB) |
+| Main thread | the same re-bake as a body slider (only when the face changes, never per pose edit) |
+
+### Not done / honest gaps
+- The presets are RipplePose's own choices, not MakeHuman's (none exist).
+- The eyeballs don't follow "look" units (no preset uses them); the eye sockets and lids do move.
+- Clothes and hair refit when the face changes (the hat and hair follow the head shape), which is correct but costs the same as a body change.
+
+### iPad test list
+1. Select the figure → **Pose → Controls → Expression**: tap **Smile**. The face smiles.
+2. Drag **Strength** to about 40%: a softer smile. One undo takes the drag back.
+3. Try **Frown**, **Surprise** (mouth opens) and **Eyes shut**.
+4. Tap **Neutral**: the face relaxes and the slider greys out.
+5. Pick a library pose: the expression stays.
+6. Reload the page: the expression is still there.

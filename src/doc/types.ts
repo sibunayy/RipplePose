@@ -412,6 +412,17 @@ export interface CharacterObject extends SceneObjectBase {
   hair?: HairConfig;
   /** Optional wearables (glasses, hat) worn by the mannequin. */
   wearables?: WearablesConfig;
+  /** Facial expression (MakeHuman face units, src/makehuman/face.ts); absent = neutral. */
+  expression?: CharacterExpression;
+}
+
+export type ExpressionId = 'neutral' | 'smile' | 'frown' | 'surprised' | 'eyesClosed';
+export const EXPRESSION_IDS: readonly ExpressionId[] = ['neutral', 'smile', 'frown', 'surprised', 'eyesClosed'];
+
+export interface CharacterExpression {
+  preset: ExpressionId;
+  /** 0..1: how strongly the preset shows */
+  amount: number;
 }
 
 export interface PropObject extends SceneObjectBase {

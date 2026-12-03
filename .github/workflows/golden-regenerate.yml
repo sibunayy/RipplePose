@@ -20,7 +20,7 @@ jobs:
       - run: npm ci
       - name: Download and verify the pinned MPFB
         run: |
-          node scripts/mh-pack/fetch.ts "$RUNNER_TEMP/mh-work" 5
+          node scripts/mh-pack/fetch.ts "$RUNNER_TEMP/mh-work" 6
           for p in poses01 poses02; do
             mkdir -p "$RUNNER_TEMP/mh-work/poses/$p"
             unzip -q "$RUNNER_TEMP/mh-work/download/${p}_cc0.zip" -d "$RUNNER_TEMP/mh-work/poses/$p"
@@ -45,6 +45,9 @@ jobs:
           mkdir -p "$RUNNER_TEMP/golden/poses"
           GOLDEN_POSES="$RUNNER_TEMP/mh-work/poses" BLENDER_USER_RESOURCES="$RUNNER_TEMP/blender-user" "$RUNNER_TEMP/venv/bin/python" -I \
             scripts/mh-golden/make_golden.py "$RUNNER_TEMP/mh-work/download/add-on-mpfb-v2.0.18.zip" "$RUNNER_TEMP/golden/poses"
+          mkdir -p "$RUNNER_TEMP/golden/faces"
+          GOLDEN_FACES="$RUNNER_TEMP/mh-work/download/faceunits01.zip" BLENDER_USER_RESOURCES="$RUNNER_TEMP/blender-user" "$RUNNER_TEMP/venv/bin/python" -I \
+            scripts/mh-golden/make_golden.py "$RUNNER_TEMP/mh-work/download/add-on-mpfb-v2.0.18.zip" "$RUNNER_TEMP/golden/faces"
       - uses: actions/upload-artifact@v4
         with:
           name: golden-fixtures

@@ -41,6 +41,7 @@ CI runs in parallel: `check` (validators → build + install the MakeHuman pack 
 - All canvas gestures go through the pure `gestureArbiter` (`src/input/gestureArbiter.ts`), which turns Pointer Events into intents. Extend the arbiter; don't hand-roll gesture handling in components.
 - Autosave (`src/persist/autosave.ts`): IndexedDB key `ripplepose:autosave:v1`, 800ms debounce, flush on `visibilitychange`/`pagehide`. A corrupt save is kept under `ripplepose:autosave:corrupt:<epoch>` and the app starts fresh — never open to a blank screen.
 - The figure is MakeHuman's body from the engine port (`src/makehuman/`), computed in a Web Worker (`engine.worker.ts`, driven by `client.ts`: at most one run per frame, superseded requests dropped). `?perf` shows the engine's numbers.
+- Expressions (`src/makehuman/face.ts`) are MakeHuman face units added by the engine *after* the joints are fitted; they are part of the shape key, never of the pose.
 - `applyBody` order matters (reset → bake engine shape + style proportions → `calculateInverses` rebind → apply pose); rebind runs only when the engine shape or the proportions change, never per pose edit. Posing is rotation-only.
 
 ## Mannequin asset pipeline

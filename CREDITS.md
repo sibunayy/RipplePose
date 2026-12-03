@@ -129,3 +129,11 @@ Clothes, shoes, hat and hair are MakeHuman community assets, fitted at runtime b
 | Tennis Forehand Volley (`mh-punkduck-tennis-forehand-volley`, action) | `punkduck_tennis_forehand_volley` (Poses 02) | https://files.makehumancommunity.org/asset_packs/poses02/poses02_cc0.zip | punkduck | CC0 1.0 Universal |
 | Tennis Serve Wind-up (`mh-punkduck-tennis-serve-wind-up`, action) | `punkduck_tennis_serve_wind-up` (Poses 02) | https://files.makehumancommunity.org/asset_packs/poses02/poses02_cc0.zip | punkduck | CC0 1.0 Universal |
 | Tennis Backhand (`mh-punkduck-tennis-two-handed-backhand`, action) | `punkduck_tennis_two-handed_backhand` (Poses 02) | https://files.makehumancommunity.org/asset_packs/poses02/poses02_cc0.zip | punkduck | CC0 1.0 Universal |
+
+## MakeHuman face units (Phase 6)
+
+| Asset | Source | Author | Licence | Used as |
+| --- | --- | --- | --- | --- |
+| 52 ARKit face-unit targets (`targets/faceunits/*.target`, Faceunits 01), packed into the MakeHuman data pack by `scripts/mh-pack/build.ts` | https://files.makehumancommunity.org/functional/faceunits01.zip (sha256 pinned in `scripts/mh-pack/sources.json`) | Mika Suominen | CC0 1.0 Universal (each unit listed as CC0 in the pack) | Facial expressions (Pose → Expression) |
+
+The five expression presets (`src/makehuman/face.ts`) are RipplePose's own, GPL-3.0-or-later.

@@ -2,7 +2,9 @@
  * The MakeHuman engine as one object: sliders in, render-ready body out. Runs inside the engine
  * worker (engine.worker.ts) and directly in Node tests. Pure TypeScript, no DOM, no three.js.
  *
- * sliders -> macro.ts stack (+ modifiers.ts details) -> targets.ts mesh -> joints.ts skeleton.
+ * sliders -> macro.ts stack (+ modifiers.ts details) -> targets.ts mesh -> joints.ts skeleton
+ * -> face.ts expression on top (shape only: like MPFB's expression shape keys, added after the rig
+ * is fitted, it never moves a joint or the feet).
  *
  * Part of RipplePose, GPL-3.0-or-later (see LICENSE). See the ported files for MPFB citations.
  */
@@ -10,6 +12,7 @@ import { calculateTargetStack, type MacroInfo, type MacroName, type TargetStack 
 import { detailTargetStack, type DetailValue, type TargetCatalogue } from './modifiers';
 import { buildRenderTopology, computeNormals, gatherRender, type FaceGroup, type MhWeights, type RenderTopology } from './mesh';
 import type { MhBase } from './pack';
+import { expressionTargetStack, type Expression } from './face';
 import { RigFitter, type RigDefinition, type VertexGroups } from './joints';
 import { TargetEngine, type EngineStats, type TargetLoader } from './targets';
 
@@ -24,6 +27,8 @@ export interface EngineAssets {
 export interface BodyInput {
   macro: MacroInfo;
   details: DetailValue[];
+  /** face units -> weight in [0, 1] (face.ts); absent = no expression */
+  expression?: Expression;
 }
 
 export interface BodyResult {
@@ -72,14 +77,20 @@ export class EngineCore {
 
   async compute(input: BodyInput): Promise<BodyResult> {
     const stack = this.stackFor(input);
-    await this.targets.ensureLoaded(stack); // network/decode time is not engine time
+    const face = input.expression ? expressionTargetStack(input.expression) : [];
+    await this.targets.ensureLoaded([...stack, ...face]); // network/decode time is not engine time
     const t0 = now();
     this.targets.applyLoaded(stack);
-    const full = this.targets.positions(this.full);
+    const lift = this.targets.lowestBodyY();
+    let full = this.targets.positions(this.full, lift);
+    const bones = this.fitter.fit(full);
+    if (face.length) {
+      this.targets.applyLoaded([...stack, ...face]);
+      full = this.targets.positions(this.full, lift);
+    }
     const { renderToMh, index } = this.topology;
     const positions = gatherRender(full, renderToMh);
     const normals = computeNormals(positions, index);
-    const bones = this.fitter.fit(full);
     const n = bones.length;
     const heads = new Float32Array(n * 3);
     const tails = new Float32Array(n * 3);
@@ -90,7 +101,7 @@ export class EngineCore {
       matrices.set(b.matrix, i * 16);
     });
     const engineMs = now() - t0;
-    return { positions, normals, mhPositions: full.slice(), heads, tails, matrices, engineMs, stackSize: stack.length, stats: this.targets.stats() };
+    return { positions, normals, mhPositions: full.slice(), heads, tails, matrices, engineMs, stackSize: stack.length + face.length, stats: this.targets.stats() };
   }
 
   /** Warm the cache with the targets each main slider would need one small step either way. */
