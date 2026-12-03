@@ -78,7 +78,6 @@ const SLIDERS: SliderSpec[] = [
   { key: 'weight', label: 'Weight', min: -1, max: 1 },
   { key: 'muscle', label: 'Muscle', min: -1, max: 1 },
   { key: 'breast', label: 'Breast', min: 0, max: 1, fallback: 0.5, testId: 'slider-body-breast', ends: ['Small', 'Full'] },
-  { key: 'gut', label: 'Gut', min: 0, max: 1, fallback: 0.5, testId: 'slider-body-gut', ends: ['Flat', 'Full'] },
   { key: 'glutes', label: 'Glutes', min: 0, max: 1, fallback: 0.5, testId: 'slider-body-glutes', ends: ['Slim', 'Full'] },
   { key: 'height', label: 'Height', min: -1, max: 1 },
   { key: 'headSize', label: 'Head size', min: -1, max: 1 },

@@ -369,10 +369,11 @@ function parseBody(raw: unknown): BodyParams {
     style: STYLES.includes(b.style as BodyStyle) ? (b.style as BodyStyle) : d.style,
     styleAmount: clamp(b.styleAmount, 0, 1, d.styleAmount),
   };
-  // Legacy `bust` deformed the mid-torso/belly, so an old v6 save's `bust` maps cleanly onto
-  // `gut` if `gut` is missing, while `breast` starts neutral (0.5) on the true upper chest.
+  // The Gut slider was a misplaced chest sculpt and has been retired (MakeHuman port, Phase 1):
+  // any saved `gut` / legacy `bust` is ignored and the figure loads with it neutral. `breast`
+  // starts neutral (0.5) on the true upper chest.
   out.breast = clamp(b.breast, 0, 1, 0.5);
-  out.gut = clamp(b.gut !== undefined ? b.gut : b.bust, 0, 1, 0.5);
+  out.gut = 0.5;
   if (b.glutes !== undefined) out.glutes = clamp(b.glutes, 0, 1, 0.5);
   return out;
 }

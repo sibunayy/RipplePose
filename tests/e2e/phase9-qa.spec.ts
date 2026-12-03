@@ -114,9 +114,7 @@ test('Body sex, breast, gut and glutes, clothing presets, and the six cat poses'
   await page.getByTestId('slider-body-breast').scrollIntoViewIfNeeded();
   await page.getByTestId('slider-body-breast').fill('0.8');
   await expect.poll(() => page.evaluate(() => window.__ripple!.getCharacter('char-1')!.body.breast)).toBeCloseTo(0.8, 2);
-  await page.getByTestId('slider-body-gut').scrollIntoViewIfNeeded();
-  await page.getByTestId('slider-body-gut').fill('0.7');
-  await expect.poll(() => page.evaluate(() => window.__ripple!.getCharacter('char-1')!.body.gut)).toBeCloseTo(0.7, 2);
+  await expect(page.getByTestId('slider-body-gut')).toHaveCount(0); // Gut slider retired
   await page.getByTestId('slider-body-glutes').scrollIntoViewIfNeeded();
   await page.getByTestId('slider-body-glutes').fill('0.2');
   await expect.poll(() => page.evaluate(() => window.__ripple!.getCharacter('char-1')!.body.glutes)).toBeCloseTo(0.2, 2);
