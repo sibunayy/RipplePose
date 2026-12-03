@@ -12,7 +12,7 @@ import { calculateTargetStack, type MacroInfo, type MacroName, type TargetStack 
 import { detailTargetStack, type DetailValue, type TargetCatalogue } from './modifiers';
 import { buildRenderTopology, computeNormals, gatherRender, type FaceGroup, type MhWeights, type RenderTopology } from './mesh';
 import type { MhBase } from './pack';
-import { expressionTargetStack, type Expression } from './face';
+import { EXPRESSION_PRESETS, expressionTargetStack, type Expression } from './face';
 import { RigFitter, type RigDefinition, type VertexGroups } from './joints';
 import { TargetEngine, type EngineStats, type TargetLoader } from './targets';
 
@@ -114,6 +114,9 @@ export class EngineCore {
         for (const [name] of calculateTargetStack({ ...input.macro, [m]: v })) names.add(name);
       }
     }
+    // once a face is in use, the other presets' face units too, so switching expression never waits
+    if (input.expression && Object.keys(input.expression).length > 0)
+      for (const preset of Object.values(EXPRESSION_PRESETS)) for (const [name] of expressionTargetStack(preset)) names.add(name);
     this.targets.prefetch(names);
   }
 

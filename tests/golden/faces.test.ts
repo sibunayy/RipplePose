@@ -69,4 +69,17 @@ describe.skipIf(!MH_PACK_DIR)('expressions match MPFB (needs MH_PACK_DIR)', () =
     expect(Array.from(r.heads)).toEqual(Array.from(plain.heads));
     expect(Array.from(r.matrices)).toEqual(Array.from(plain.matrices));
   });
+
+  it('a face in use preloads every preset face unit (switching expression never waits)', async () => {
+    const c = makeCore(MH_PACK_DIR!);
+    const macro = meta.cases[0]!.macro;
+    await c.compute({ macro, details: [] });
+    const before = c.stats().cachedTargets;
+    c.prefetchNeighbours({ macro, details: [] });
+    await new Promise((r) => setTimeout(r, 200));
+    const noFace = c.stats().cachedTargets;
+    c.prefetchNeighbours({ macro, details: [], expression: expressionFor('smile', 1) });
+    await expect.poll(() => c.stats().cachedTargets).toBeGreaterThanOrEqual(noFace + 24 - Object.keys(expressionFor('smile', 1)).length);
+    expect(noFace).toBeGreaterThanOrEqual(before);
+  });
 });
