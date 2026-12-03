@@ -23,7 +23,9 @@ async function boot(page: Page) {
 }
 
 test('MakeHuman engine: every slider drag stays responsive', async ({ page }, info) => {
-  test.setTimeout(120_000);
+  // ~100 engine round trips plus 14.6 MB of first-time target downloads: 53-78 s locally, and the
+  // CI runners' software WebGL is about 2x slower (a run on a busy runner overran 120 s).
+  test.setTimeout(240_000);
   const errors = await boot(page);
   await expect(page.getByTestId('mh-perf-panel')).toBeVisible();
   const startup = await page.evaluate(() => window.__ripple!.getMakeHumanPerf());
