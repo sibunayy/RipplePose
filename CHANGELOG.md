@@ -1,5 +1,26 @@
 # Changelog
 
+## MakeHuman port — Phase 0 (research only, no body changes)
+
+### What's new
+
+- **RipplePose is now free software (GPL-3.0-or-later).** That lets the app reuse code from MPFB, the MakeHuman add-on for Blender. The full licence is in `LICENSE`, and **Settings → About & Device Info → Source & Licences** now names the licence and links the public source.
+- **Research report:** `docs/makehuman-port.md` lists what MPFB really does, which parts of the plan were confirmed, which were wrong, and the questions I need you to answer before Phase 1.
+- **Nothing about the figure, sliders, clothes or poses has changed yet.**
+
+### Things I found that differ from the plan
+
+- Only **41** CC0 poses exist (18 sitting, 23 sports), not 59+.
+- MakeHuman ships **no** ready-made face expressions; the five presets would be authored by me.
+- The brief's "up to 124 target files at once" is really **84–92**, which helps the download budget.
+
+### Try this on your iPad
+
+1. Open https://sibunayy.github.io/RipplePose/, tap the gear, and scroll to **About & Device Info**.
+2. Open **Source & Licences** and tap the GitHub link — it should open the public repository.
+3. Confirm the app otherwise looks and behaves exactly as before.
+4. Read `docs/makehuman-port.md` section 5 and answer Q1–Q3.
+
 ## Phase 12 — Clothing Fit Fix & Context-First Inspector
 
 ### What's new
