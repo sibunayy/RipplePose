@@ -181,7 +181,7 @@ function createCapeGeometry(mannequinMesh: THREE.SkinnedMesh): THREE.BufferGeome
 
 /**
  * Procedural draped cape anchored at upperChest & shoulders, hanging down behind (-Z).
- * Standard tops, bottoms, hats and hair use real CC0 sculpted GLBs in `src/character/wardrobe.ts`.
+ * Tops, bottoms, shoes, hats and hair are MakeHuman garments (`src/character/mhWardrobe.ts`).
  */
 export function buildCapeMesh(
   mannequinMesh: THREE.SkinnedMesh,
@@ -225,7 +225,7 @@ export function refitCapeMesh(
 
 /**
  * Synchronous procedural clothing hook kept for compatibility: returns the optional draped `cape`
- * when selected. Sculpted tops, bottoms, hair and hat GLBs are loaded via `src/character/wardrobe.ts`.
+ * when selected. Every other garment is a MakeHuman one (`src/character/mhWardrobe.ts`).
  */
 export function buildClothingMeshes(
   mannequinMesh: THREE.SkinnedMesh,

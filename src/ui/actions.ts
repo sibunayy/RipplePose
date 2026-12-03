@@ -345,7 +345,7 @@ export function applyClothingPresetAction(clothing: ClothingConfig, objectId?: s
   });
 }
 
-/** Patches the figure's sculpted hair (style / colour) in a single undo step. */
+/** Patches the figure's hair (style / colour) in a single undo step. */
 export function setHairAction(patch: Partial<HairConfig>, objectId?: string): void {
   const id = resolveCharacterId(objectId);
   if (!id) return;

@@ -13,7 +13,7 @@ import { parseGarment, type Garment } from '../makehuman/garment';
 import { fitProxy } from '../makehuman/proxy';
 import { bakeLikeBody, type BindData } from './applyBody';
 import { buildCapeMesh, refitCapeMesh } from './clothing';
-import { buildGlassesWearable, refitGlassesWearable } from './wardrobe';
+import { buildGlassesWearable, refitGlassesWearable } from './glasses';
 
 export type WardrobeSlot = 'top' | 'bottom' | 'shoes' | 'outer' | 'hair' | 'hat' | 'glasses';
 

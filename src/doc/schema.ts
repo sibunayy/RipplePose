@@ -607,7 +607,7 @@ function parseHexColor(raw: unknown, fallback: string): string {
 
 function parseClothing(raw: unknown): ClothingConfig {
   const c = isObj(raw) ? raw : {};
-  // Map legacy Phase 9 'hoodie' cleanly onto the CC0 sculpted 'sweater'.
+  // Map legacy Phase 9 'hoodie' cleanly onto the 'sweater'.
   const rawTop = c.top === 'hoodie' ? 'sweater' : c.top;
   return {
     top: typeof rawTop === 'string' && CLOTHING_TOP_SET.has(rawTop) ? (rawTop as ClothingTop) : DEFAULT_CLOTHING.top,

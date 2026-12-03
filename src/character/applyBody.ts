@@ -46,7 +46,7 @@ interface MeshBake {
 export interface BindData {
   restPositions: Map<THREE.Bone, THREE.Vector3>;
   restQuats: Map<THREE.Bone, THREE.Quaternion>;
-  /** Model root (the GLB scene root): `rootScale` is set here; jointOffsets are in its space. */
+  /** Model root (the GLB scene root): `rootScale` is set here. */
   root: THREE.Object3D;
   /** Skinned meshes bound to the skeleton; their bind geometry is baked on the CPU. */
   meshes: THREE.SkinnedMesh[];
