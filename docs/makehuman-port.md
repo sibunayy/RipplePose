@@ -421,3 +421,21 @@ The whole golden suite passes after the cleanup (bodies, details, joints, clothe
 | Male, max height/muscle/weight | 0.0216 mm | 0.1 mm |
 | Old female, max weight, min muscle | 0.0045 mm | 0.1 mm |
 | Young female, max cup, min firmness, max weight | 0.0036 mm | 0.1 mm |
+
+### Performance (Chromium, iPad emulation, local)
+| | Result |
+| --- | --- |
+| Engine start | 134 ms |
+| Engine time per body change | 1.5 ms median, 6.1 ms worst (101 runs while dragging every slider) |
+| Main thread per change | 1.2 ms median, 5 ms worst |
+| Garment refit per change | 0.4 ms median, 0.8 ms worst |
+| Memory for decoded targets | 13.5 MB (164 targets) after dragging every slider; budget 40 MB |
+| 10-minute soak (`SOAK=1`, chromium-ipad) | passed: GPU geometries, textures and shader programs flat at 8 / 9 / 15 from the first minute to the tenth, no console errors. CI repeats it on WebKit iPad on `main`. |
+
+### Not done / honest gaps
+- The numbers are from the emulated iPad in Chromium on a desktop machine; a real iPad is slower in absolute terms, and the WebKit soak runs in CI after the merge to `main`.
+
+### iPad test list
+1. **Wardrobe:** try several tops, bottoms, shoes and hair, plus the cape and glasses; all fit and follow poses.
+2. **Pose → Controls → Expression:** after the first expression, switching between the others is immediate.
+3. Use the app for several minutes (posing, sliders, clothes, undo): it stays smooth and nothing disappears.
