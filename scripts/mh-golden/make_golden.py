@@ -264,6 +264,70 @@ def run_clothes(out_dir, assets_dir):
         f.write("\n")
 
 
+def run_poses(out_dir, poses_dir):
+    """Write poses.json + pose-<id>.bones.f32.gz / pose-<id>.mesh.f32.gz: each CC0 BVH pose (Poses 01 + 02) applied by MPFB's own
+    AnimationService.import_bvh_file_as_pose to the neutral human with the *default* rig (the only
+    rig MPFB loads BVH poses on). Once: every default bone's rest head/tail/matrix. Per pose: every
+    bone's posed world head, tail and matrix, its rest matrix after the import (the import replaces
+    the bones' rolls with the BVH's, animationservice.py 50-67, so the rest frames the pose is
+    relative to change), and the posed vertices of the body (index < 13380)."""
+    from bl_ext.user_default.mpfb.services.humanservice import HumanService
+    from bl_ext.user_default.mpfb.services.animationservice import AnimationService
+    addon_utils.enable("io_anim_bvh", default_set=True)
+    files = []
+    for root, _dirs, names in os.walk(poses_dir):
+        for n in names:
+            if n.endswith(".bvh"):
+                files.append(os.path.join(root, n))
+    files.sort(key=lambda f: (f.split(os.sep)[-4] if len(f.split(os.sep)) > 3 else "", os.path.basename(f)))
+    meta = {"mpfbVersion": MPFB_VERSION, "rig": "default", "frame": "metres, Y up, +Z front", "floatsPerBone": 38,
+            "bonesLayout": "posed head 3, posed tail 3, posed matrix 16, rest matrix after import 16", "boneOrder": None, "rest": None, "poses": []}
+    for path in files:
+        clear_scene()
+        basemesh = HumanService.create_human(feet_on_ground=True, scale=0.1, macro_detail_dict=dict(NEUTRAL))
+        armature = HumanService.add_builtin_rig(basemesh, "default", import_weights=True)
+        if meta["rest"] is None:
+            bones = bone_data(armature)
+            meta["boneOrder"] = sorted(bones.keys())
+            meta["parents"] = {b.name: (b.parent.name if b.parent else None) for b in armature.data.bones}
+            meta["rest"] = {n: {"head": bones[n][0], "tail": bones[n][1], "matrix": bones[n][3]} for n in meta["boneOrder"]}
+        AnimationService.import_bvh_file_as_pose(armature, path)
+        bpy.context.view_layer.update()
+        mw = armature.matrix_world
+        flat = []
+        for n in meta["boneOrder"]:
+            pb = armature.pose.bones[n]
+            flat.extend(yup(mw @ pb.head))
+            flat.extend(yup(mw @ pb.tail))
+            flat.extend(yup_matrix(mw @ pb.matrix))
+            flat.extend(yup_matrix(mw @ armature.data.bones[n].matrix_local))
+        for mod in basemesh.modifiers:
+            if mod.type == "MASK":
+                mod.show_viewport = False
+        dg = bpy.context.evaluated_depsgraph_get()
+        ev = basemesh.evaluated_get(dg)
+        mesh = ev.to_mesh()
+        mwb = basemesh.matrix_world
+        verts = [yup(mwb @ v.co) for v in mesh.vertices[:13380]]
+        ev.to_mesh_clear()
+        lowest = min(v[1] for v in verts)
+        pid = os.path.basename(path)[:-4]
+        mesh_flat = [c for v in verts for c in v]
+        files_out = {}
+        for kind, data in (("bones", flat), ("mesh", mesh_flat)):
+            gz = gzip.compress(struct.pack("<%df" % len(data), *data), compresslevel=9, mtime=0)
+            name = "pose-%s.%s.f32.gz" % (pid, kind)
+            with open(os.path.join(out_dir, name), "wb") as f:
+                f.write(gz)
+            files_out[kind] = {"file": name, "sha256": hashlib.sha256(gz).hexdigest(), "bytes": len(gz)}
+        pack = "poses01" if "poses01" in path else "poses02"
+        meta["poses"].append({"id": pid, "pack": pack, "lowestY": lowest, "bones": files_out["bones"], "mesh": files_out["mesh"]})
+        print("pose", pid, "lowest", round(lowest, 4))
+    with open(os.path.join(out_dir, "poses.json"), "w") as f:
+        json.dump(meta, f, separators=(",", ":"))
+        f.write("\n")
+
+
 def enable_mpfb(zip_path):
     bpy.ops.extensions.package_install_files(filepath=zip_path, repo="user_default", enable_on_install=True)
     addon_utils.enable(ADDON, default_set=True)
@@ -369,6 +433,9 @@ def main():
     from bl_ext.user_default.mpfb.services.locationservice import LocationService
     with open(os.path.join(LocationService.get_mpfb_data("targets"), "target.json")) as f:
         sections = json.load(f)
+    if os.environ.get("GOLDEN_POSES"):
+        run_poses(out_dir, os.environ["GOLDEN_POSES"])
+        return
     if os.environ.get("GOLDEN_CLOTHES"):
         run_clothes(out_dir, os.environ["GOLDEN_CLOTHES"])
         return

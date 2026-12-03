@@ -63,7 +63,8 @@ describe('Pose preset catalog', () => {
         const len = Math.hypot(q![0], q![1], q![2], q![3]);
         expect(Math.abs(len - 1), `non-unit quat in ${preset.id}.${bone}`).toBeLessThan(1e-4);
 
-        expect(
+        // MakeHuman's poses are MPFB's own and are applied unclamped (PosePreset.source)
+        if (!preset.source) expect(
           isWithinJointLimits(bone, q!, 0.02),
           `joint limit exceeded in ${preset.id}.${bone}`,
         ).toBe(true);

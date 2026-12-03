@@ -81,3 +81,51 @@ Clothes, shoes, hat and hair are MakeHuman community assets, fitted at runtime b
 | `public/models/wardrobe/long-messy.bin.gz` — `hair_06` (Hair 01) | https://files.makehumancommunity.org/asset_packs/hair01/hair01_cc0.zip | culturalibre | CC0 1.0 Universal | Long Messy (hair) |
 | `public/models/wardrobe/ponytail-short.bin.gz` — `ponytail01` (MakeHuman system assets) | https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip | MakeHuman Project | CC0 1.0 Universal | Short Ponytail (hair) |
 | `public/models/wardrobe/ponytail-long.bin.gz` — `Braid01` (MakeHuman system assets) | https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip | MakeHuman Project | CC0 1.0 Universal | Long Braid (hair) |
+
+## MakeHuman poses (Phase 5)
+
+41 library poses converted from the MakeHuman community pose packs (BVH files): MPFB applies each BVH to its own default rig, and `scripts/mh-poses/build.ts` moves the result onto RipplePose's skeleton into `src/poses/catalog/makehuman.json`. Packs are pinned and sha256-checked in `scripts/mh-pack/sources.json`; the build refuses any pose its pack does not list as CC0.
+
+| Pose (library name) | BVH | Source | Author | Licence |
+| --- | --- | --- | --- | --- |
+| Chair Twist (`mh-anrico-sitting02`, sitting) | `anrico_sitting02` (Poses 01) | https://files.makehumancommunity.org/asset_packs/poses01/poses01_cc0.zip | Anrico | CC0 1.0 Universal |
+| Chair Casual Lean (`mh-anrico-sitting03`, sitting) | `anrico_sitting03` (Poses 01) | https://files.makehumancommunity.org/asset_packs/poses01/poses01_cc0.zip | Anrico | CC0 1.0 Universal |
+| Chair Natural (`mh-anrico-sitting04`, sitting) | `anrico_sitting04` (Poses 01) | https://files.makehumancommunity.org/asset_packs/poses01/poses01_cc0.zip | Anrico | CC0 1.0 Universal |
+| Chair Emotional (`mh-anrico-sitting07`, sitting) | `anrico_sitting07` (Poses 01) | https://files.makehumancommunity.org/asset_packs/poses01/poses01_cc0.zip | Anrico | CC0 1.0 Universal |
+| Chair Relaxed (`mh-anrico-sitting10`, sitting) | `anrico_sitting10` (Poses 01) | https://files.makehumancommunity.org/asset_packs/poses01/poses01_cc0.zip | Anrico | CC0 1.0 Universal |
+| Lotus (`mh-callharvey3d-lotus`, sitting) | `callharvey3d_lotus` (Poses 01) | https://files.makehumancommunity.org/asset_packs/poses01/poses01_cc0.zip | callharvey3d | CC0 1.0 Universal |
+| Chair Symmetrical (`mh-callharvey3d-sittingdefault`, sitting) | `callharvey3d_sittingdefault` (Poses 01) | https://files.makehumancommunity.org/asset_packs/poses01/poses01_cc0.zip | callharvey3d | CC0 1.0 Universal |
+| Floor Hug Knees (`mh-callharvey3d-sittingfloor2`, sitting) | `callharvey3d_sittingfloor2` (Poses 01) | https://files.makehumancommunity.org/asset_packs/poses01/poses01_cc0.zip | callharvey3d | CC0 1.0 Universal |
+| Floor Leg Stretch (`mh-callharvey3d-sittingfloorstretch2`, sitting) | `callharvey3d_sittingfloorstretch2` (Poses 01) | https://files.makehumancommunity.org/asset_packs/poses01/poses01_cc0.zip | callharvey3d | CC0 1.0 Universal |
+| Chair Legs Crossed (`mh-callharvey3d-sittinglegscrossed`, sitting) | `callharvey3d_sittinglegscrossed` (Poses 01) | https://files.makehumancommunity.org/asset_packs/poses01/poses01_cc0.zip | callharvey3d | CC0 1.0 Universal |
+| Chair Natural Asymmetric (`mh-callharvey3d-sittingnatural`, sitting) | `callharvey3d_sittingnatural` (Poses 01) | https://files.makehumancommunity.org/asset_packs/poses01/poses01_cc0.zip | callharvey3d | CC0 1.0 Universal |
+| Floor Regret (`mh-elvs-what-have-i-done`, sitting) | `elvs_what_have_i_done` (Poses 01) | https://files.makehumancommunity.org/asset_packs/poses01/poses01_cc0.zip | Elvaerwyn | CC0 1.0 Universal |
+| Armchair Elegant (`mh-milkman-sit-01a`, sitting) | `milkman_sit_01a` (Poses 01) | https://files.makehumancommunity.org/asset_packs/poses01/poses01_cc0.zip | milkman | CC0 1.0 Universal |
+| Swinging (`mh-milkman-swinging-01`, sitting) | `milkman_swinging_01` (Poses 01) | https://files.makehumancommunity.org/asset_packs/poses01/poses01_cc0.zip | milkman | CC0 1.0 Universal |
+| Armchair Wine Glass (`mh-mindfront-sitting-in-armchair-holding-wine-glass`, sitting) | `mindfront_sitting_in_armchair_holding_wine_glass` (Poses 01) | https://files.makehumancommunity.org/asset_packs/poses01/poses01_cc0.zip | Mindfront | CC0 1.0 Universal |
+| Chair Upright Hands (`mh-sweetan008-sitting-pose`, sitting) | `sweetan008_sitting-pose` (Poses 01) | https://files.makehumancommunity.org/asset_packs/poses01/poses01_cc0.zip | sweetan008 | CC0 1.0 Universal |
+| Ground Sit (`mh-wolgade-sit-on-ground-01`, sitting) | `wolgade_sit_on_ground_01` (Poses 01) | https://files.makehumancommunity.org/asset_packs/poses01/poses01_cc0.zip | wolgade | CC0 1.0 Universal |
+| Floor Relaxed (`mh-xhado84-sitting-floor-3`, sitting) | `xhado84_sitting_floor_3` (Poses 01) | https://files.makehumancommunity.org/asset_packs/poses01/poses01_cc0.zip | xhado84 | CC0 1.0 Universal |
+| Archer Hero (`mh-callharvey3d-archer-hero`, action) | `callharvey3d_archer_hero` (Poses 02) | https://files.makehumancommunity.org/asset_packs/poses02/poses02_cc0.zip | callharvey3d | CC0 1.0 Universal |
+| Archer Square Stance (`mh-callharvey3d-archer-square-stance`, action) | `callharvey3d_archer_square_stance` (Poses 02) | https://files.makehumancommunity.org/asset_packs/poses02/poses02_cc0.zip | callharvey3d | CC0 1.0 Universal |
+| Floating (`mh-culturalibre-floating`, dynamic) | `culturalibre_floating` (Poses 02) | https://files.makehumancommunity.org/asset_packs/poses02/poses02_cc0.zip | culturalibre | CC0 1.0 Universal |
+| Gymnastics 1 (`mh-elvs-gymnastic-pose-1`, dynamic) | `elvs_gymnastic_pose_1` (Poses 02) | https://files.makehumancommunity.org/asset_packs/poses02/poses02_cc0.zip | Elvaerwyn | CC0 1.0 Universal |
+| Gymnastics 2 (`mh-elvs-gymnastic-pose-2`, dynamic) | `elvs_gymnastic_pose_2` (Poses 02) | https://files.makehumancommunity.org/asset_packs/poses02/poses02_cc0.zip | Elvaerwyn | CC0 1.0 Universal |
+| Push-up (`mh-elvs-pushups-1`, action) | `elvs_pushups_1` (Poses 02) | https://files.makehumancommunity.org/asset_packs/poses02/poses02_cc0.zip | Elvaerwyn | CC0 1.0 Universal |
+| Yoga Cobra (`mh-elvs-yoga-cobra-pose-1`, lying) | `elvs_yoga_cobra_pose_1` (Poses 02) | https://files.makehumancommunity.org/asset_packs/poses02/poses02_cc0.zip | Elvaerwyn | CC0 1.0 Universal |
+| Yoga Star (`mh-elvs-yoga-star-pose-1`, standing) | `elvs_yoga_star_pose_1` (Poses 02) | https://files.makehumancommunity.org/asset_packs/poses02/poses02_cc0.zip | Elvaerwyn | CC0 1.0 Universal |
+| Yoga Triangle (`mh-elvs-yoga-triangle-pose-1`, standing) | `elvs_yoga_triangle_pose_1` (Poses 02) | https://files.makehumancommunity.org/asset_packs/poses02/poses02_cc0.zip | Elvaerwyn | CC0 1.0 Universal |
+| Snorkel Diver (`mh-gschabau-snorkel-diver-01`, dynamic) | `gschabau_snorkel_diver_01` (Poses 02) | https://files.makehumancommunity.org/asset_packs/poses02/poses02_cc0.zip | gschabau | CC0 1.0 Universal |
+| Cyclist Upright (`mh-henny-cyclist-2`, sitting) | `henny_cyclist_2` (Poses 02) | https://files.makehumancommunity.org/asset_packs/poses02/poses02_cc0.zip | Henny | CC0 1.0 Universal |
+| Cyclist (`mh-henny-cyclist-normal`, sitting) | `henny_cyclist_normal` (Poses 02) | https://files.makehumancommunity.org/asset_packs/poses02/poses02_cc0.zip | Henny | CC0 1.0 Universal |
+| Cyclist Tough (`mh-henny-cyclist-normal-tough`, sitting) | `henny_cyclist_normal_tough` (Poses 02) | https://files.makehumancommunity.org/asset_packs/poses02/poses02_cc0.zip | Henny | CC0 1.0 Universal |
+| Cyclist Talking (`mh-henny-cyclist-talking`, sitting) | `henny_cyclist_talking` (Poses 02) | https://files.makehumancommunity.org/asset_packs/poses02/poses02_cc0.zip | Henny | CC0 1.0 Universal |
+| Cyclist Waving (`mh-henny-cyclist-waving`, sitting) | `henny_cyclist_waving` (Poses 02) | https://files.makehumancommunity.org/asset_packs/poses02/poses02_cc0.zip | Henny | CC0 1.0 Universal |
+| Race Cyclist (`mh-henny-pose-for-a-race-bicycle`, action) | `henny_pose_for_a_race_bicycle` (Poses 02) | https://files.makehumancommunity.org/asset_packs/poses02/poses02_cc0.zip | Henny | CC0 1.0 Universal |
+| Tennis Serve (`mh-joachip-tennis-serve`, action) | `joachip_tennis_serve` (Poses 02) | https://files.makehumancommunity.org/asset_packs/poses02/poses02_cc0.zip | joachip | CC0 1.0 Universal |
+| Cyclist Uphill (`mh-punkduck-cyclist01`, action) | `punkduck_cyclist01` (Poses 02) | https://files.makehumancommunity.org/asset_packs/poses02/poses02_cc0.zip | punkduck | CC0 1.0 Universal |
+| Freestyle Swim (`mh-punkduck-freestyle01`, dynamic) | `punkduck_freestyle01` (Poses 02) | https://files.makehumancommunity.org/asset_packs/poses02/poses02_cc0.zip | punkduck | CC0 1.0 Universal |
+| Snorkel Diver Fins (`mh-punkduck-snorkel-diver-02`, dynamic) | `punkduck_snorkel_diver_02` (Poses 02) | https://files.makehumancommunity.org/asset_packs/poses02/poses02_cc0.zip | punkduck | CC0 1.0 Universal |
+| Tennis Forehand Volley (`mh-punkduck-tennis-forehand-volley`, action) | `punkduck_tennis_forehand_volley` (Poses 02) | https://files.makehumancommunity.org/asset_packs/poses02/poses02_cc0.zip | punkduck | CC0 1.0 Universal |
+| Tennis Serve Wind-up (`mh-punkduck-tennis-serve-wind-up`, action) | `punkduck_tennis_serve_wind-up` (Poses 02) | https://files.makehumancommunity.org/asset_packs/poses02/poses02_cc0.zip | punkduck | CC0 1.0 Universal |
+| Tennis Backhand (`mh-punkduck-tennis-two-handed-backhand`, action) | `punkduck_tennis_two-handed_backhand` (Poses 02) | https://files.makehumancommunity.org/asset_packs/poses02/poses02_cc0.zip | punkduck | CC0 1.0 Universal |

@@ -32,3 +32,10 @@ can't pass, do not loosen them; describe the case in the phase report.
 item of `scripts/mh-clothes/wardrobe.json` with MPFB's own `HumanService.add_mhclo_asset` on 10
 bodies and writes `clothes-<body>.f32.gz` + `clothes.json` (gzip it to `clothes.json.gz`) for
 `tests/golden/fixtures/clothes/`. The workflow does all of this.
+
+`GOLDEN_POSES=<work>/poses` (the unzipped Poses 01/02 packs, see `scripts/mh-poses/README.md`)
+applies every BVH with MPFB's own `AnimationService.import_bvh_file_as_pose` to the neutral human
+on the default rig and writes `poses.json` + `pose-<id>.bones.f32.gz` (per bone: posed head, tail,
+matrix, and rest matrix after the import) + `pose-<id>.mesh.f32.gz` (posed body). The repo keeps
+all 41 bones files and 20 mesh files in `tests/golden/fixtures/poses/` (drop the `mesh` entry of
+the others from poses.json).

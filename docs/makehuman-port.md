@@ -315,3 +315,48 @@ Comparison pictures (garments tinted red at 0.5 mm): `docs/images/makehuman-phas
 4. **Pose → Library**: try a sitting and an action pose. Clothes bend with the body.
 5. **Style → Hair**: try every hairstyle, including the new **Long Messy**.
 6. Turn on airplane mode and reload: clothes still load.
+
+## 14. Phase 5 report — MakeHuman poses
+
+### Done
+- **41 CC0 poses** from MakeHuman's community packs (Poses 01: 18 sitting; Poses 02: 23 sports) are in the pose library, merged into the existing categories: 23 Sitting, 9 Action, 6 Dynamic, 2 Standing, 1 Lying down. Each has a name, tags (all have `makehuman`), and the author; the library draws its thumbnail from the pose like every other library pose. `src/poses/catalog/makehuman.json` (171 KB, 23 KB gzipped) is committed; `src/poses/bodyPresets.ts` merges it.
+- **Built offline from MPFB's own result** (`scripts/mh-poses/`, README there): MPFB loads BVH poses only on its 163-bone default rig, so `make_golden.py` (`GOLDEN_POSES`) runs MPFB's `AnimationService.import_bvh_file_as_pose` (animationservice.py 30-95) on the neutral human for every BVH and records each default bone's posed world matrix, its rest matrix *after* the import, and the posed body. `scripts/mh-poses/build.ts` then moves each pose onto RipplePose's 53-bone game_engine skeleton with `src/makehuman/poseRetarget.ts`. The pinned packs (sha256 in `scripts/mh-pack/sources.json`) are checked; the build stops if any pose is not CC0.
+- **The retarget is RipplePose's own** (MPFB has no default → game_engine mapping): each game_engine bone's head and tail are carried by the default bones holding them (T = posed · rest⁻¹), its twist is that of the default bone at its head, and a final swing turns it onto MPFB's exact direction. The pelvis, upper chest (spine_03) and hands — where MPFB's rig has bones ours lacks (hip bones, spine01, metacarpals) — are instead turned to fit all their children's joints at once (Horn's least-squares rotation). With the plain rule for every bone the fingers landed up to 99 mm from MPFB's; with the fit, 33 mm.
+- **Found on the way: MPFB's import changes the bone rolls.** `import_bvh_file_as_pose` overwrites every bone's roll with the BVH's (lines 50-67, "This will ruin the roll values"), so the rest frame a pose is relative to is the *post-import* one. Using the original rest left every bone with a constant hidden twist (shoulders ~70°, fingers ~60°) that bone directions don't show. The fixture now stores the post-import rest matrix (38 floats per bone).
+- **Joint limits:** MakeHuman's poses go past RipplePose's hand-tuned joint limits (lotus knees, cyclists' fingers, etc.: 473 bone rotations over 41 poses differ by more than 1° after clamping). Since the posed body matches MPFB (below), they are MPFB's real poses, so they are **applied unclamped** (`PosePreset.source`, LibraryPanel). Joint limits still apply to anything you drag afterwards.
+
+### Golden results (tolerances unchanged)
+`tests/golden/poses.test.ts` (fixtures `tests/golden/fixtures/poses/`, 3.6 MB: all 41 bone files + 20 posed bodies):
+
+| Check | Cases | Worst | Limit |
+| --- | --- | --- | --- |
+| Stored library pose, applied in the app, vs the conversion: bone direction | 41 poses × 52 bones | 0.004° | 0.5° (`poseDeg`) |
+| … joint position | 41 × 52 | 0.027 mm | 0.5 mm (`jointMm`) |
+| Bone direction vs MPFB, every single-chain bone (48 per pose) | 41 × 48 | 0.004° | 0.5° (`poseDeg`) |
+| Direction vs MPFB, the 4 fitted bones (pelvis, spine_03, hands) | 41 × 4 | 11.8° (milkman_sit_01a, upper chest) | budget 15° (measured: rigs differ) |
+| Joint position vs MPFB | 41 × 52 | 32.6 mm (cyclist, thumb tip) | budget 40 mm (measured) |
+| Posed body vs MPFB's posed body, 95th percentile | 20 poses | 26.8 mm (push-ups) | budget 30 mm (measured) |
+
+Posed body, per pose (vertex distance to MPFB's own posed body, MPFB uses its 163-bone weights, we use the 53-bone game_engine weights): median 0.2-19.6 mm (most under 8 mm), worst vertex 14-71 mm, always at the hips/thighs (MPFB's extra hip bones), the upper chest or the toe tips. These are differences of rig, not of pose: there is no exact answer for the two rigs, so these are budgets, not tolerances, and the side-by-side renders are the acceptance check.
+
+**20 side-by-side renders** (MPFB left, RipplePose right, ours tinted red at 30 mm): `docs/images/makehuman-phase5/` — Poses 01 (Chair Twist, Chair Natural, Lotus, Floor Leg Stretch, Chair Legs Crossed, Floor Regret, Swinging, Armchair Wine Glass, Ground Sit, Floor Relaxed) and Poses 02 (Archer Hero, Floating, Gymnastics 1, Push-up, Yoga Cobra, Yoga Triangle, Snorkel Diver, Cyclist Waving, Tennis Serve, Freestyle Swim). Every pose reads the same; the red patches are hip/thigh skin shape, not limb placement. Made with `MH_SCREENSHOT_SET=phase5` in `tests/golden/screenshots.test.ts`.
+
+### Performance
+| | Result |
+| --- | --- |
+| Convert all 41 poses (offline) | 0.16 s (plus ~1 min of MPFB in Blender) |
+| App download | +23 KB gzipped (in the main bundle, precached) |
+| Applying a MakeHuman pose | same as any library pose (rotations only, no engine run) |
+
+### Not done / honest gaps
+- The pose is converted on the neutral body. On other bodies the same rotations are applied (as for every library pose), so hands can land slightly differently for very different proportions.
+- RipplePose's rig has no hip, upper-spine or metacarpal bones, so hips and knuckles can't match MPFB exactly (above).
+- The 4 fitted bones (pelvis, upper chest, hands) point up to 12° from MPFB's segment so that the legs, shoulders, neck and fingers land closer; everything below them points exactly as in MPFB.
+
+### iPad test list
+1. **Pose → Library**, type **makehuman** in the search box: 41 poses.
+2. Tap the **Sitting** chip and pick **Lotus**: legs crossed, hands on knees, sitting on the floor. Undo takes it back in one step.
+3. Try **Cyclist Waving** (Sitting), **Yoga Cobra** (Lying down), **Archer Hero** and **Tennis Serve** (Action).
+4. With a MakeHuman pose on, drag a hand: it moves normally.
+5. Put clothes on (Style → Clothes) and pick **Floating**: clothes follow.
+6. Turn on airplane mode, reload, and apply a MakeHuman pose: it works offline.

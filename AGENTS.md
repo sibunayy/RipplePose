@@ -18,6 +18,7 @@ Browser-based 3D posing studio (Vite + React + React Three Fiber + Three.js + Zu
 - `node scripts/mh-pack/build.ts <work-dir> <out-dir>` — build the MakeHuman data packs from the pinned MPFB zip (`npm run mh:build -- …`); `npm run validate:mh-pack -- <out-dir>` checks them; `MH_PACK_DIR=<out-dir> npm test` also runs the engine golden tests and the mannequin tests. See `scripts/mh-pack/README.md`.
 - `npm run mh:install -- <pack-dir> public/mh` — install a built pack into the app. **The app has no figure without it** (`public/mh/` is gitignored); `dev`, `build` and `e2e` all need it.
 - `npm run mh:clothes:fetch -- <work-dir>` then `npm run mh:clothes:build -- <work-dir>/assets <pack-dir> public/models/wardrobe` — rebuild the MakeHuman wardrobe (committed). See `scripts/mh-clothes/README.md`.
+- `npm run mh:poses:build -- <golden-poses-dir> <unzipped-packs-dir> <pack-dir>` — rebuild the 41 MakeHuman library poses (`src/poses/catalog/makehuman.json`, committed) from MPFB's own result. See `scripts/mh-poses/README.md`.
 - `scripts/mh-golden/make_golden.py` — regenerates the MPFB golden fixtures in `tests/golden/fixtures/` (needs `bpy`; manual CI workflow). See `scripts/mh-golden/README.md`.
 
 CI runs in parallel: `check` (validators → build + install the MakeHuman pack → `typecheck` → `test` → `build`) → 4 parallel `e2e` matrix jobs (`chromium-desktop`, `chromium-ipad`, `webkit-ipad`, `webkit-iphone`) + `soak` on `main` → `deploy`.
