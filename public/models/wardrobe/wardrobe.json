@@ -345,6 +345,62 @@
    "texture": "bow.webp",
    "licence": "CC-BY",
    "triangles": 1216
+  },
+  {
+   "id": "long-straight",
+   "slot": "hair",
+   "label": "Long Straight",
+   "file": "long-straight.bin.gz",
+   "bytes": 117535,
+   "sha256": "8674a4904436bb71e5ccfb8d03b393d25b1e7a94d39b588afb1d654f4b5b22e0",
+   "vertices": 3138,
+   "licence": "CC0",
+   "triangles": 4228
+  },
+  {
+   "id": "side-braid",
+   "slot": "hair",
+   "label": "Side Braid",
+   "file": "side-braid.bin.gz",
+   "bytes": 250700,
+   "sha256": "0a34dc8423629a54485eff34df90fe42683ef3fea2d17056eff00789d9d58e5a",
+   "vertices": 6506,
+   "licence": "CC0",
+   "triangles": 8200
+  },
+  {
+   "id": "anime-bob",
+   "slot": "hair",
+   "label": "Anime Bob",
+   "file": "anime-bob.bin.gz",
+   "bytes": 1620499,
+   "sha256": "e30264e00302f548889dfd186b0972484a3ef466fbaecc5898e09e067b5fbfa5",
+   "vertices": 45860,
+   "licence": "CC0",
+   "golden": false,
+   "triangles": 91392
+  },
+  {
+   "id": "bob-cut",
+   "slot": "hair",
+   "label": "Bob Cut",
+   "file": "bob-cut.bin.gz",
+   "bytes": 61308,
+   "sha256": "679f64da6c1fbef8fd4ff77fda19f81cc85026c1bae2d926c4e2c54b35a41a5e",
+   "vertices": 1901,
+   "licence": "CC0",
+   "triangles": 2692
+  },
+  {
+   "id": "long-tousled",
+   "slot": "hair",
+   "label": "Long Tousled",
+   "file": "long-tousled.bin.gz",
+   "bytes": 538597,
+   "sha256": "e3390484e63055b90e489286bd6e63a77a938eb359f5db245be07d9eb8bc87c6",
+   "vertices": 15007,
+   "licence": "CC0",
+   "triangles": 13268
   }
  ]
 }

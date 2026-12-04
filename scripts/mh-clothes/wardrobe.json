@@ -1,5 +1,5 @@
 {
- "comment": "RipplePose wardrobe: each item's MakeHuman source (.mhclo inside a pinned asset pack). An item is used only if its pack's json says the licence the pack is pinned under (CC0 unless the pack says licence CC-BY) and, for CC0 packs, the file's own header says CC0 (or nothing).",
+ "comment": "RipplePose wardrobe: each item's MakeHuman source (.mhclo inside a pinned asset pack). An item is used only if its pack's json says the licence the pack is pinned under (CC0 unless the pack says licence CC-BY) and, for CC0 packs, the file's own header says CC0 (or nothing). allowFileLicence: the owner accepted this item although its file names another licence than its CC0 pack listing; the file must say exactly that.",
  "packs": {
   "makehuman_system_assets": {
    "url": "https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip",
@@ -296,6 +296,48 @@
    "pack": "equipment02",
    "mhclo": "clothes/maciekg_short_bow/maciekg_short_bow.mhclo",
    "texture": "clothes/maciekg_short_bow/bow_diffuse.png"
+  },
+  {
+   "id": "long-straight",
+   "slot": "hair",
+   "label": "Long Straight",
+   "pack": "hair01",
+   "mhclo": "hair/culturalibre_hair_01/culturalibre_hair_01.mhclo",
+   "allowFileLicence": "AGPL3"
+  },
+  {
+   "id": "side-braid",
+   "slot": "hair",
+   "label": "Side Braid",
+   "pack": "hair01",
+   "mhclo": "hair/elvs_unkempt_french_braid/elvs_unkempt_french_braid.mhclo",
+   "allowFileLicence": "AGPL3"
+  },
+  {
+   "id": "anime-bob",
+   "slot": "hair",
+   "label": "Anime Bob",
+   "pack": "hair01",
+   "mhclo": "hair/learning_anime_hair/learning_anime_hair.mhclo",
+   "allowFileLicence": "AGPL3",
+   "golden": false,
+   "goldenNote": "Left out of the MPFB fixtures: 45,860 vertices x 10 bodies is too big to commit; same fit code as the others."
+  },
+  {
+   "id": "bob-cut",
+   "slot": "hair",
+   "label": "Bob Cut",
+   "pack": "hair01",
+   "mhclo": "hair/littleright_bobcut_hair/littleright_bobcut_hair.mhclo",
+   "allowFileLicence": "AGPL3"
+  },
+  {
+   "id": "long-tousled",
+   "slot": "hair",
+   "label": "Long Tousled",
+   "pack": "hair01",
+   "mhclo": "hair/o4saken_long01/o4saken_long01.mhclo",
+   "allowFileLicence": "CC BY 4.0"
   }
  ]
 }

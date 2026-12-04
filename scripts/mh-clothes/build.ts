@@ -45,6 +45,8 @@ interface Item {
   texturePack?: string;
   /** false: not part of the MPFB golden fixtures (same geometry as another item, or too big to commit) */
   golden?: boolean;
+  /** the licence text the file's own header names when it differs from the pack listing (owner-approved; needs a credit) */
+  allowFileLicence?: string;
 }
 const wardrobe = JSON.parse(readFileSync(join(here, 'wardrobe.json'), 'utf8')) as {
   packs: Record<string, { url: string; sha256: string; label: string; licence?: string }>;
@@ -100,6 +102,7 @@ function licenceOk(item: Item, text: string): void {
   // checked for CC0 packs, whose listing is the authority for the CC-BY ones.
   if (wanted === 'CC0') {
     const line = text.split('\n').find((l) => /^#\s*licen[cs]e/i.test(l));
+    if (line && item.allowFileLicence && line.toLowerCase().includes(item.allowFileLicence.toLowerCase())) return;
     if (line && !/cc[-_ ]?0/i.test(line)) throw new Error(`${item.id}: file says "${line.trim()}"`);
   }
 }

@@ -330,6 +330,11 @@ const HAIR_STYLE_OPTIONS: { value: HairStyle; label: string; title: string }[] =
   { value: 'strawberry-cloud', label: 'Curly', title: 'Strawberry Cloud (short curls)' },
   { value: 'messy-layers', label: 'Layers', title: 'Messy Layers (shoulder length)' },
   { value: 'straight-bangs', label: 'Bangs', title: 'Straight Bangs (long, with a fringe)' },
+  { value: 'long-straight', label: 'Long Straight', title: 'Long Straight' },
+  { value: 'long-tousled', label: 'Long Tousled', title: 'Long Tousled' },
+  { value: 'side-braid', label: 'Side Braid', title: 'Side Braid' },
+  { value: 'bob-cut', label: 'Bob Cut', title: 'Bob Cut (with a fringe)' },
+  { value: 'anime-bob', label: 'Anime Bob', title: 'Anime Bob' },
 ];
 
 const shortPresetLabel = (label: string) => label.replace(/\s*\(.*\)\s*$/, '');

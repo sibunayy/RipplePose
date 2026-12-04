@@ -50,6 +50,11 @@ export const HAIR_STYLES = [
   'strawberry-cloud',
   'short-wavy',
   'messy-layers',
+  'long-straight',
+  'side-braid',
+  'anime-bob',
+  'bob-cut',
+  'long-tousled',
 ] as const;
 export type HairStyle = (typeof HAIR_STYLES)[number];
 
