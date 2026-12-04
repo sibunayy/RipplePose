@@ -12,7 +12,6 @@
     "e2e": "playwright test --trace off",
     "typecheck": "tsc --noEmit",
     "validate:animals": "node scripts/assets/validate-animals.ts",
-    "validate:wardrobe": "node scripts/assets/validate-wardrobe.ts",
     "validate:props": "node scripts/assets/validate-props.ts",
     "mh:fetch": "node scripts/mh-pack/fetch.ts",
     "mh:build": "node scripts/mh-pack/build.ts",

@@ -14,18 +14,18 @@ Browser-based 3D posing studio (Vite + React + React Three Fiber + Three.js + Zu
 - `npm test` — Vitest unit tests, single run
 - `npm run e2e` — Playwright; its webServer auto-runs `build` + `preview --port 4173`
 - `npm run build` — production build to `dist/`
-- `npm run validate:animals` — asserts all 4 CC0 animal GLB + rig.json contracts
+- `npm run validate:animals` / `validate:props` — assert the CC0 animal and prop GLB contracts
 - `node scripts/mh-pack/build.ts <work-dir> <out-dir>` — build the MakeHuman data packs from the pinned MPFB zip (`npm run mh:build -- …`); `npm run validate:mh-pack -- <out-dir>` checks them; `MH_PACK_DIR=<out-dir> npm test` also runs the engine golden tests and the mannequin tests. See `scripts/mh-pack/README.md`.
 - `npm run mh:install -- <pack-dir> public/mh` — install a built pack into the app. **The app has no figure without it** (`public/mh/` is gitignored); `dev`, `build` and `e2e` all need it.
 - `npm run mh:clothes:fetch -- <work-dir>` then `npm run mh:clothes:build -- <work-dir>/assets <pack-dir> public/models/wardrobe` — rebuild the MakeHuman wardrobe (committed). See `scripts/mh-clothes/README.md`.
 - `npm run mh:poses:build -- <golden-poses-dir> <unzipped-packs-dir> <pack-dir>` — rebuild the 41 MakeHuman library poses (`src/poses/catalog/makehuman.json`, committed) from MPFB's own result. See `scripts/mh-poses/README.md`.
 - `scripts/mh-golden/make_golden.py` — regenerates the MPFB golden fixtures in `tests/golden/fixtures/` (needs `bpy`; manual CI workflow). See `scripts/mh-golden/README.md`.
 
-CI runs in parallel: `check` (validators → build + install the MakeHuman pack → `typecheck` → `test` → `build`) → 4 parallel `e2e` matrix jobs (`chromium-desktop`, `chromium-ipad`, `webkit-ipad`, `webkit-iphone`) + `soak` on `main` → `deploy`.
+CI runs in parallel: `check` (animal/prop validators → build + install the MakeHuman pack → `typecheck` → `test` → `build`) → 4 parallel `e2e` matrix jobs (`chromium-desktop`, `chromium-ipad`, `webkit-ipad`, `webkit-iphone`) + `soak` on `main` → `deploy`.
 
 ## Gotchas
 - The MakeHuman engine port is in progress: `docs/makehuman-port.md` is the plan + phase reports. Port MPFB exactly (cite file + lines); never guess. Tolerances in `tests/golden/lib.ts` must not be loosened.
-- `scripts/assets/build-{wardrobe,animals,props}.ts` need `SOURCE_DIR=<folder>` (no machine-specific defaults).
+- `scripts/assets/build-{animals,props}.ts` need `SOURCE_DIR=<folder>` (no machine-specific defaults).
 - The app lives at the `/RipplePose/` subpath: Vite `base`, PWA `scope`, and `start_url` must all stay in sync. Local URL is `http://localhost:4173/RipplePose/`.
 - Version pins are load-bearing: `react`/`react-dom` `~19.3.1` (R3F 9.8 peer range is `>=19 <19.4`); `three`/`@types/three` `~0.187.0`; `@playwright/test` exactly `1.63.0` to match the CI container `mcr.microsoft.com/playwright:v1.63.0-noble`.
 - Playwright Chromium is installed locally (`npm run e2e` runs Desktop + iPad Chromium locally; run a single spec with `npx playwright test tests/e2e/<file>.spec.ts --trace off`).
@@ -46,7 +46,8 @@ CI runs in parallel: `check` (validators → build + install the MakeHuman pack 
 
 ## Mannequin asset pipeline
 - The figure comes from the MakeHuman pack (see Commands), built from the pinned MPFB 2.0.18 zip (CC0 assets). Body schema v7 = MakeHuman macro sliders + detail modifiers; v6 saves migrate in `src/doc/bodyMigration.ts`.
-- `scripts/assets/reference/mannequin-v6.glb` is the pre-engine mannequin, kept only as a build/test reference for the legacy garments (Phase 4 replaces them) and for joint-limit/IK tests (same rest skeleton). Never ship or load it in the app.
+- `scripts/assets/reference/mannequin-v6.glb` is the pre-engine mannequin, kept only for the joint-limit/IK tests (same rest skeleton). Never ship or load it in the app.
+- Garments are MakeHuman's (`src/character/mhWardrobe.ts`, fitted by `src/makehuman/proxy.ts`); only the cape (`clothing.ts`) and glasses (`glasses.ts`) are RipplePose's own.
 - MPFB's code is GPL-3.0 and RipplePose is GPL-3.0-or-later; ported files cite MPFB file + lines. List every asset's source/licence in `CREDITS.md`.
 
 ## Conventions

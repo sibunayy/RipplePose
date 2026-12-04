@@ -401,3 +401,41 @@ The skeleton is bit-identical with and without an expression. The fixtures' face
 4. Tap **Neutral**: the face relaxes and the slider greys out.
 5. Pick a library pose: the expression stays.
 6. Reload the page: the expression is still there.
+
+## 16. Phase 7 report — speed and cleanup
+
+### Done
+- **Old wardrobe deleted.** The pre-engine clothing is gone: the nearest-vertex wardrobe (`src/character/wardrobe.ts`, 1.3k lines), its quantised-mesh helper (`dequantize.ts`), the 7 clothing and 8 hair GLBs plus their manifest (1.1 MB), the GLB builder and validator (`scripts/assets/build-wardrobe.ts`, `validate-wardrobe.ts`, the `validate:wardrobe` script and its CI step), and their tests. RipplePose's own glasses moved, unchanged, to `src/character/glasses.ts`; the cape stays in `clothing.ts`. 4,600 lines removed in total.
+- **No other dead code left.** The joint-offset tables and the sculpt code were already gone with the engine (Phases 2–3); only stale comments mentioned them, now corrected. The clothing clearance hacks went with `wardrobe.ts`.
+- **Docs:** `AGENTS.md` (validators, garments, the reference mannequin note) and `scripts/assets/README.md` rewritten for the current pipeline; old GLB rows removed from `CREDITS.md`.
+- **Caching:** the engine already keeps decoded targets in memory (40 MB, least-recently-used), loads the neutral body's targets with the first load, and warms the targets each main slider needs one step either way. New: once a figure has an expression, the face units of every preset are warmed too, so switching between Smile, Frown, Surprise and Eyes shut never waits for a file (`EngineCore.prefetchNeighbours`; tested in `tests/golden/faces.test.ts`). All pack files are kept in Cache Storage under their own sha256, so a repeat visit and offline use load nothing from the network.
+
+### Golden results (tolerances unchanged)
+The whole golden suite passes after the cleanup (bodies, details, joints, clothes, poses, faces). The 6 body comparisons, re-rendered after the cleanup (`docs/images/makehuman-phase7/`, red = 0.1 mm):
+
+| Body | Worst vertex | Tolerance |
+| --- | --- | --- |
+| Neutral | 0.0025 mm | 0.1 mm |
+| Baby, min weight | 0.0344 mm | 0.1 mm |
+| Child, max height | 0.0195 mm | 0.1 mm |
+| Male, max height/muscle/weight | 0.0216 mm | 0.1 mm |
+| Old female, max weight, min muscle | 0.0045 mm | 0.1 mm |
+| Young female, max cup, min firmness, max weight | 0.0036 mm | 0.1 mm |
+
+### Performance (Chromium, iPad emulation, local)
+| | Result |
+| --- | --- |
+| Engine start | 134 ms |
+| Engine time per body change | 1.5 ms median, 6.1 ms worst (101 runs while dragging every slider) |
+| Main thread per change | 1.2 ms median, 5 ms worst |
+| Garment refit per change | 0.4 ms median, 0.8 ms worst |
+| Memory for decoded targets | 13.5 MB (164 targets) after dragging every slider; budget 40 MB |
+| 10-minute soak (`SOAK=1`, chromium-ipad) | passed: GPU geometries, textures and shader programs flat at 8 / 9 / 15 from the first minute to the tenth, no console errors. CI repeats it on WebKit iPad on `main`. |
+
+### Not done / honest gaps
+- The numbers are from the emulated iPad in Chromium on a desktop machine; a real iPad is slower in absolute terms, and the WebKit soak runs in CI after the merge to `main`.
+
+### iPad test list
+1. **Wardrobe:** try several tops, bottoms, shoes and hair, plus the cape and glasses; all fit and follow poses.
+2. **Pose → Controls → Expression:** after the first expression, switching between the others is immediate.
+3. Use the app for several minutes (posing, sliders, clothes, undo): it stays smooth and nothing disappears.

@@ -408,7 +408,7 @@ export interface CharacterObject extends SceneObjectBase {
   customAsset?: CustomCharacterAssetRef;
   /** Optional draped clothing worn by the mannequin. */
   clothing?: ClothingConfig;
-  /** Optional sculpted hair worn by the mannequin (defaults to defaultHairForGender when omitted). */
+  /** Optional MakeHuman hair worn by the mannequin (defaults to defaultHairForGender when omitted). */
   hair?: HairConfig;
   /** Optional wearables (glasses, hat) worn by the mannequin. */
   wearables?: WearablesConfig;

@@ -1,8 +1,5 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { NodeIO } from '@gltf-transform/core';
-import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
-import { MeshoptDecoder } from 'meshoptimizer';
 import * as THREE from 'three';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -10,15 +7,8 @@ import {
   buildClothingMeshes,
   disposeClothingMeshes,
 } from '../../src/character/clothing';
-import {
-  buildGlassesWearable,
-  computeWardrobeBinding,
-  disposeWardrobeGroup,
-  fitWardrobeToMannequin,
-  remapSkinIndices,
-  WARDROBE_CLOTHING_IDS,
-  WARDROBE_HAIR_IDS,
-} from '../../src/character/wardrobe';
+import { buildGlassesWearable } from '../../src/character/glasses';
+import { disposeWardrobeGroup } from '../../src/character/mhWardrobe';
 import {
   CLOTHING_PRESETS,
   CLOTHING_SWATCHES,
@@ -406,54 +396,7 @@ describe('MakeHuman wardrobe (public/models/wardrobe) alignment with schema', ()
   });
 });
 
-describe('wardrobe binding, glasses wearable, cape & GPU disposal', () => {
-  it('remaps joint indices accurately from MakeHuman names onto target skeleton bones', () => {
-    const mannequin = createMockMannequinMesh();
-    const headIdx = mannequin.skeleton.bones.findIndex((b) => b.name === 'head');
-    const pelvisIdx = mannequin.skeleton.bones.findIndex((b) => b.name === 'pelvis');
-    const remapped = remapSkinIndices(
-      new Uint16Array([0, 1, 2, 0]),
-      ['head', 'pelvis', 'unknown_bone'],
-      mannequin.skeleton.bones,
-    );
-    expect(Array.from(remapped)).toEqual([headIdx, pelvisIdx, 0, headIdx]);
-  });
-
-  it('fits draped garment vertices smoothly along body-morph deltas without flattening folds', () => {
-    const mannequinBase = new Float32Array([
-      0, 1.2, 0.1,
-      0.1, 1.2, 0.1,
-      -0.1, 1.2, 0.1,
-      0, 1.3, 0.1,
-    ]);
-    // Shift chest forward by +0.05m (e.g. breast / weight morph)
-    const mannequinDeformed = new Float32Array([
-      0, 1.2, 0.15,
-      0.1, 1.2, 0.15,
-      -0.1, 1.2, 0.15,
-      0, 1.3, 0.15,
-    ]);
-    // Garment with a sculpted fold standing 0.025m proud of chest
-    const garmentBase = new Float32Array([
-      0, 1.22, 0.125,
-      0.05, 1.22, 0.135,
-      -0.05, 1.22, 0.12,
-    ]);
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(garmentBase.slice(), 3));
-    geo.setIndex([0, 1, 2]);
-
-    const binding = computeWardrobeBinding(garmentBase, mannequinBase);
-    fitWardrobeToMannequin(geo, garmentBase, mannequinBase, mannequinDeformed, binding);
-
-    const pos = geo.getAttribute('position');
-    // Sculpted Z offsets (0.025, 0.035, 0.020) are preserved on top of the +0.05m body delta!
-    expect(pos.getZ(0)).toBeCloseTo(0.175, 4);
-    expect(pos.getZ(1)).toBeCloseTo(0.185, 4);
-    expect(pos.getZ(2)).toBeCloseTo(0.17, 4);
-    geo.dispose();
-  });
-
+describe('glasses wearable, cape & GPU disposal', () => {
   it('builds stylized glasses skinned to the head bone and disposes cleanly', () => {
     const mannequin = createMockMannequinMesh();
     const headIdx = mannequin.skeleton.bones.findIndex((b) => b.name === 'head');
@@ -506,168 +449,5 @@ describe('wardrobe binding, glasses wearable, cape & GPU disposal', () => {
     disposeClothingMeshes([cape!]);
     expect(geoSpy).toHaveBeenCalledTimes(1);
     expect(matSpy).toHaveBeenCalledTimes(1);
-  });
-
-  it('pushes shirt front cleanly past a localized Breast/Gut morph peak without skin pokethrough', () => {
-    // 4 chest skin vertices around (0, 1.25, 0.12), with vertex 0 right at the peak
-    const mannequinBase = new Float32Array([
-      0.0, 1.25, 0.12,
-      0.05, 1.25, 0.115,
-      -0.05, 1.25, 0.115,
-      0.0, 1.30, 0.115,
-    ]);
-    // Localized Breast/Gut bulge: center vertex 0 pushes +0.06m forward, neighbors only +0.01m
-    const mannequinDeformed = new Float32Array([
-      0.0, 1.25, 0.18,
-      0.05, 1.25, 0.125,
-      -0.05, 1.25, 0.125,
-      0.0, 1.30, 0.125,
-    ]);
-    // Shirt vertex resting 8 mm proud of vertex 0
-    const garmentBase = new Float32Array([0.0, 1.25, 0.128]);
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(garmentBase.slice(), 3));
-
-    const binding = computeWardrobeBinding(garmentBase, mannequinBase, 'top');
-    fitWardrobeToMannequin(
-      geo,
-      garmentBase,
-      mannequinBase,
-      mannequinDeformed,
-      binding,
-      null,
-      'top',
-    );
-
-    const pos = geo.getAttribute('position');
-    // Must stay strictly in front of the +0.18m expanded chest peak (zero pokethrough!)
-    expect(pos.getZ(0)).toBeGreaterThanOrEqual(0.186);
-    geo.dispose();
-  });
-
-  it('isolates left/right leg morph donors below crotch on bottom garments', () => {
-    const mannequinBase = new Float32Array([
-      // Right-leg inner vertex slightly closer to x=0.01 than left-leg outer vertex
-      -0.005, 0.60, 0.0,
-      0.02, 0.60, 0.0,
-      0.03, 0.62, 0.0,
-      0.03, 0.58, 0.0,
-      0.04, 0.60, 0.02,
-    ]);
-    const garmentBase = new Float32Array([0.01, 0.60, 0.0]);
-    const binding = computeWardrobeBinding(garmentBase, mannequinBase, 'bottom');
-    // Must never pick vertex 0 (x = -0.005, opposite right leg)
-    for (let k = 0; k < 4; k++) {
-      expect(binding.indices[k]).not.toBe(0);
-    }
-  });
-});
-
-describe('built wardrobe GLB contracts on disk (unquantized metric + region-locked weights)', () => {
-  it('verifies all 15 GLBs have zero KHR_mesh_quantization, metric alignment, and zero weight bleed', async () => {
-    await MeshoptDecoder.ready;
-    const io = new NodeIO()
-      .registerExtensions(ALL_EXTENSIONS)
-      .registerDependencies({ 'meshopt.decoder': MeshoptDecoder });
-
-    const modelsDir = path.resolve(process.cwd(), 'public/models');
-    const mannequinDoc = await io.read(path.resolve(process.cwd(), 'scripts/assets/reference/mannequin-v6.glb'));
-    const mannequinSkin = mannequinDoc.getRoot().listSkins()[0]!;
-    const jointNames = mannequinSkin.listJoints().map((j) => j.getName());
-    const jIdx = (name: string) => jointNames.indexOf(name);
-
-    const headIdx = jIdx('head');
-    const footSet = new Set(['foot_l', 'foot_r', 'ball_l', 'ball_r'].map(jIdx));
-    const leftLegSet = new Set(['thigh_l', 'calf_l', 'foot_l', 'ball_l'].map(jIdx));
-    const rightLegSet = new Set(['thigh_r', 'calf_r', 'foot_r', 'ball_r'].map(jIdx));
-    const identity = new THREE.Matrix4();
-
-    const allSpecs: Array<{ category: 'clothing' | 'hair'; id: string }> = [
-      ...WARDROBE_CLOTHING_IDS.map((id) => ({ category: 'clothing' as const, id })),
-      ...WARDROBE_HAIR_IDS.map((id) => ({ category: 'hair' as const, id })),
-    ];
-
-    for (const { category, id } of allSpecs) {
-      const glbPath = path.join(modelsDir, category, `${id}.glb`);
-      const doc = await io.read(glbPath);
-      const root = doc.getRoot();
-      const tag = `${category}/${id}`;
-
-      // 1. Zero KHR_mesh_quantization
-      const extNames = root.listExtensionsUsed().map((e) => e.extensionName);
-      expect(extNames, `${tag} must not use KHR_mesh_quantization`).not.toContain(
-        'KHR_mesh_quantization',
-      );
-
-      // 2. Identity bind-pose IBMs matching mannequin's metric bind space
-      const skin = root.listSkins()[0]!;
-      const joints = skin.listJoints();
-      expect(joints.map((j) => j.getName())).toEqual(jointNames);
-      const ibmArr = skin.getInverseBindMatrices()!.getArray()!;
-      for (let j = 0; j < joints.length; j++) {
-        const sm = new THREE.Matrix4()
-          .fromArray(joints[j]!.getWorldMatrix() as unknown as number[])
-          .multiply(new THREE.Matrix4().fromArray(ibmArr, j * 16));
-        for (let k = 0; k < 16; k++) {
-          expect(Math.abs(sm.elements[k]! - identity.elements[k]!)).toBeLessThan(1e-3);
-        }
-      }
-
-      // 3. Raw metric POSITION coordinates & region-locked skin weights
-      const prim = root.listMeshes()[0]!.listPrimitives()[0]!;
-      const posA = prim.getAttribute('POSITION')!;
-      const jnA = prim.getAttribute('JOINTS_0')!;
-      const wtA = prim.getAttribute('WEIGHTS_0')!;
-      expect(posA.getNormalized(), `${tag} POSITION must be unquantized Float32`).toBe(false);
-
-      let minY = Infinity;
-      let maxY = -Infinity;
-      let maxAbsX = 0;
-      let headVerts = 0;
-      let footVerts = 0;
-      let lrCrossVerts = 0;
-      const v = [0, 0, 0];
-      const ja = [0, 0, 0, 0];
-      const wa = [0, 0, 0, 0];
-
-      for (let i = 0; i < posA.getCount(); i++) {
-        posA.getElement(i, v);
-        jnA.getElement(i, ja);
-        wtA.getElement(i, wa);
-        minY = Math.min(minY, v[1]!);
-        maxY = Math.max(maxY, v[1]!);
-        maxAbsX = Math.max(maxAbsX, Math.abs(v[0]!));
-
-        let hasHead = false;
-        let hasFoot = false;
-        let hasL = false;
-        let hasR = false;
-        for (let k = 0; k < 4; k++) {
-          if (wa[k]! <= 1e-4) continue;
-          const ji = Math.round(ja[k]!);
-          if (ji === headIdx) hasHead = true;
-          if (footSet.has(ji)) hasFoot = true;
-          if (leftLegSet.has(ji)) hasL = true;
-          if (rightLegSet.has(ji)) hasR = true;
-        }
-        if (hasHead) headVerts++;
-        if (hasFoot) footVerts++;
-        if (hasL && hasR) lrCrossVerts++;
-      }
-
-      expect(minY, `${tag} minY must be metric >= 0`).toBeGreaterThanOrEqual(0);
-      expect(maxY, `${tag} maxY must be metric <= 1.85`).toBeLessThanOrEqual(1.85);
-      expect(maxAbsX, `${tag} |x| must be metric <= 0.8`).toBeLessThanOrEqual(0.8);
-
-      if (id === 'tee' || id === 'sweater' || id === 'jacket') {
-        expect(headVerts, `${tag} must have 0 head-weighted vertices`).toBe(0);
-      }
-      if (id === 'pants' || id === 'shorts' || id === 'skirt') {
-        expect(footVerts, `${tag} must have 0 foot/ball-weighted vertices`).toBe(0);
-      }
-      if (id === 'pants' || id === 'shorts') {
-        expect(lrCrossVerts, `${tag} must have 0 L+R leg cross-blended vertices`).toBe(0);
-      }
-    }
   });
 });
