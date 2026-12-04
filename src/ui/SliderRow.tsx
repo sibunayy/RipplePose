@@ -59,7 +59,8 @@ export function SliderRow({
   const lastLabelTap = useRef(0);
   const dragCleanup = useRef<(() => void) | null>(null);
 
-  const canReset = defaultValue !== undefined;
+  // a disabled slider offers no reset (its value is not the user's to change right now)
+  const canReset = defaultValue !== undefined && !disabled;
   const changed = canReset && Math.abs(value - defaultValue) > 1e-6;
   const reset = () => {
     if (!canReset) return;
