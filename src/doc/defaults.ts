@@ -36,7 +36,7 @@ export const HAIR_SWATCHES = [
 
 export function defaultHairForGender(gender: number): HairConfig {
   return {
-    style: gender < 0.4 ? 'medium-clean' : 'short-clean',
+    style: gender < 0.4 ? 'messy-layers' : 'short-wavy',
     color: DEFAULT_HAIR_COLOR,
   };
 }

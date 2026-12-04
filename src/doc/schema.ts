@@ -242,6 +242,16 @@ const CLOTHING_BOTTOM_SET = new Set<string>(CLOTHING_BOTTOMS);
 const CLOTHING_OUTER_SET = new Set<string>(CLOTHING_OUTERS);
 const CLOTHING_SHOES_SET = new Set<string>(CLOTHING_SHOES);
 const HAIR_STYLE_SET = new Set<string>(HAIR_STYLES);
+/** Hair styles of earlier versions, mapped to the nearest style of the current set. */
+const LEGACY_HAIR_STYLES: Record<string, HairStyle> = {
+  'short-clean': 'short-wavy',
+  'medium-clean': 'messy-layers',
+  'medium-messy': 'messy-layers',
+  'long-clean': 'straight-bangs',
+  'long-messy': 'straight-bangs',
+  'ponytail-short': 'messy-layers',
+  'ponytail-long': 'messy-layers',
+};
 const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 
 function isSafeAssetId(v: unknown): v is string {
@@ -629,7 +639,12 @@ function parseHair(raw: unknown, sex: number): HairConfig {
   const fallback = defaultHairForGender(sex);
   const h = isObj(raw) ? raw : {};
   return {
-    style: typeof h.style === 'string' && HAIR_STYLE_SET.has(h.style) ? (h.style as HairStyle) : fallback.style,
+    style:
+      typeof h.style === 'string' && HAIR_STYLE_SET.has(h.style)
+        ? (h.style as HairStyle)
+        : typeof h.style === 'string' && h.style in LEGACY_HAIR_STYLES
+          ? LEGACY_HAIR_STYLES[h.style]!
+          : fallback.style,
     color: parseHexColor(h.color, fallback.color),
   };
 }

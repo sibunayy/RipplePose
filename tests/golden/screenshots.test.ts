@@ -149,11 +149,11 @@ window.drawPose = (mpfb, ours, index, tolMm, caption, minGap = 0.62) => {
 </script></body></html>`;
 
 const OUTFITS: Record<string, string[]> = {
-  neutral: ['tee', 'pants', 'sneakers', 'short-clean'],
-  'gender-0': ['tank', 'tiered-skirt', 'flats', 'long-clean'],
+  neutral: ['tee', 'pants', 'sneakers', 'short-wavy'],
+  'gender-0': ['tank', 'tiered-skirt', 'flats', 'straight-bangs'],
   'gender-1': ['polo', 'cargo', 'boots', 'short-messy'],
-  'age-0': ['tee', 'shorts', 'sneakers', 'medium-messy'],
-  'x-old-female-maxweight-minmuscle': ['sweater', 'skirt', 'flats', 'ponytail-long'],
+  'age-0': ['tee', 'shorts', 'sneakers', 'messy-layers'],
+  'x-old-female-maxweight-minmuscle': ['sweater', 'skirt', 'flats', 'strawberry-cloud'],
   'x-male-maxheight-maxmuscle-maxweight': ['jacket', 'pants', 'dress-shoes', 'hat'],
 };
 const COLORS: Record<string, number> = { top: 0x4a6fa5, bottom: 0x3b3f4a, shoes: 0x5a3b2a, hair: 0x3a2a1e, hat: 0x6b5a45 };

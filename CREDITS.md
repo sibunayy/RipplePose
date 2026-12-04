@@ -58,14 +58,11 @@ Clothes, shoes, hat and hair are MakeHuman community assets, fitted at runtime b
 | `public/models/wardrobe/sneakers.bin.gz` — `shoes06` (MakeHuman system assets) | https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip | MakeHuman Project | CC0 1.0 Universal | Sneakers (shoes) |
 | `public/models/wardrobe/flats.bin.gz` — `Flats_ballet` (Shoes 01) | https://files.makehumancommunity.org/asset_packs/shoes01/shoes01_cc0.zip | MRT | CC0 1.0 Universal | Ballet Flats (shoes) |
 | `public/models/wardrobe/hat.bin.gz` — `fedora` (MakeHuman system assets) | https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip | MakeHuman Project | CC0 1.0 Universal | Fedora Hat (hat) |
-| `public/models/wardrobe/short-clean.bin.gz` — `short02` (MakeHuman system assets) | https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip | MakeHuman Project | CC0 1.0 Universal | Short Clean (hair) |
 | `public/models/wardrobe/short-messy.bin.gz` — `short_messy` (Hair 01) | https://files.makehumancommunity.org/asset_packs/hair01/hair01_cc0.zip | Cortu | CC0 1.0 Universal | Short Messy (hair) |
-| `public/models/wardrobe/medium-clean.bin.gz` — `Bob_Blunt` (Hair 01) | https://files.makehumancommunity.org/asset_packs/hair01/hair01_cc0.zip | MRT | CC0 1.0 Universal | Shoulder-Length Clean (hair) |
-| `public/models/wardrobe/medium-messy.bin.gz` — `shaggy_green` (Hair 01) | https://files.makehumancommunity.org/asset_packs/hair01/hair01_cc0.zip | Cortu | CC0 1.0 Universal | Shoulder-Length Messy (hair) |
-| `public/models/wardrobe/long-clean.bin.gz` — `long01` (MakeHuman system assets) | https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip | MakeHuman Project | CC0 1.0 Universal | Long Clean (hair) |
-| `public/models/wardrobe/long-messy.bin.gz` — `hair_06` (Hair 01) | https://files.makehumancommunity.org/asset_packs/hair01/hair01_cc0.zip | culturalibre | CC0 1.0 Universal | Long Messy (hair) |
-| `public/models/wardrobe/ponytail-short.bin.gz` — `ponytail01` (MakeHuman system assets) | https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip | MakeHuman Project | CC0 1.0 Universal | Short Ponytail (hair) |
-| `public/models/wardrobe/ponytail-long.bin.gz` — `Braid01` (MakeHuman system assets) | https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip | MakeHuman Project | CC0 1.0 Universal | Long Braid (hair) |
+| `public/models/wardrobe/straight-bangs.bin.gz` — `cortu_straight_bangs` (Hair 01) | https://files.makehumancommunity.org/asset_packs/hair01/hair01_cc0.zip | Cortu | CC0 1.0 Universal | Bangs (hair) |
+| `public/models/wardrobe/strawberry-cloud.bin.gz` — `cortu_strawberry_cloud_hair` (Hair 01) | https://files.makehumancommunity.org/asset_packs/hair01/hair01_cc0.zip | Cortu | CC0 1.0 Universal | Curly (hair) |
+| `public/models/wardrobe/short-wavy.bin.gz` — `culturalibre_hair_05` (Hair 01) | https://files.makehumancommunity.org/asset_packs/hair01/hair01_cc0.zip | culturalibre | CC0 1.0 Universal | Short Wavy (hair) |
+| `public/models/wardrobe/messy-layers.bin.gz` — `faydaen_hair_1` (Hair 01) | https://files.makehumancommunity.org/asset_packs/hair01/hair01_cc0.zip | Faydaen | CC0 1.0 Universal | Layers (hair) |
 
 ## MakeHuman poses (Phase 5)
 

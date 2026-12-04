@@ -1,5 +1,16 @@
 # Changelog
 
+## New hair styles
+
+- The hair choices are now your own set: **Bald, Short Messy, Short Wavy, Curly, Layers and Bangs**. The old hairs are gone.
+- Scenes you saved with an old hairstyle open with the nearest new one.
+- Five of your hairs are held back for now because their files carry a licence note that disagrees with the CC0 rule (details in the chat).
+
+### Try this on your iPad
+
+1. Body → Hair: tap each of the 6 styles; the hair should sit on the head with no gaps.
+2. Change the colour swatches and the body sliders; the hair should follow.
+
 ## Joint nodes: fainter, and only the selected one shows
 
 - The dots and diamonds on your figure are now 50% see-through by default, so they cover the figure less.

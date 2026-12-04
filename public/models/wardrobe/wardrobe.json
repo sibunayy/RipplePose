@@ -152,16 +152,6 @@
    "triangles": 1244
   },
   {
-   "id": "short-clean",
-   "slot": "hair",
-   "label": "Short Clean",
-   "file": "short-clean.bin.gz",
-   "bytes": 66798,
-   "sha256": "9800ffed1dadecc46ea78410a7216005a40aa2e7a10b1ebb2084623e0d2d0db3",
-   "vertices": 1755,
-   "triangles": 3344
-  },
-  {
    "id": "short-messy",
    "slot": "hair",
    "label": "Short Messy",
@@ -172,64 +162,44 @@
    "triangles": 1092
   },
   {
-   "id": "medium-clean",
+   "id": "straight-bangs",
    "slot": "hair",
-   "label": "Shoulder-Length Clean",
-   "file": "medium-clean.bin.gz",
-   "bytes": 59691,
-   "sha256": "c7fd7ffb2234b67a9182076802ba4cd17a13aa28999932a9565a24f1efc0b11d",
-   "vertices": 1510,
-   "triangles": 2858
+   "label": "Straight Bangs",
+   "file": "straight-bangs.bin.gz",
+   "bytes": 25192,
+   "sha256": "733e88ffdb0a8e5b671133977e58a2fc17166df6b65a437f692fe89b637de3b4",
+   "vertices": 848,
+   "triangles": 1128
   },
   {
-   "id": "medium-messy",
+   "id": "strawberry-cloud",
    "slot": "hair",
-   "label": "Shoulder-Length Messy",
-   "file": "medium-messy.bin.gz",
-   "bytes": 30342,
-   "sha256": "4853f5b198f5f9de421752648fa1019ad1c6d940a7722e0313a27f077d322b23",
-   "vertices": 968,
-   "triangles": 1284
+   "label": "Strawberry Cloud",
+   "file": "strawberry-cloud.bin.gz",
+   "bytes": 17781,
+   "sha256": "a412874303553b0c9eea23e564c3e341a023a375af30078ed4428f2aafc645d0",
+   "vertices": 479,
+   "triangles": 576
   },
   {
-   "id": "long-clean",
+   "id": "short-wavy",
    "slot": "hair",
-   "label": "Long Clean",
-   "file": "long-clean.bin.gz",
-   "bytes": 127231,
-   "sha256": "90fc51ae6a11dade2cef9ff720ab0c6362c9a099334f18242ba83e58e309e84b",
-   "vertices": 3239,
-   "triangles": 4108
+   "label": "Short Wavy",
+   "file": "short-wavy.bin.gz",
+   "bytes": 92477,
+   "sha256": "04193d74ce75b90e8bd7eff6cc2abb0855c2193ef0204ec53e131bdef2e75ada",
+   "vertices": 2604,
+   "triangles": 4948
   },
   {
-   "id": "long-messy",
+   "id": "messy-layers",
    "slot": "hair",
-   "label": "Long Messy",
-   "file": "long-messy.bin.gz",
-   "bytes": 251338,
-   "sha256": "694a32c71b82bc198387744f9cc9189f9402cc7adefbf41843bc1422538a980f",
-   "vertices": 7548,
-   "triangles": 14688
-  },
-  {
-   "id": "ponytail-short",
-   "slot": "hair",
-   "label": "Short Ponytail",
-   "file": "ponytail-short.bin.gz",
-   "bytes": 135763,
-   "sha256": "870c131cb9d076db7b7129c6d657bf6bd6be8ce4cac44ca7cb9e0ff2901ab4f7",
-   "vertices": 3718,
-   "triangles": 5352
-  },
-  {
-   "id": "ponytail-long",
-   "slot": "hair",
-   "label": "Long Braid",
-   "file": "ponytail-long.bin.gz",
-   "bytes": 167724,
-   "sha256": "9c22c67b0fb2ccc4141a525d09703fcc22dfd12f6644a30b5b88e178fa4dcc88",
-   "vertices": 4493,
-   "triangles": 5518
+   "label": "Messy Layers",
+   "file": "messy-layers.bin.gz",
+   "bytes": 20476,
+   "sha256": "1ddc9f76b272a8d51d4560b35f6088fb6aa020207e0ad38da6b35f28e896447e",
+   "vertices": 541,
+   "triangles": 836
   }
  ]
 }

@@ -307,14 +307,11 @@ const CLOTHING_OUTER_OPTIONS: { value: ClothingOuter; label: string }[] = [
 
 const HAIR_STYLE_OPTIONS: { value: HairStyle; label: string; title: string }[] = [
   { value: 'none', label: 'Bald', title: 'Bald / No hair' },
-  { value: 'short-clean', label: 'Short', title: 'Short Clean' },
   { value: 'short-messy', label: 'Short Messy', title: 'Short Messy' },
-  { value: 'medium-clean', label: 'Medium', title: 'Medium Clean (shoulder length)' },
-  { value: 'medium-messy', label: 'Med Messy', title: 'Medium Messy (shoulder length)' },
-  { value: 'long-clean', label: 'Long', title: 'Long Clean (shoulder blades)' },
-  { value: 'long-messy', label: 'Long Messy', title: 'Long Messy' },
-  { value: 'ponytail-short', label: 'Ponytail S', title: 'Short Ponytail' },
-  { value: 'ponytail-long', label: 'Ponytail L', title: 'Long Braid / Ponytail' },
+  { value: 'short-wavy', label: 'Short Wavy', title: 'Short Wavy' },
+  { value: 'strawberry-cloud', label: 'Curly', title: 'Strawberry Cloud (short curls)' },
+  { value: 'messy-layers', label: 'Layers', title: 'Messy Layers (shoulder length)' },
+  { value: 'straight-bangs', label: 'Bangs', title: 'Straight Bangs (long, with a fringe)' },
 ];
 
 const shortPresetLabel = (label: string) => label.replace(/\s*\(.*\)\s*$/, '');
