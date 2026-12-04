@@ -330,6 +330,11 @@ export function SettingsModal() {
                   02, and Fireplace from Poly Haven (CC0 1.0 public domain).
                 </li>
                 <li>
+                  <strong>Hair:</strong> Short Messy, Bangs and Curly by Cortu; Short Wavy and Long Straight by
+                  culturalibre; Layers by Faydaen; Side Braid by Elvaerwyn; Anime Bob by learning; Bob Cut by
+                  littleright; Long Tousled by punkduck (CC BY 4.0). From the MakeHuman Hair 01 pack.
+                </li>
+                <li>
                   <strong>Suits:</strong> Heroine Suit 1 by culturalibre (CC0); Heroine Suit 7 by culturalibre and Suit
                   M-01 by Mindfront (both CC BY 4.0, from the MakeHuman asset packs).
                 </li>

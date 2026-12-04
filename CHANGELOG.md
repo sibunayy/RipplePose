@@ -1,5 +1,16 @@
 # Changelog
 
+## Five more hairs
+
+- **Body → Hair** now also has **Long Straight, Long Tousled, Side Braid, Bob Cut and Anime Bob**.
+- Credits for them are in **Settings → About → Source & Licences** and `CREDITS.md`.
+- Anime Bob is a very detailed hair (about 46,000 points) and may be a little slower to appear on an iPhone.
+
+### Try this on your iPad
+
+1. Body → Hair: tap each new style and check it sits on the head.
+2. Change the body sliders and check the hair follows.
+
 ## Full suits and held items
 
 - **Style → Clothes → Full suit:** Heroine Suit 1, Heroine Suit 7 and Suit M-01, each with a black version (your colour files). They keep their real printed colours and patterns. A suit replaces the top and the bottom.
