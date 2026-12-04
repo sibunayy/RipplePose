@@ -47,35 +47,35 @@ async function waitFrames(page: Page, count = 3) {
 test('QOL-9: default hair is enabled and hair presets & swatches load GLBs cleanly', async ({ page }) => {
   const { errors, glbs, failedRequests } = await boot(page);
 
-  // Character 1 starts with hair enabled ('short-clean' or 'medium-clean'), never 'none'.
+  // Character 1 starts with hair enabled ('short-wavy' or 'messy-layers'), never 'none'.
   const initialHair = await page.evaluate(() => {
     const doc = window.__ripple!.getDoc();
     const first = doc.objects[doc.order[0]!] as CharacterObject | undefined;
     return first?.hair;
   });
   expect(initialHair).toBeTruthy();
-  expect(['short-clean', 'medium-clean']).toContain(initialHair!.style);
+  expect(['short-wavy', 'messy-layers']).toContain(initialHair!.style);
   expect(initialHair!.style).not.toBe('none');
 
   await openStyleSubTab(page, 'hair');
   await expandSection(page, 'section-hair');
 
   // Switch to Long Ponytail, Long Messy, hair swatch #1, and Bald (none).
-  const ponytail = page.getByTestId('hair-style-ponytail-long');
+  const ponytail = page.getByTestId('hair-style-strawberry-cloud');
   await ponytail.scrollIntoViewIfNeeded();
   await ponytail.click();
   await expect
     .poll(() => page.evaluate(() => window.__ripple!.getCharacter('char-1')!.hair?.style))
-    .toBe('ponytail-long');
-  await expect.poll(() => glbs.some((g) => g.url.includes('/wardrobe/ponytail-long.bin.gz') && g.status === 200)).toBe(true);
+    .toBe('strawberry-cloud');
+  await expect.poll(() => glbs.some((g) => g.url.includes('/wardrobe/strawberry-cloud.bin.gz') && g.status === 200)).toBe(true);
 
-  const longMessy = page.getByTestId('hair-style-long-messy');
+  const longMessy = page.getByTestId('hair-style-straight-bangs');
   await longMessy.scrollIntoViewIfNeeded();
   await longMessy.click();
   await expect
     .poll(() => page.evaluate(() => window.__ripple!.getCharacter('char-1')!.hair?.style))
-    .toBe('long-messy');
-  await expect.poll(() => glbs.some((g) => g.url.includes('/wardrobe/long-messy.bin.gz') && g.status === 200)).toBe(true);
+    .toBe('straight-bangs');
+  await expect.poll(() => glbs.some((g) => g.url.includes('/wardrobe/straight-bangs.bin.gz') && g.status === 200)).toBe(true);
 
   const color1 = page.getByTestId('hair-color-1');
   await color1.scrollIntoViewIfNeeded();

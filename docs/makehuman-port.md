@@ -283,7 +283,7 @@ MPFB itself fitted all 23 items on 10 bodies (`GOLDEN_CLOTHES=<assets> make_gold
 
 | Check | Cases | Worst | Tolerance |
 | --- | --- | --- | --- |
-| Garment vertices (our fit on our body vs MPFB's fit on MPFB's body) | 23 items × 10 bodies | 0.183 mm (`age-0`, medium-clean hair) | 0.5 mm |
+| Garment vertices (our fit on our body vs MPFB's fit on MPFB's body) | 23 items × 10 bodies | 0.183 mm (`age-0`, the old medium-clean hair) | 0.5 mm |
 | Hidden body vertices | 23 items | identical | exact |
 | Bone weights | 23 items | 5.4e-7 | |
 

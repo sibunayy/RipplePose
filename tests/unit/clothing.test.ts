@@ -181,21 +181,42 @@ describe('wardrobe schema, defaults & hair QOL-9/QOL-10', () => {
     });
   });
 
-  it('defaults hair to medium-clean for Female (gender < 0.4) and short-clean for Neutral/Male (gender >= 0.4)', () => {
-    expect(defaultHairForGender(0)).toEqual({ style: 'medium-clean', color: DEFAULT_HAIR_COLOR });
-    expect(defaultHairForGender(0.39)).toEqual({ style: 'medium-clean', color: DEFAULT_HAIR_COLOR });
-    expect(defaultHairForGender(0.4)).toEqual({ style: 'short-clean', color: DEFAULT_HAIR_COLOR });
-    expect(defaultHairForGender(0.5)).toEqual({ style: 'short-clean', color: DEFAULT_HAIR_COLOR });
-    expect(defaultHairForGender(1)).toEqual({ style: 'short-clean', color: DEFAULT_HAIR_COLOR });
+  it('defaults hair to messy-layers for Female (gender < 0.4) and short-wavy for Neutral/Male (gender >= 0.4)', () => {
+    expect(defaultHairForGender(0)).toEqual({ style: 'messy-layers', color: DEFAULT_HAIR_COLOR });
+    expect(defaultHairForGender(0.39)).toEqual({ style: 'messy-layers', color: DEFAULT_HAIR_COLOR });
+    expect(defaultHairForGender(0.4)).toEqual({ style: 'short-wavy', color: DEFAULT_HAIR_COLOR });
+    expect(defaultHairForGender(0.5)).toEqual({ style: 'short-wavy', color: DEFAULT_HAIR_COLOR });
+    expect(defaultHairForGender(1)).toEqual({ style: 'short-wavy', color: DEFAULT_HAIR_COLOR });
 
     const femaleChar = createDefaultCharacter('char-f', 'Female', { ...DEFAULT_BODY, gender: 0 });
-    expect(femaleChar.hair).toEqual({ style: 'medium-clean', color: DEFAULT_HAIR_COLOR });
+    expect(femaleChar.hair).toEqual({ style: 'messy-layers', color: DEFAULT_HAIR_COLOR });
 
     const defaultDoc = createDefaultDoc();
     expect(characterIn(defaultDoc, 'char-1')?.hair).toEqual({
-      style: 'short-clean',
+      style: 'short-wavy',
       color: DEFAULT_HAIR_COLOR,
     });
+  });
+
+  it('maps the hair styles of earlier versions onto the current set when a scene opens', () => {
+    const legacy: Record<string, string> = {
+      'short-clean': 'short-wavy',
+      'short-messy': 'short-messy',
+      'medium-clean': 'messy-layers',
+      'medium-messy': 'messy-layers',
+      'long-clean': 'straight-bangs',
+      'long-messy': 'straight-bangs',
+      'ponytail-short': 'messy-layers',
+      'ponytail-long': 'messy-layers',
+      'no-such-style': 'short-wavy',
+    };
+    for (const [old, now] of Object.entries(legacy)) {
+      const raw = JSON.parse(JSON.stringify(createDefaultDoc()));
+      raw.objects['char-1'].hair = { style: old, color: '#3a3430' };
+      const parsed = parseSceneDoc(raw);
+      expect(parsed.ok, old).toBe(true);
+      if (parsed.ok) expect(characterIn(parsed.doc, 'char-1')?.hair?.style, old).toBe(now);
+    }
   });
 
   it('populates default hair on legacy v5/v6 standard mannequins while preserving explicit Bald and customAsset', () => {
@@ -208,7 +229,7 @@ describe('wardrobe schema, defaults & hair QOL-9/QOL-10', () => {
     expect(parsedFemale.ok).toBe(true);
     if (parsedFemale.ok) {
       const ch = characterIn(parsedFemale.doc, 'char-1')!;
-      expect(ch.hair).toEqual({ style: 'medium-clean', color: DEFAULT_HAIR_COLOR });
+      expect(ch.hair).toEqual({ style: 'messy-layers', color: DEFAULT_HAIR_COLOR });
       expect((ch as { clothing?: ClothingConfig }).clothing).toBeUndefined();
     }
 
@@ -249,7 +270,7 @@ describe('wardrobe schema, defaults & hair QOL-9/QOL-10', () => {
     if (parsedV5.ok) {
       expect(parsedV5.doc.schemaVersion).toBe(7);
       expect(characterIn(parsedV5.doc, 'char-1')?.hair).toEqual({
-        style: 'short-clean',
+        style: 'short-wavy',
         color: DEFAULT_HAIR_COLOR,
       });
     }
@@ -265,7 +286,7 @@ describe('wardrobe schema, defaults & hair QOL-9/QOL-10', () => {
       color: '#9c5642',
     };
     raw.objects['char-1'].hair = {
-      style: 'ponytail-long',
+      style: 'strawberry-cloud',
       color: '#7c583c',
     };
     raw.objects['char-1'].wearables = {
@@ -287,7 +308,7 @@ describe('wardrobe schema, defaults & hair QOL-9/QOL-10', () => {
         shoesColor: '#2e2a27',
       });
       expect(validRes.doc.objects['char-1'].hair).toEqual({
-        style: 'ponytail-long',
+        style: 'strawberry-cloud',
         color: '#7c583c',
       });
       expect(validRes.doc.objects['char-1'].wearables).toEqual({
@@ -311,7 +332,7 @@ describe('wardrobe schema, defaults & hair QOL-9/QOL-10', () => {
     if (badRes.ok && badRes.doc.objects['char-1']?.kind === 'character') {
       expect(badRes.doc.objects['char-1'].clothing).toEqual(DEFAULT_CLOTHING);
       expect(badRes.doc.objects['char-1'].hair).toEqual({
-        style: 'short-clean',
+        style: 'short-wavy',
         color: DEFAULT_HAIR_COLOR,
       });
       expect(badRes.doc.objects['char-1'].wearables).toEqual({
@@ -330,17 +351,17 @@ describe('setHairAction & setWearablesAction (undoable store transactions)', () 
 
   it('updates hair style and colour in single undoable steps', () => {
     const before = characterIn(useScene.getState().doc, 'char-1')!.hair;
-    expect(before).toEqual({ style: 'short-clean', color: DEFAULT_HAIR_COLOR });
+    expect(before).toEqual({ style: 'short-wavy', color: DEFAULT_HAIR_COLOR });
 
-    setHairAction({ style: 'long-messy' }, 'char-1');
+    setHairAction({ style: 'straight-bangs' }, 'char-1');
     expect(characterIn(useScene.getState().doc, 'char-1')!.hair).toEqual({
-      style: 'long-messy',
+      style: 'straight-bangs',
       color: DEFAULT_HAIR_COLOR,
     });
 
     setHairAction({ color: '#c6a46d' }, 'char-1');
     expect(characterIn(useScene.getState().doc, 'char-1')!.hair).toEqual({
-      style: 'long-messy',
+      style: 'straight-bangs',
       color: '#c6a46d',
     });
 

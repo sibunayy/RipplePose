@@ -118,7 +118,7 @@ test('1. Unwarped draped clothing & anti-clip morph riding across outfits, body 
   expect(sanity.allFinite).toBe(true);
   expect(sanity.painted).toBeGreaterThan(500);
 
-  expect(glbs.some((g) => /\/wardrobe\/(short|medium|long|ponytail)-/.test(g.url) && g.status === 200)).toBe(true);
+  expect(glbs.some((g) => /\/wardrobe\/(short|messy|straight|strawberry)-/.test(g.url) && g.status === 200)).toBe(true);
   expect(glbs.filter((g) => g.status !== 200)).toEqual([]);
   expect(failedRequests).toEqual([]);
   expect(errors).toEqual([]);

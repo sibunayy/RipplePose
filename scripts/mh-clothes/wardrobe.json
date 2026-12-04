@@ -145,13 +145,6 @@
    "mhclo": "clothes/fedora01/fedora01.mhclo"
   },
   {
-   "id": "short-clean",
-   "slot": "hair",
-   "label": "Short Clean",
-   "pack": "makehuman_system_assets",
-   "mhclo": "hair/short02/short02.mhclo"
-  },
-  {
    "id": "short-messy",
    "slot": "hair",
    "label": "Short Messy",
@@ -159,46 +152,32 @@
    "mhclo": "hair/cortu_short_messy_hair/cortu_short_messy_hair.mhclo"
   },
   {
-   "id": "medium-clean",
+   "id": "straight-bangs",
    "slot": "hair",
-   "label": "Shoulder-Length Clean",
+   "label": "Straight Bangs",
    "pack": "hair01",
-   "mhclo": "hair/toigo_blunt_bob/toigo_blunt_bob.mhclo"
+   "mhclo": "hair/cortu_straight_bangs/cortu_straight_bangs.mhclo"
   },
   {
-   "id": "medium-messy",
+   "id": "strawberry-cloud",
    "slot": "hair",
-   "label": "Shoulder-Length Messy",
+   "label": "Strawberry Cloud",
    "pack": "hair01",
-   "mhclo": "hair/cortu_shaggy_green_hair/cortu_shaggy_green_hair.mhclo"
+   "mhclo": "hair/cortu_strawberry_cloud_hair/cortu_strawberry_cloud_hair.mhclo"
   },
   {
-   "id": "long-clean",
+   "id": "short-wavy",
    "slot": "hair",
-   "label": "Long Clean",
-   "pack": "makehuman_system_assets",
-   "mhclo": "hair/long01/long01.mhclo"
-  },
-  {
-   "id": "long-messy",
-   "slot": "hair",
-   "label": "Long Messy",
+   "label": "Short Wavy",
    "pack": "hair01",
-   "mhclo": "hair/culturalibre_hair_06/culturalibre_hair_06.mhclo"
+   "mhclo": "hair/culturalibre_hair_05/culturalibre_hair_05.mhclo"
   },
   {
-   "id": "ponytail-short",
+   "id": "messy-layers",
    "slot": "hair",
-   "label": "Short Ponytail",
-   "pack": "makehuman_system_assets",
-   "mhclo": "hair/ponytail01/ponytail01.mhclo"
-  },
-  {
-   "id": "ponytail-long",
-   "slot": "hair",
-   "label": "Long Braid",
-   "pack": "makehuman_system_assets",
-   "mhclo": "hair/braid01/braid01.mhclo"
+   "label": "Messy Layers",
+   "pack": "hair01",
+   "mhclo": "hair/faydaen_hair_1/faydaen_hair_1.mhclo"
   }
  ]
 }

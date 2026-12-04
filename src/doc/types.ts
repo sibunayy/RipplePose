@@ -30,14 +30,11 @@ export interface ClothingConfig {
 
 export const HAIR_STYLES = [
   'none',
-  'short-clean',
   'short-messy',
-  'medium-clean',
-  'medium-messy',
-  'long-clean',
-  'long-messy',
-  'ponytail-short',
-  'ponytail-long',
+  'straight-bangs',
+  'strawberry-cloud',
+  'short-wavy',
+  'messy-layers',
 ] as const;
 export type HairStyle = (typeof HAIR_STYLES)[number];
 
