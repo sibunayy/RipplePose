@@ -52,8 +52,11 @@ async function rotateRing(page: Page, bone: HumanBone, axis: 'x' | 'y' | 'z', id
 
 test(`soak: ${MINUTES} min of mixed interaction, no leaks and no errors`, async ({ page }, testInfo) => {
   test.skip(
-    !((process.env.CI && testInfo.project.name === 'webkit-ipad') || (process.env.SOAK && testInfo.project.name === 'chromium-ipad')),
-    'Soak runs only in CI on webkit-ipad, or locally with SOAK=1 on chromium-ipad',
+    !(
+      (process.env.CI && process.env.RUN_SOAK && testInfo.project.name === 'webkit-ipad') ||
+      (process.env.SOAK && testInfo.project.name === 'chromium-ipad')
+    ),
+    'Soak runs in CI on webkit-ipad only nightly or on demand (RUN_SOAK=1), or locally with SOAK=1 on chromium-ipad',
   );
   const errors: string[] = [];
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));

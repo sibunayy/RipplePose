@@ -3,10 +3,17 @@ name: CI
 on:
   push:
   pull_request:
+  # The 10-minute soak (leak) test runs only nightly and when started by hand
+  # from the Actions tab, so ordinary pushes stay quick.
+  schedule:
+    - cron: '17 16 * * *'
+  workflow_dispatch:
 
 jobs:
   test:
     runs-on: ubuntu-latest
+    env:
+      RUN_SOAK: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '1' || '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -17,8 +24,8 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npx playwright install --with-deps chromium webkit
+      # Playwright's web server already runs `npm run build`, so dist/ is ready here.
       - run: npm run e2e
-      - run: npm run build
       - uses: actions/upload-pages-artifact@v3
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:
