@@ -1,5 +1,23 @@
 # Changelog
 
+## MakeHuman port — Phase 5 (MakeHuman poses)
+
+### What's new
+
+- **41 new poses from MakeHuman** in **Pose → Library**: 23 sitting poses (chairs, floor, lotus, armchair...), plus sports and action: archery, tennis, cycling, push-ups, yoga, gymnastics, snorkelling, freestyle and more. They're filed in the usual categories; search **makehuman** to see them all.
+- **They look the same as in MakeHuman.** Each one was posed by MakeHuman's own Blender add-on and moved onto RipplePose's figure; checked side by side on 20 poses (pictures in `docs/images/makehuman-phase5/`). Arms, legs, head and fingers point the same way; the hips and knuckles can differ by a couple of centimetres because MakeHuman's skeleton has a few extra bones there.
+- These poses are applied exactly as made, even where they go past RipplePose's joint limits (a lotus sit bends knees further than the limits allow). Anything you drag afterwards still respects the limits.
+- All 41 are free (CC0) MakeHuman community poses; the authors are listed in CREDITS.md.
+- Report: `docs/makehuman-port.md` section 14.
+
+### Try this on your iPad
+
+1. **Pose → Library**, search **makehuman**: 41 poses.
+2. **Sitting → Lotus**: legs crossed on the floor, hands on the knees. Undo takes it back.
+3. Try **Cyclist Waving**, **Yoga Cobra**, **Archer Hero** and **Tennis Serve**.
+4. Drag a hand after picking one: posing works as usual.
+5. Put on clothes and pick **Floating**: the clothes follow.
+
 ## MakeHuman port — Phase 4 (clothes, shoes and hair)
 
 ### What's new

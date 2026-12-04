@@ -19,7 +19,8 @@
     "validate:mh-pack": "node scripts/mh-pack/validate.ts",
     "mh:install": "node scripts/mh-pack/install.ts",
     "mh:clothes:fetch": "node scripts/mh-clothes/fetch.ts",
-    "mh:clothes:build": "node scripts/mh-clothes/build.ts"
+    "mh:clothes:build": "node scripts/mh-clothes/build.ts",
+    "mh:poses:build": "node scripts/mh-poses/build.ts"
   },
   "dependencies": {
     "@react-three/drei": "~10.7",

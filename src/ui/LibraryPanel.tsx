@@ -59,6 +59,7 @@ interface BlendTarget {
   name: string;
   pose: Partial<Record<HumanBone, Quat>>;
   rootOffset: Vec3;
+  exact?: boolean;
 }
 
 interface PoseItem {
@@ -71,6 +72,8 @@ interface PoseItem {
   isCustom: boolean;
   searchText: string;
   category?: PoseCategory;
+  /** MakeHuman's own poses: applied as they are, past the joint limits (see PosePreset.source) */
+  exact?: boolean;
 }
 
 const THUMB_BACKDROP = 'radial-gradient(circle at 50% 42%, #2a2d35 0%, #181a20 100%)';
@@ -205,6 +208,7 @@ function presetToItem(p: PosePreset): PoseItem {
     isCustom: false,
     searchText: `${p.name} ${p.category} ${p.tags.join(' ')}`.toLowerCase(),
     category: p.category,
+    ...(p.source ? { exact: true } : {}),
   };
 }
 
@@ -315,7 +319,7 @@ export function LibraryPanel() {
         { pose: base.pose, rootOffset: base.rootOffset },
         { pose: target.pose, rootOffset: target.rootOffset },
         t,
-        { clampLimits: d.posing.jointLimits },
+        { clampLimits: d.posing.jointLimits && !target.exact },
       );
       char.pose = blended.pose;
       char.poseRootOffset = blended.rootOffset;
@@ -425,6 +429,7 @@ export function LibraryPanel() {
         name: item.name,
         pose: item.pose,
         rootOffset: item.rootOffset,
+        ...(item.exact ? { exact: true } : {}),
       };
       setBlendTarget(nextTarget);
       blendAmountRef.current = 0.5;
@@ -442,7 +447,7 @@ export function LibraryPanel() {
         const nextPose = applyHandPose(char.pose, item.pose, 'both');
         char.pose = d.posing.jointLimits ? clampPose(nextPose) : nextPose;
       } else {
-        char.pose = d.posing.jointLimits ? clampPose(item.pose) : clonePose(item.pose);
+        char.pose = d.posing.jointLimits && !item.exact ? clampPose(item.pose) : clonePose(item.pose);
         char.poseRootOffset = [item.rootOffset[0], item.rootOffset[1], item.rootOffset[2]];
         char.pins = {};
         char.ikPoles = {};

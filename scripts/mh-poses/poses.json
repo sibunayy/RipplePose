@@ -1,0 +1,420 @@
+{
+ "note": "MakeHuman CC0 pose packs (Poses 01 + 02): library name, category and tags per BVH. Built by scripts/mh-poses/build.ts.",
+ "poses": [
+  {
+   "bvh": "anrico_sitting02",
+   "name": "Chair Twist",
+   "category": "sitting",
+   "tags": [
+    "chair",
+    "twisting"
+   ]
+  },
+  {
+   "bvh": "anrico_sitting03",
+   "name": "Chair Casual Lean",
+   "category": "sitting",
+   "tags": [
+    "chair",
+    "casual"
+   ]
+  },
+  {
+   "bvh": "anrico_sitting04",
+   "name": "Chair Natural",
+   "category": "sitting",
+   "tags": [
+    "chair",
+    "casual",
+    "natural"
+   ]
+  },
+  {
+   "bvh": "anrico_sitting07",
+   "name": "Chair Emotional",
+   "category": "sitting",
+   "tags": [
+    "chair",
+    "casual",
+    "emotion"
+   ]
+  },
+  {
+   "bvh": "anrico_sitting10",
+   "name": "Chair Relaxed",
+   "category": "sitting",
+   "tags": [
+    "chair",
+    "casual",
+    "natural"
+   ]
+  },
+  {
+   "bvh": "callharvey3d_lotus",
+   "name": "Lotus",
+   "category": "sitting",
+   "tags": [
+    "yoga",
+    "meditation",
+    "floor",
+    "fitness"
+   ]
+  },
+  {
+   "bvh": "callharvey3d_sittingdefault",
+   "name": "Chair Symmetrical",
+   "category": "sitting",
+   "tags": [
+    "chair",
+    "default"
+   ]
+  },
+  {
+   "bvh": "callharvey3d_sittingfloor2",
+   "name": "Floor Hug Knees",
+   "category": "sitting",
+   "tags": [
+    "floor",
+    "shy",
+    "asymmetrical"
+   ]
+  },
+  {
+   "bvh": "callharvey3d_sittingfloorstretch2",
+   "name": "Floor Leg Stretch",
+   "category": "sitting",
+   "tags": [
+    "floor",
+    "stretching",
+    "fitness"
+   ]
+  },
+  {
+   "bvh": "callharvey3d_sittinglegscrossed",
+   "name": "Chair Legs Crossed",
+   "category": "sitting",
+   "tags": [
+    "chair",
+    "natural",
+    "crossed legs"
+   ]
+  },
+  {
+   "bvh": "callharvey3d_sittingnatural",
+   "name": "Chair Natural Asymmetric",
+   "category": "sitting",
+   "tags": [
+    "chair",
+    "natural",
+    "asymmetrical"
+   ]
+  },
+  {
+   "bvh": "elvs_what_have_i_done",
+   "name": "Floor Regret",
+   "category": "sitting",
+   "tags": [
+    "floor",
+    "emotion",
+    "sad",
+    "ponder"
+   ]
+  },
+  {
+   "bvh": "milkman_sit_01a",
+   "name": "Armchair Elegant",
+   "category": "sitting",
+   "tags": [
+    "armchair",
+    "modest",
+    "elegant"
+   ]
+  },
+  {
+   "bvh": "milkman_swinging_01",
+   "name": "Swinging",
+   "category": "sitting",
+   "tags": [
+    "swing",
+    "leisure",
+    "garden"
+   ]
+  },
+  {
+   "bvh": "mindfront_sitting_in_armchair_holding_wine_glass",
+   "name": "Armchair Wine Glass",
+   "category": "sitting",
+   "tags": [
+    "armchair",
+    "wine",
+    "relaxed"
+   ]
+  },
+  {
+   "bvh": "sweetan008_sitting-pose",
+   "name": "Chair Upright Hands",
+   "category": "sitting",
+   "tags": [
+    "chair"
+   ]
+  },
+  {
+   "bvh": "wolgade_sit_on_ground_01",
+   "name": "Ground Sit",
+   "category": "sitting",
+   "tags": [
+    "floor",
+    "ground"
+   ]
+  },
+  {
+   "bvh": "xhado84_sitting_floor_3",
+   "name": "Floor Relaxed",
+   "category": "sitting",
+   "tags": [
+    "floor",
+    "relaxed"
+   ]
+  },
+  {
+   "bvh": "callharvey3d_archer_hero",
+   "name": "Archer Hero",
+   "category": "action",
+   "tags": [
+    "archery",
+    "bow",
+    "sport",
+    "hero"
+   ]
+  },
+  {
+   "bvh": "callharvey3d_archer_square_stance",
+   "name": "Archer Square Stance",
+   "category": "action",
+   "tags": [
+    "archery",
+    "bow",
+    "sport",
+    "stance"
+   ]
+  },
+  {
+   "bvh": "culturalibre_floating",
+   "name": "Floating",
+   "category": "dynamic",
+   "tags": [
+    "fly",
+    "floating",
+    "levitate"
+   ]
+  },
+  {
+   "bvh": "elvs_gymnastic_pose_1",
+   "name": "Gymnastics 1",
+   "category": "dynamic",
+   "tags": [
+    "gymnastics",
+    "sport",
+    "acrobatics"
+   ]
+  },
+  {
+   "bvh": "elvs_gymnastic_pose_2",
+   "name": "Gymnastics 2",
+   "category": "dynamic",
+   "tags": [
+    "gymnastics",
+    "sport",
+    "acrobatics"
+   ]
+  },
+  {
+   "bvh": "elvs_pushups_1",
+   "name": "Push-up",
+   "category": "action",
+   "tags": [
+    "push-up",
+    "exercise",
+    "fitness",
+    "sport"
+   ]
+  },
+  {
+   "bvh": "elvs_yoga_cobra_pose_1",
+   "name": "Yoga Cobra",
+   "category": "lying",
+   "tags": [
+    "yoga",
+    "cobra",
+    "fitness",
+    "floor"
+   ]
+  },
+  {
+   "bvh": "elvs_yoga_star_pose_1",
+   "name": "Yoga Star",
+   "category": "standing",
+   "tags": [
+    "yoga",
+    "star",
+    "fitness"
+   ]
+  },
+  {
+   "bvh": "elvs_yoga_triangle_pose_1",
+   "name": "Yoga Triangle",
+   "category": "standing",
+   "tags": [
+    "yoga",
+    "triangle",
+    "fitness",
+    "stretch"
+   ]
+  },
+  {
+   "bvh": "gschabau_snorkel_diver_01",
+   "name": "Snorkel Diver",
+   "category": "dynamic",
+   "tags": [
+    "diving",
+    "snorkel",
+    "swimming",
+    "sport"
+   ]
+  },
+  {
+   "bvh": "henny_cyclist_2",
+   "name": "Cyclist Upright",
+   "category": "sitting",
+   "tags": [
+    "cycling",
+    "bicycle",
+    "sport"
+   ]
+  },
+  {
+   "bvh": "henny_cyclist_normal",
+   "name": "Cyclist",
+   "category": "sitting",
+   "tags": [
+    "cycling",
+    "bicycle",
+    "sport"
+   ]
+  },
+  {
+   "bvh": "henny_cyclist_normal_tough",
+   "name": "Cyclist Tough",
+   "category": "sitting",
+   "tags": [
+    "cycling",
+    "bicycle",
+    "sport"
+   ]
+  },
+  {
+   "bvh": "henny_cyclist_talking",
+   "name": "Cyclist Talking",
+   "category": "sitting",
+   "tags": [
+    "cycling",
+    "bicycle",
+    "talking"
+   ]
+  },
+  {
+   "bvh": "henny_cyclist_waving",
+   "name": "Cyclist Waving",
+   "category": "sitting",
+   "tags": [
+    "cycling",
+    "bicycle",
+    "wave"
+   ]
+  },
+  {
+   "bvh": "henny_pose_for_a_race_bicycle",
+   "name": "Race Cyclist",
+   "category": "action",
+   "tags": [
+    "cycling",
+    "racing",
+    "bicycle",
+    "sport"
+   ]
+  },
+  {
+   "bvh": "joachip_tennis_serve",
+   "name": "Tennis Serve",
+   "category": "action",
+   "tags": [
+    "tennis",
+    "serve",
+    "sport"
+   ]
+  },
+  {
+   "bvh": "punkduck_cyclist01",
+   "name": "Cyclist Uphill",
+   "category": "action",
+   "tags": [
+    "cycling",
+    "bicycle",
+    "sport",
+    "uphill"
+   ]
+  },
+  {
+   "bvh": "punkduck_freestyle01",
+   "name": "Freestyle Swim",
+   "category": "dynamic",
+   "tags": [
+    "swimming",
+    "freestyle",
+    "crawl",
+    "sport"
+   ]
+  },
+  {
+   "bvh": "punkduck_snorkel_diver_02",
+   "name": "Snorkel Diver Fins",
+   "category": "dynamic",
+   "tags": [
+    "diving",
+    "snorkel",
+    "swimming",
+    "sport"
+   ]
+  },
+  {
+   "bvh": "punkduck_tennis_forehand_volley",
+   "name": "Tennis Forehand Volley",
+   "category": "action",
+   "tags": [
+    "tennis",
+    "volley",
+    "sport"
+   ]
+  },
+  {
+   "bvh": "punkduck_tennis_serve_wind-up",
+   "name": "Tennis Serve Wind-up",
+   "category": "action",
+   "tags": [
+    "tennis",
+    "serve",
+    "sport"
+   ]
+  },
+  {
+   "bvh": "punkduck_tennis_two-handed_backhand",
+   "name": "Tennis Backhand",
+   "category": "action",
+   "tags": [
+    "tennis",
+    "backhand",
+    "sport"
+   ]
+  }
+ ]
+}

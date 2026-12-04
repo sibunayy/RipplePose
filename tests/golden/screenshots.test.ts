@@ -4,6 +4,7 @@
  * is tinted by its distance from MPFB's (grey = identical, red = 0.1 mm, the golden tolerance).
  *
  *   MH_PACK_DIR=<pack> MH_SCREENSHOTS=<out-dir> npx vitest run tests/golden/screenshots.test.ts
+ * MH_SCREENSHOT_SET=phase3 / phase4 / phase5 picks the detail sliders, the clothes, or the poses.
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -103,6 +104,47 @@ window.drawParts = (parts, caption) => {
   r.render(scene, cam);
   document.getElementById('cap').textContent = caption + ' — worst garment vertex difference ' + worst.toFixed(3) + ' mm (tolerance 0.5 mm)';
   return worst;
+};
+// Phase 5: MPFB's posed body vs ours for the same BVH pose, framed on the pose's own extent
+window.drawPose = (mpfb, ours, index, tolMm, caption) => {
+  const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+  r.setPixelRatio(1); r.setSize(900, 700); document.body.appendChild(r.domElement);
+  const scene = new THREE.Scene();
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x444444, 1.6));
+  const sun = new THREE.DirectionalLight(0xffffff, 1.8); sun.position.set(1, 2, 3); scene.add(sun);
+  const box = new THREE.Box3().setFromArray(mpfb);
+  const size = box.getSize(new THREE.Vector3());
+  const c = box.getCenter(new THREE.Vector3());
+  const dx = Math.max(0.62, size.x / 2 + 0.12);
+  let worst = 0; const d = [];
+  for (const [pos, x, tint] of [[mpfb, -dx, false], [ours, dx, true]]) {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setIndex(index);
+    g.computeVertexNormals();
+    const col = [];
+    for (let i = 0; i < pos.length; i += 3) {
+      let t = 0;
+      if (tint) {
+        const e = Math.hypot(ours[i] - mpfb[i], ours[i + 1] - mpfb[i + 1], ours[i + 2] - mpfb[i + 2]) * 1000;
+        worst = Math.max(worst, e); d.push(e); t = Math.min(1, e / tolMm);
+      }
+      col.push(0.72 + (0.9 - 0.72) * t, 0.7 * (1 - t) + 0.1 * t, 0.68 * (1 - t) + 0.1 * t);
+    }
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }));
+    m.position.set(x - c.x, 0, -c.z); scene.add(m);
+  }
+  scene.background = new THREE.Color(0x1d1e21);
+  const cam = new THREE.PerspectiveCamera(30, 900 / 700, 0.1, 50);
+  const span = Math.max(size.y + 0.25, (2 * dx + size.x) * 700 / 900, 1.0);
+  const dist = span / 2 / Math.tan(THREE.MathUtils.degToRad(15)) * 1.05 + size.z / 2;
+  cam.position.set(0, c.y + span * 0.12, dist); cam.lookAt(0, c.y, 0);
+  r.render(scene, cam);
+  d.sort((a, b) => a - b);
+  const med = d[Math.floor(d.length / 2)];
+  document.getElementById('cap').textContent = caption + ' — median ' + med.toFixed(1) + ' mm, worst ' + worst.toFixed(0) + ' mm (red = ' + tolMm + ' mm)';
+  return [med, worst];
 };
 </script></body></html>`;
 
@@ -204,7 +246,80 @@ describe.skipIf(!out || !dir || process.env.MH_SCREENSHOT_SET !== 'phase4')('pha
   }, 300_000);
 });
 
-describe.skipIf(!out || !dir || process.env.MH_SCREENSHOT_SET === 'phase4')('phase report screenshots (needs MH_PACK_DIR, MH_SCREENSHOTS)', () => {
+describe.skipIf(!out || !dir || process.env.MH_SCREENSHOT_SET !== 'phase5')('phase 5 report screenshots (needs MH_PACK_DIR, MH_SCREENSHOTS)', () => {
+  it('renders MPFB vs RipplePose for the 20 poses with a posed MPFB body', async () => {
+    const { gunzipSync } = await import('node:zlib');
+    const { applyBody } = await import('../../src/character/applyBody');
+    const { MANNEQUIN_RIG, createMannequinInstance, toBodyShape } = await import('../../src/character/mannequinAsset');
+    const { DEFAULT_BODY } = await import('../../src/doc/defaults');
+    const { bodyShapeKey } = await import('../../src/makehuman/body');
+    const { makeNodeEngine } = await import('../helpers/mhEngine');
+    const { FIXTURE_DIR } = await import('./lib');
+    const THREE = await import('three');
+    const require = createRequire(import.meta.url);
+    const { chromium } = require('playwright') as typeof import('playwright');
+    const three = readFileSync('node_modules/three/build/three.module.js');
+    const threeCore = readFileSync('node_modules/three/build/three.core.js');
+    mkdirSync(out!, { recursive: true });
+    const meta = JSON.parse(readFileSync(join(FIXTURE_DIR, 'poses', 'poses.json'), 'utf8')) as { poses: { id: string; lowestY: number; mesh?: { file: string } }[] };
+    const library = JSON.parse(readFileSync('src/poses/catalog/makehuman.json', 'utf8')) as { name: string; pose: Record<string, [number, number, number, number]>; rootOffset: [number, number, number]; source: { bvh: string; author: string } }[];
+    const { engine } = await makeNodeEngine(dir!);
+    const inst = createMannequinInstance(engine);
+    const manifest = { ...MANNEQUIN_RIG, bones: { ...MANNEQUIN_RIG.bones } };
+    const shape = toBodyShape(bodyShapeKey(DEFAULT_BODY), engine.neutral);
+    const t = engine.topology;
+    const index: number[] = [];
+    for (let i = 0; i < t.index.length; i += 3) {
+      const tri = [t.renderToMh[t.index[i]!]!, t.renderToMh[t.index[i + 1]!]!, t.renderToMh[t.index[i + 2]!]!];
+      if (!tri.some((v) => v >= 13380)) index.push(...tri);
+    }
+    const v = new THREE.Vector3();
+    const browser = await chromium.launch();
+    const summary: string[] = [];
+    try {
+      for (const p of meta.poses.filter((x) => x.mesh)) {
+        const lp = library.find((l) => l.source.bvh === p.id)!;
+        const raw = gunzipSync(readFileSync(join(FIXTURE_DIR, 'poses', p.mesh!.file)));
+        const mp = new Float32Array(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength));
+        const mpfb = Array.from(mp, (x, i) => (i % 3 === 1 ? x - p.lowestY : x));
+        applyBody(inst.skeleton, inst.bind, manifest, DEFAULT_BODY, lp.pose as never, lp.rootOffset, shape);
+        inst.root.updateMatrixWorld(true);
+        inst.skeleton.update();
+        const ours = mpfb.slice();
+        for (let i = 0; i < t.renderToMh.length; i++) {
+          const m = t.renderToMh[i]!;
+          if (m >= 13380) continue;
+          inst.mesh.getVertexPosition(i, v).applyMatrix4(inst.mesh.matrixWorld);
+          ours[m * 3] = v.x;
+          ours[m * 3 + 1] = v.y;
+          ours[m * 3 + 2] = v.z;
+        }
+        const page = await browser.newPage({ viewport: { width: 900, height: 700 }, deviceScaleFactor: 1 });
+        await page.route('http://render.local/**', (route) => {
+          const u = route.request().url();
+          if (u.endsWith('/three.module.js')) return route.fulfill({ body: three, contentType: 'text/javascript' });
+          if (u.endsWith('/three.core.js')) return route.fulfill({ body: threeCore, contentType: 'text/javascript' });
+          return route.fulfill({ body: PAGE, contentType: 'text/html' });
+        });
+        await page.goto('http://render.local/index.html');
+        await page.waitForFunction(() => 'drawPose' in window);
+        const caption = `${lp.name} (${lp.source.author})`;
+        const [med, worst] = await page.evaluate(
+          ([a, b, i, cap]) => (window as unknown as { drawPose: (...x: unknown[]) => [number, number] }).drawPose(a, b, i, 30, cap),
+          [mpfb, ours, index, caption] as const,
+        );
+        await page.screenshot({ path: join(out!, `${p.id}.png`) });
+        summary.push(`${p.id}: median ${med.toFixed(1)} mm, worst ${worst.toFixed(0)} mm`);
+        await page.close();
+      }
+    } finally {
+      await browser.close();
+    }
+    writeFileSync(join(out!, 'summary.txt'), summary.join('\n') + '\n');
+  }, 300_000);
+});
+
+describe.skipIf(!out || !dir || process.env.MH_SCREENSHOT_SET === 'phase4' || process.env.MH_SCREENSHOT_SET === 'phase5')('phase report screenshots (needs MH_PACK_DIR, MH_SCREENSHOTS)', () => {
   it('renders MPFB vs RipplePose for 6 bodies (MH_SCREENSHOT_SET=phase3 for detail sliders)', async () => {
     const require = createRequire(import.meta.url);
     const { chromium } = require('playwright') as typeof import('playwright');

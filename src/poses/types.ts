@@ -34,4 +34,9 @@ export interface PosePreset {
   rootOffset: Vec3;
   handOnly?: boolean;
   pairId?: string;
+  /**
+   * Converted from MakeHuman (scripts/mh-poses): the BVH, its pack and author. These are MPFB's own
+   * poses and go past RipplePose's hand-tuned joint limits, so they are applied unclamped.
+   */
+  source?: { bvh: string; pack: string; author: string };
 }

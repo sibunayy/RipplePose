@@ -20,7 +20,11 @@ jobs:
       - run: npm ci
       - name: Download and verify the pinned MPFB
         run: |
-          node scripts/mh-pack/fetch.ts "$RUNNER_TEMP/mh-work"
+          node scripts/mh-pack/fetch.ts "$RUNNER_TEMP/mh-work" 5
+          for p in poses01 poses02; do
+            mkdir -p "$RUNNER_TEMP/mh-work/poses/$p"
+            unzip -q "$RUNNER_TEMP/mh-work/download/${p}_cc0.zip" -d "$RUNNER_TEMP/mh-work/poses/$p"
+          done
           node scripts/mh-clothes/fetch.ts "$RUNNER_TEMP/mh-work"
       - name: Install Blender as a Python module
         run: |
@@ -38,6 +42,9 @@ jobs:
           GOLDEN_CLOTHES="$RUNNER_TEMP/mh-work/assets" BLENDER_USER_RESOURCES="$RUNNER_TEMP/blender-user" "$RUNNER_TEMP/venv/bin/python" -I \
             scripts/mh-golden/make_golden.py "$RUNNER_TEMP/mh-work/download/add-on-mpfb-v2.0.18.zip" "$RUNNER_TEMP/golden/clothes"
           gzip -n "$RUNNER_TEMP/golden/clothes/clothes.json"
+          mkdir -p "$RUNNER_TEMP/golden/poses"
+          GOLDEN_POSES="$RUNNER_TEMP/mh-work/poses" BLENDER_USER_RESOURCES="$RUNNER_TEMP/blender-user" "$RUNNER_TEMP/venv/bin/python" -I \
+            scripts/mh-golden/make_golden.py "$RUNNER_TEMP/mh-work/download/add-on-mpfb-v2.0.18.zip" "$RUNNER_TEMP/golden/poses"
       - uses: actions/upload-artifact@v4
         with:
           name: golden-fixtures
