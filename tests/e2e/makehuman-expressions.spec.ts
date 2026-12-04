@@ -25,6 +25,8 @@ test('expressions: presets and strength change the face through the engine, and 
   await card.scrollIntoViewIfNeeded();
   await expect(page.getByTestId('expression-neutral')).toHaveAttribute('aria-checked', 'true');
   await expect(page.getByTestId('slider-expression-amount')).toBeDisabled();
+  // a greyed-out slider offers no (tiny) reset button
+  await expect(page.getByRole('button', { name: /^Reset Strength/ })).toHaveCount(0);
 
   const units = { smile: 8, frown: 7, surprised: 7, eyesClosed: 2 } as const;
   for (const [preset, n] of Object.entries(units)) {
