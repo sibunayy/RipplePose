@@ -1,5 +1,17 @@
 # Changelog
 
+## Full suits and held items
+
+- **Style → Clothes → Full suit:** Heroine Suit 1, Heroine Suit 7 and Suit M-01, each with a black version (your colour files). They keep their real printed colours and patterns. A suit replaces the top and the bottom.
+- **Style → Clothes → Held item:** AKM, L1A1 and Pistol (Colt M1911A1), plus a Short Bow. They sit in the figure's hand and move with it.
+- The suits and held items need a credit (CC BY 4.0). Credits are in **Settings → About → Source & Licences** and in `CREDITS.md`.
+
+### Try this on your iPad
+
+1. Style → Clothes → tap each Full suit; the colours should look like the MakeHuman originals and fit the body. Change the Shape sliders; the suit follows.
+2. Tap a Held item; it should appear at the figure's hand. Pose the arm; it should travel with the hand.
+3. Choose a suit, then a Top: the suit is replaced.
+
 ## New hair styles
 
 - The hair choices are now your own set: **Bald, Short Messy, Short Wavy, Curly, Layers and Bangs**. The old hairs are gone.

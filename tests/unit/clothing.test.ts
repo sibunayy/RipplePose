@@ -27,6 +27,7 @@ import {
   CLOTHING_BOTTOMS,
   CLOTHING_SHOES,
   CLOTHING_TOPS,
+  HELD_ITEMS,
   HAIR_STYLES,
   type ClothingConfig,
 } from '../../src/doc/types';
@@ -402,6 +403,7 @@ describe('MakeHuman wardrobe (public/models/wardrobe) alignment with schema', ()
       ['shoes', CLOTHING_SHOES],
       ['hair', HAIR_STYLES],
       ['hat', ['hat']],
+      ['held', HELD_ITEMS],
     ];
     for (const [slot, ids] of want) {
       for (const id of ids) {

@@ -213,7 +213,7 @@ export function Mannequin({ objectId }: { objectId: string }) {
   }, [objectId, engine, shapeKey, shape.key]);
   useEffect(() => () => cancelBody(objectId), [objectId]);
   const shoes = clothing.shoes ?? 'none';
-  const wardrobeSlotsKey = `${clothing.top}|${clothing.bottom}|${shoes}|${clothing.outer}|${hair.style}|${wearables.hat ? 1 : 0}|${wearables.glasses ? 1 : 0}`;
+  const wardrobeSlotsKey = `${clothing.top}|${clothing.bottom}|${shoes}|${clothing.outer}|${hair.style}|${wearables.hat ? 1 : 0}|${wearables.glasses ? 1 : 0}|${clothing.held ?? 'none'}`;
   const wardrobeColors: WardrobeColors = {
     clothing: clothing.color,
     shoes: clothing.shoesColor ?? DEFAULT_CLOTHING.shoesColor!,
@@ -302,6 +302,7 @@ export function Mannequin({ objectId }: { objectId: string }) {
       hair: hair.style,
       hat: wearables.hat,
       glasses: wearables.glasses,
+      held: clothing.held ?? 'none',
     };
 
     if (!hasAnyWardrobeItems(selection)) {

@@ -6,7 +6,16 @@ export type Quat = [number, number, number, number];
 
 export type BodyStyle = 'realistic' | 'anime' | 'chibi' | 'heroic';
 
-export const CLOTHING_TOPS = ['none', 'tee', 'sweater', 'jacket', 'polo', 'tank'] as const;
+/** One-piece suits: they replace the bottom as well (they cover the legs). */
+export const CLOTHING_SUITS = [
+  'heroine-suit-1',
+  'heroine-suit-1-black',
+  'heroine-suit-7',
+  'heroine-suit-7-black',
+  'm-suit-01',
+  'm-suit-01-black',
+] as const;
+export const CLOTHING_TOPS = ['none', 'tee', 'sweater', 'jacket', 'polo', 'tank', ...CLOTHING_SUITS] as const;
 export type ClothingTop = (typeof CLOTHING_TOPS)[number];
 
 export const CLOTHING_BOTTOMS = ['none', 'shorts', 'pants', 'cargo', 'skirt', 'tiered-skirt'] as const;
@@ -18,6 +27,10 @@ export type ClothingShoes = (typeof CLOTHING_SHOES)[number];
 export const CLOTHING_OUTERS = ['none', 'cape'] as const;
 export type ClothingOuter = (typeof CLOTHING_OUTERS)[number];
 
+/** Things held in the hand (fitted to the figure's hand and carried with it). */
+export const HELD_ITEMS = ['none', 'akm', 'l1a1', 'm1911', 'bow'] as const;
+export type HeldItem = (typeof HELD_ITEMS)[number];
+
 export interface ClothingConfig {
   top: ClothingTop;
   bottom: ClothingBottom;
@@ -26,6 +39,8 @@ export interface ClothingConfig {
   /** added in Phase 4 of the MakeHuman port; older saves have none */
   shoes?: ClothingShoes;
   shoesColor?: string;
+  /** added with the equipment pack; older saves have none */
+  held?: HeldItem;
 }
 
 export const HAIR_STYLES = [

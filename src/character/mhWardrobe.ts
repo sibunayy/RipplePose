@@ -7,7 +7,7 @@
  * Part of RipplePose, GPL-3.0-or-later (see LICENSE).
  */
 import * as THREE from 'three';
-import type { ClothingBottom, ClothingOuter, ClothingShoes, ClothingTop, HairStyle } from '../doc/types';
+import { CLOTHING_SUITS, type ClothingBottom, type ClothingOuter, type ClothingShoes, type ClothingTop, type HairStyle, type HeldItem } from '../doc/types';
 import { DEFAULT_HAIR_COLOR, DEFAULT_WEARABLES } from '../doc/defaults';
 import { parseGarment, type Garment } from '../makehuman/garment';
 import { fitProxy } from '../makehuman/proxy';
@@ -15,7 +15,7 @@ import { bakeLikeBody, type BindData } from './applyBody';
 import { buildCapeMesh, refitCapeMesh } from './clothing';
 import { buildGlassesWearable, refitGlassesWearable } from './glasses';
 
-export type WardrobeSlot = 'top' | 'bottom' | 'shoes' | 'outer' | 'hair' | 'hat' | 'glasses';
+export type WardrobeSlot = 'top' | 'bottom' | 'shoes' | 'outer' | 'hair' | 'hat' | 'glasses' | 'held';
 
 export interface WardrobeSelection {
   top: ClothingTop;
@@ -25,6 +25,7 @@ export interface WardrobeSelection {
   hair: HairStyle;
   hat: boolean;
   glasses: boolean;
+  held?: HeldItem;
 }
 
 export interface WardrobeColors {
@@ -87,7 +88,7 @@ export function loadGarment(id: string): Promise<Garment> {
 }
 
 export function hasAnyWardrobeItems(s: WardrobeSelection): boolean {
-  return s.top !== 'none' || s.bottom !== 'none' || s.shoes !== 'none' || s.outer !== 'none' || s.hair !== 'none' || s.hat || s.glasses;
+  return s.top !== 'none' || s.bottom !== 'none' || s.shoes !== 'none' || s.outer !== 'none' || s.hair !== 'none' || s.hat || s.glasses || (s.held ?? 'none') !== 'none';
 }
 
 function colorFor(slot: WardrobeSlot, c: WardrobeColors): string {
@@ -98,9 +99,24 @@ function colorFor(slot: WardrobeSlot, c: WardrobeColors): string {
   return c.clothing;
 }
 
-function material(slot: WardrobeSlot, color: string, zDepth: number): THREE.MeshStandardMaterial {
+const textureCache = new Map<string, THREE.Texture>();
+
+/** A garment's picture (the .webp next to its .bin.gz); shared by every figure wearing it. */
+function garmentTexture(file: string): THREE.Texture {
+  let t = textureCache.get(file);
+  if (!t) {
+    t = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL ?? '/'}models/wardrobe/${file}`);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 4;
+    textureCache.set(file, t);
+  }
+  return t;
+}
+
+function material(slot: WardrobeSlot, color: string, zDepth: number, texture?: string): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({
-    color,
+    color: texture ? '#ffffff' : color,
+    map: texture ? garmentTexture(texture) : null,
     roughness: slot === 'hair' ? 0.62 : slot === 'shoes' ? 0.5 : 0.72,
     metalness: 0,
     side: THREE.DoubleSide,
@@ -147,7 +163,8 @@ function garmentMesh(g: Garment, slot: WardrobeSlot, body: THREE.SkinnedMesh, co
   geo.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
   geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(skinIndex, 4));
   geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(g.skinWeight.slice(), 4));
-  const mesh = new THREE.SkinnedMesh(geo, material(slot, color, g.header.zDepth));
+  if (g.uv) geo.setAttribute('uv', new THREE.BufferAttribute(g.uv.slice(), 2));
+  const mesh = new THREE.SkinnedMesh(geo, material(slot, color, g.header.zDepth, g.header.texture));
   mesh.name = `wardrobe_${g.header.id}`;
   mesh.castShadow = true;
   mesh.receiveShadow = true;
@@ -188,10 +205,12 @@ export async function buildWardrobeInstance(
   if (objectId) group.userData.sceneObjectId = objectId;
   const requests: [WardrobeSlot, string][] = [];
   if (sel.top !== 'none') requests.push(['top', sel.top]);
-  if (sel.bottom !== 'none') requests.push(['bottom', sel.bottom]);
+  const suit = (CLOTHING_SUITS as readonly string[]).includes(sel.top);
+  if (sel.bottom !== 'none' && !suit) requests.push(['bottom', sel.bottom]);
   if (sel.shoes !== 'none') requests.push(['shoes', sel.shoes]);
   if (sel.hair !== 'none') requests.push(['hair', sel.hair]);
   if (sel.hat) requests.push(['hat', 'hat']);
+  if (sel.held && sel.held !== 'none') requests.push(['held', sel.held]);
   const settled = await Promise.allSettled(requests.map(([, id]) => loadGarment(id)));
   const entries: Entry[] = [];
   const hidden = new Set<number>();
@@ -251,7 +270,7 @@ export function updateWardrobeColors(inst: WardrobeInstance | null, colors: Ward
   if (!inst) return;
   for (const e of inst.entries) {
     const m = e.mesh.material;
-    if (m instanceof THREE.MeshStandardMaterial) m.color.set(colorFor(e.slot, colors));
+    if (m instanceof THREE.MeshStandardMaterial && !m.map) m.color.set(colorFor(e.slot, colors));
   }
 }
 
@@ -261,7 +280,7 @@ export function disposeWardrobeGroup(group: THREE.Object3D): void {
     if (!mesh.isMesh) return;
     mesh.geometry?.dispose();
     const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-    for (const m of mats) m?.dispose();
+    for (const m of mats) m?.dispose(); // textures are shared (textureCache) and stay
   });
 }
 

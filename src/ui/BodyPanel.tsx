@@ -16,8 +16,9 @@ import type {
   ClothingShoes,
   ClothingTop,
   HairStyle,
+  HeldItem,
 } from '../doc/types';
-import { characterIn } from '../doc/types';
+import { CLOTHING_SUITS, characterIn } from '../doc/types';
 import { useScene } from '../store/sceneStore';
 import {
   applyClothingPresetAction,
@@ -279,6 +280,23 @@ const CLOTHING_TOP_OPTIONS: { value: ClothingTop; label: string }[] = [
   { value: 'tank', label: 'Tank' },
   { value: 'jacket', label: 'Jacket' },
 ];
+const SUIT_OPTIONS: { value: ClothingTop; label: string }[] = [
+  { value: 'none', label: 'None' },
+  { value: 'heroine-suit-1', label: 'Heroine 1' },
+  { value: 'heroine-suit-1-black', label: 'Heroine 1 Black' },
+  { value: 'heroine-suit-7', label: 'Heroine 7' },
+  { value: 'heroine-suit-7-black', label: 'Heroine 7 Black' },
+  { value: 'm-suit-01', label: 'Suit M-01' },
+  { value: 'm-suit-01-black', label: 'Suit M-01 Black' },
+];
+const HELD_OPTIONS: { value: HeldItem; label: string }[] = [
+  { value: 'none', label: 'None' },
+  { value: 'akm', label: 'AKM' },
+  { value: 'l1a1', label: 'L1A1' },
+  { value: 'm1911', label: 'Pistol' },
+  { value: 'bow', label: 'Bow' },
+];
+const isSuit = (top: ClothingTop) => (CLOTHING_SUITS as readonly string[]).includes(top);
 const CLOTHING_BOTTOM_OPTIONS: { value: ClothingBottom; label: string }[] = [
   { value: 'none', label: 'None' },
   { value: 'shorts', label: 'Shorts' },
@@ -501,8 +519,15 @@ function ClothingControls({ id }: { id: string }) {
         label="Top"
         testPrefix="top"
         options={CLOTHING_TOP_OPTIONS}
-        value={clothing.top}
+        value={isSuit(clothing.top) ? 'none' : clothing.top}
         onChange={(top) => setClothingAction({ top }, id)}
+      />
+      <ClothingSegment
+        label="Full suit (replaces top and bottom)"
+        testPrefix="suit"
+        options={SUIT_OPTIONS}
+        value={isSuit(clothing.top) ? clothing.top : 'none'}
+        onChange={(top) => setClothingAction({ top: top === 'none' && !isSuit(clothing.top) ? clothing.top : top }, id)}
       />
       <ClothingSegment
         label="Bottom"
@@ -536,6 +561,13 @@ function ClothingControls({ id }: { id: string }) {
           ))}
         </div>
       )}
+      <ClothingSegment
+        label="Held item"
+        testPrefix="held"
+        options={HELD_OPTIONS}
+        value={clothing.held ?? 'none'}
+        onChange={(held) => setClothingAction({ held }, id)}
+      />
       <ClothingSegment
         label="Outer"
         testPrefix="outer"

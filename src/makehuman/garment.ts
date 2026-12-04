@@ -17,6 +17,10 @@ export interface GarmentHeader {
   /** game_engine bone names; skin indices point into this list */
   bones: string[];
   source: string;
+  /** vertices of the .obj itself; the rest are UV-seam copies (textured items only) */
+  baseVertexCount?: number;
+  /** image file next to this one; its presence means the garment carries UVs */
+  texture?: string;
 }
 
 export interface Garment extends ProxyFit {
@@ -26,6 +30,8 @@ export interface Garment extends ProxyFit {
   deleteVerts: Uint16Array;
   skinIndex: Uint8Array;
   skinWeight: Float32Array;
+  /** 2 per vertex (textured items only) */
+  uv?: Float32Array;
 }
 
 export function parseGarment(buf: ArrayBuffer): Garment {
@@ -50,5 +56,6 @@ export function parseGarment(buf: ArrayBuffer): Garment {
   const deleteVerts = take((b, off, len) => new Uint16Array(b, off, len), header.deleteCount, 2);
   const skinIndex = take((b, off, len) => new Uint8Array(b, off, len), n * 4, 1);
   const skinWeight = take((b, off, len) => new Float32Array(b, off, len), n * 4, 4);
-  return { header, vertexCount: n, refs, weights, offsets, scale: header.scale, index, deleteVerts, skinIndex, skinWeight };
+  const uv = header.texture ? take((b, off, len) => new Float32Array(b, off, len), n * 2, 4) : undefined;
+  return { header, vertexCount: n, refs, weights, offsets, scale: header.scale, index, deleteVerts, skinIndex, skinWeight, uv };
 }

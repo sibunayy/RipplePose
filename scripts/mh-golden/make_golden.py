@@ -233,6 +233,8 @@ def run_clothes(out_dir, assets_dir):
         armature = HumanService.add_builtin_rig(basemesh, RIG, import_weights=True)
         flat = []
         for item in wardrobe["items"]:
+            if item.get("golden") is False:
+                continue
             path = os.path.join(assets_dir, item["pack"], item["mhclo"])
             atype = "Hair" if item["slot"] == "hair" else "Clothes"
             clothes = HumanService.add_mhclo_asset(path, basemesh, asset_type=atype, subdiv_levels=0)
