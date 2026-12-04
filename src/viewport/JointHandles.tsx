@@ -20,7 +20,7 @@ import {
   type IkHandleScreenPoint,
   type IkUiTarget,
 } from './ikDrag';
-import { isJointShown } from './pickJoint';
+import { handOfFinger, isJointShown } from './pickJoint';
 import { createFrameChangeDetector, onViewportFrame } from './viewportBridge';
 
 /** Visual diameters (CSS px); hits use HIT_RADIUS per pointer type, not these. */
@@ -157,7 +157,8 @@ export function JointHandles() {
       const { doc, selection, poseMode, revision, activeObjectId } = useScene.getState();
       const attachingPropId = useUi.getState().attachingPropId;
       const nodeOpacity = String(useNodePrefs.getState().nodeOpacity);
-      // With a node selected, every other node steps out of the way (its halo and handles stay).
+      // With a node selected, every other node steps out of the way (its halo, handles and, for a
+      // selected hand, its finger dots stay).
       const hideOthers = selection !== null;
       const activeId = selection?.objectId ?? activeObjectId ?? doc.order[0];
       const hoverKey = ikTargetKey(ikUi.hover);
@@ -266,7 +267,11 @@ export function JointHandles() {
           const hiddenByIk = poseMode === 'ik' && isActive && IK_EFFECTOR_SET.has(p.bone);
           const selected = selBone === p.bone;
           const visible =
-            p.depth > 0 && isJointShown(p.bone, selBone) && !hiddenByIk && (!hideOthers || selected);
+            p.depth > 0 &&
+            isJointShown(p.bone, selBone) &&
+            !hiddenByIk &&
+            // finger dots only appear for the selected hand, so they are part of the selection
+            (!hideOthers || selected || handOfFinger(p.bone) !== null);
           dot.style.display = visible ? '' : 'none';
           dot.style.opacity = nodeOpacity;
           const isRoot = p.bone === 'hips';
