@@ -1384,6 +1384,11 @@ h2 {
   height: 100%;
   object-fit: contain;
 }
+/* A thumbnail is swapped (placeholder -> rendered) while the card is on screen. WebKit drops the
+   click when the element a tap started on leaves the page, so taps go to the card itself. */
+.pose-card-preview * {
+  pointer-events: none;
+}
 .pose-card-name {
   display: block;
   padding: 0 var(--space-2) var(--space-2);

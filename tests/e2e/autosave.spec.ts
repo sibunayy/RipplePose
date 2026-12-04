@@ -4,6 +4,11 @@ test('pose survives reload', async ({ page }) => {
   const errors: string[] = [];
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
   page.on('pageerror', (e) => errors.push(e.message));
+  // every request still in flight (the page's and its workers'), so the reload waits for them
+  const inflight = new Set<object>();
+  page.on('request', (r) => inflight.add(r));
+  page.on('requestfinished', (r) => inflight.delete(r));
+  page.on('requestfailed', (r) => inflight.delete(r));
 
   await page.goto('./?e2e');
   await expect(page.getByTestId('app-shell')).toBeVisible();
@@ -29,8 +34,19 @@ test('pose survives reload', async ({ page }) => {
   );
 
   // Let the initial MakeHuman pack / studio.hdr fetches settle so WebKit doesn't log
-  // aborted-fetch "access control checks" errors when reloading.
+  // aborted-fetch "access control checks" errors when reloading. The pack is fetched by the
+  // engine's worker, which 'networkidle' doesn't see: wait for the engine's first body too.
+  // The engine's worker and the clothes and hair (fetched once the body is ready) are not covered
+  // by 'networkidle': wait for the engine's first body, then for no request in flight for 500 ms.
+  await page.waitForFunction(() => window.__ripple!.getMakeHumanPerf().runs > 0);
   await page.waitForLoadState('networkidle');
+  await expect
+    .poll(async () => {
+      if (inflight.size > 0) return false;
+      await page.waitForTimeout(500);
+      return inflight.size === 0;
+    })
+    .toBe(true);
 
   await page.reload();
   await page.waitForFunction(() => !!window.__ripple);
