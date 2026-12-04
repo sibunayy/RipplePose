@@ -6,6 +6,7 @@
 
 - **Tidier, lighter app.** The old clothes and hair from before MakeHuman are gone for good (about 1.1 MB of models and 4,600 lines of code). Everything you wear now comes from MakeHuman; the cape and glasses are still RipplePose's own.
 - **Switching expressions is instant** once the face has one: the other expressions are loaded quietly in the background.
+- **Fixed on iPhone:** tapping a hand pose or library pose card while its little picture was still appearing sometimes did nothing. Every tap now counts.
 - Checked again after the cleanup: bodies still match MakeHuman to within 0.04 mm (the limit is 0.1 mm), and a 10-minute non-stop workout of the app shows no memory build-up and no errors.
 - Report: `docs/makehuman-port.md` section 16.
 
