@@ -19,6 +19,7 @@ import {
   toggleGroundContact,
   toggleJointLimits,
 } from './actions';
+import { ExpressionCard } from './ExpressionCard';
 import { HandsPanel } from './HandsPanel';
 import { CopyIcon, MirrorIcon, PasteIcon, PinIcon, ResetIcon } from './icons';
 import { LibraryPanel } from './LibraryPanel';
@@ -402,6 +403,8 @@ export function PosePanel() {
               </button>
             </div>
           </div>
+
+          {activeObj.kind === 'character' && !activeObj.customAsset && <ExpressionCard objectId={targetId} />}
 
           <div className="studio-card rp-card" style={{ marginTop: 0, padding: '0 12px', gap: 0 }}>
             <Section

@@ -3255,3 +3255,14 @@ h2 {
     padding-top: calc(max(env(safe-area-inset-top, 0px), 28px) + 6px);
   }
 }
+
+/* Expression presets (Pose panel): 3 on top, 2 below, all full width */
+.segmented-expression {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+.segmented-expression .segment:nth-child(-n + 3) {
+  grid-column: span 2;
+}
+.segmented-expression .segment:nth-child(n + 4) {
+  grid-column: span 3;
+}

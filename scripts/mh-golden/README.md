@@ -39,3 +39,7 @@ on the default rig and writes `poses.json` + `pose-<id>.bones.f32.gz` (per bone:
 matrix, and rest matrix after the import) + `pose-<id>.mesh.f32.gz` (posed body). The repo keeps
 all 41 bones files and 20 mesh files in `tests/golden/fixtures/poses/` (drop the `mesh` entry of
 the others from poses.json).
+
+`GOLDEN_FACES=<faceunits01.zip>` installs the Faceunits 01 targets into MPFB's user data, applies
+`FaceService.set_expression` at the 5 settings of `FACE_CASES` (RipplePose's presets × amount) and
+writes `faces.json` + `face-<case>.f32.gz` (all 19,158 vertices) for `tests/golden/fixtures/faces/`.

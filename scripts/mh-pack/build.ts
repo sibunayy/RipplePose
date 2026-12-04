@@ -142,45 +142,48 @@ function buildBase(): void {
 // ---------------------------------------------------------------- targets
 let maxQuantErrorDm = 0;
 let targetCount = 0;
+/** One target file (`index dx dy dz` lines, `#` comments) -> targets/<rel>.bin.gz. */
+function emitTarget(label: string, raw: string, rel: string): void {
+  const idx: number[] = [];
+  const d: number[] = [];
+  for (const line of raw.split('\n')) {
+    const t = line.trim();
+    if (!t || t.startsWith('#') || t.startsWith('"')) continue;
+    const p = t.split(/\s+/);
+    idx.push(Number(p[0]));
+    d.push(Number(p[1]), Number(p[2]), Number(p[3]));
+  }
+  let max = 0;
+  for (const v of d) max = Math.max(max, Math.abs(v));
+  const scale = max > 0 ? Math.fround(max / 32767) : 1;
+  const n = idx.length;
+  const size = 12 + n * 2 + n * 6;
+  const buf = new ArrayBuffer(size);
+  const dv = new DataView(buf);
+  new Uint8Array(buf, 0, 4).set(new TextEncoder().encode('MHT1'));
+  dv.setUint32(4, n, true);
+  dv.setFloat32(8, scale, true);
+  const u16 = new Uint16Array(buf, 12, n);
+  const i16 = new Int16Array(buf, 12 + n * 2, n * 3);
+  for (let i = 0; i < n; i++) {
+    if (idx[i] >= VERTEX_COUNT) throw new Error(`${label}: vertex index ${idx[i]} out of range`);
+    u16[i] = idx[i];
+  }
+  for (let i = 0; i < d.length; i++) {
+    const q = Math.round(d[i] / scale);
+    i16[i] = q;
+    maxQuantErrorDm = Math.max(maxQuantErrorDm, Math.abs(q * scale - d[i]));
+  }
+  emit(`targets/${rel}.bin.gz`, gzipDeterministic(new Uint8Array(buf)));
+  targetCount++;
+}
+
 function buildTargets(): void {
   const names = Object.keys(files)
     .filter((n) => n.endsWith('.target.gz'))
     .sort();
   for (const name of names) {
-    const raw = new TextDecoder().decode(gunzipSync(files[name]));
-    const idx: number[] = [];
-    const d: number[] = [];
-    for (const line of raw.split('\n')) {
-      const t = line.trim();
-      if (!t || t.startsWith('#') || t.startsWith('"')) continue;
-      const p = t.split(/\s+/);
-      idx.push(Number(p[0]));
-      d.push(Number(p[1]), Number(p[2]), Number(p[3]));
-    }
-    let max = 0;
-    for (const v of d) max = Math.max(max, Math.abs(v));
-    const scale = max > 0 ? Math.fround(max / 32767) : 1;
-    const n = idx.length;
-    const size = 12 + n * 2 + n * 6;
-    const buf = new ArrayBuffer(size);
-    const dv = new DataView(buf);
-    new Uint8Array(buf, 0, 4).set(new TextEncoder().encode('MHT1'));
-    dv.setUint32(4, n, true);
-    dv.setFloat32(8, scale, true);
-    const u16 = new Uint16Array(buf, 12, n);
-    const i16 = new Int16Array(buf, 12 + n * 2, n * 3);
-    for (let i = 0; i < n; i++) {
-      if (idx[i] >= VERTEX_COUNT) throw new Error(`${name}: vertex index ${idx[i]} out of range`);
-      u16[i] = idx[i];
-    }
-    for (let i = 0; i < d.length; i++) {
-      const q = Math.round(d[i] / scale);
-      i16[i] = q;
-      maxQuantErrorDm = Math.max(maxQuantErrorDm, Math.abs(q * scale - d[i]));
-    }
-    const rel = 'targets/' + name.slice('data/targets/'.length).replace(/\.target\.gz$/, '.bin.gz');
-    emit(rel, gzipDeterministic(new Uint8Array(buf)));
-    targetCount++;
+    emitTarget(name, new TextDecoder().decode(gunzipSync(files[name])), name.slice('data/targets/'.length).replace(/\.target\.gz$/, ''));
   }
   emit('macro.json', need('data/targets/macrodetails/macro.json'));
   emit('target.json', need('data/targets/target.json'));
@@ -213,8 +216,25 @@ function buildRig(): void {
   emit('weights.game_engine.bin', new Uint8Array(buf));
 }
 
+// ---------------------------------------------------------------- face units (Phase 6)
+// The 52 ARKit face units of "Faceunits 01" (FaceService loads them by name, faceservice.py
+// 504-543); every one must be listed as CC0 by the pack.
+const faceSource = loadSources(here).find((s) => s.id === 'faceunits01')!;
+async function buildFaceUnits(): Promise<void> {
+  const zip = unzipSync(new Uint8Array(readFileSync(await fetchSource(faceSource, work))));
+  const listing = JSON.parse(new TextDecoder().decode(zip['packs/faceunits01.json'])) as Record<string, { license: string }>;
+  const names = Object.keys(zip).filter((n) => /^targets\/faceunits\/[A-Za-z]+\.target$/.test(n)).sort();
+  if (names.length !== 52) throw new Error(`faceunits01: expected 52 face units, got ${names.length}`);
+  for (const name of names) {
+    const unit = name.slice('targets/faceunits/'.length, -'.target'.length);
+    if (listing[unit]?.license !== 'CC0') throw new Error(`faceunits01: ${unit} is not listed as CC0`);
+    emitTarget(name, new TextDecoder().decode(zip[name]), `faceunits/${unit}`);
+  }
+}
+
 buildBase();
 buildTargets();
+await buildFaceUnits();
 buildRig();
 
 manifestFiles.sort((a, b) => (a.path < b.path ? -1 : 1));
@@ -222,6 +242,7 @@ const manifest = {
   schema: 1,
   generator: 'scripts/mh-pack/build.ts',
   source: { id: source.id, file: source.file, sha256: source.sha256 },
+  faceUnits: { id: faceSource.id, file: faceSource.file, sha256: faceSource.sha256 },
   counts: { vertices: VERTEX_COUNT, faces: FACE_COUNT, targets: targetCount, files: manifestFiles.length },
   quantisation: { bits: 16, maxAbsErrorDecimetres: Number(maxQuantErrorDm.toPrecision(6)) },
   files: manifestFiles,

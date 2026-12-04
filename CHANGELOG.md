@@ -1,5 +1,22 @@
 # Changelog
 
+## MakeHuman port — Phase 6 (facial expressions)
+
+### What's new
+
+- **Expressions!** **Pose → Controls → Expression**: Neutral, Smile, Frown, Surprise and Eyes shut, with a **Strength** slider.
+- The face moves using MakeHuman's own 52 "face dials" (free, CC0), exactly as MakeHuman's Blender add-on does: checked at 5 settings, every point of the body within 0.005 mm (the limit is 0.1 mm).
+- MakeHuman comes with no ready-made expressions, so the five presets are mixes of those dials chosen for RipplePose.
+- An expression never moves the skeleton, so poses and clothes stay put. Each figure keeps its own expression, it's saved with the scene, and it works offline.
+- Report: `docs/makehuman-port.md` section 15 and `docs/images/makehuman-phase6/`.
+
+### Try this on your iPad
+
+1. **Pose → Controls → Expression → Smile**, then zoom in on the face.
+2. Drag **Strength** down to about 40%.
+3. Try **Frown**, **Surprise** and **Eyes shut**, then **Neutral**.
+4. Pick a library pose: the expression stays. Reload: it's still there.
+
 ## MakeHuman port — Phase 5 (MakeHuman poses)
 
 ### What's new

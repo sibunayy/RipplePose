@@ -6,7 +6,8 @@ import type { HumanBone } from '../rig/humanBones';
 import type { SkeletonRetarget } from '../rig/skeletonRetarget';
 import { characterIn, type SceneObject } from '../doc/types';
 import { DEFAULT_BODY, DEFAULT_CLOTHING, DEFAULT_HAIR_COLOR, DEFAULT_WEARABLES, defaultHairForGender } from '../doc/defaults';
-import { bodyShapeKey, bodyToInput } from '../makehuman/body';
+import { bodyShapeKey, bodyToInput, expressionKey } from '../makehuman/body';
+import { expressionFor } from '../makehuman/face';
 import { cancelBody, recordMainThread, requestBody } from '../makehuman/client';
 import { applyBody, type BindData, type BodyShape } from './applyBody';
 import {
@@ -190,11 +191,15 @@ export function Mannequin({ objectId }: { objectId: string }) {
   const wearables = obj?.wearables ?? DEFAULT_WEARABLES;
   // The MakeHuman shape comes from the engine worker; until it arrives the figure keeps its last
   // shape (the neutral body at first). Posing never asks the engine for anything.
-  const shapeKey = body ? bodyShapeKey(body) : '';
+  // The expression (MakeHuman face units) is part of the shape: the engine adds it on top.
+  const expression = obj?.expression;
+  const shapeKey = body ? bodyShapeKey(body) + expressionKey(expression) : '';
   const neutralKey = useRef(bodyShapeKey(DEFAULT_BODY));
   const [shape, setShape] = useState<BodyShape>(() => toBodyShape(neutralKey.current, engine.neutral));
   const bodyRef = useRef(body);
   bodyRef.current = body;
+  const expressionRef = useRef(expression);
+  expressionRef.current = expression;
   useEffect(() => {
     const b = bodyRef.current;
     if (!b || shapeKey === shape.key) return;
@@ -202,7 +207,9 @@ export function Mannequin({ objectId }: { objectId: string }) {
       setShape(toBodyShape(shapeKey, engine.neutral));
       return;
     }
-    requestBody(objectId, bodyToInput(b), (r) => setShape(toBodyShape(shapeKey, r)));
+    const e = expressionRef.current;
+    const input = { ...bodyToInput(b), ...(e ? { expression: expressionFor(e.preset, e.amount) } : {}) };
+    requestBody(objectId, input, (r) => setShape(toBodyShape(shapeKey, r)));
   }, [objectId, engine, shapeKey, shape.key]);
   useEffect(() => () => cancelBody(objectId), [objectId]);
   const shoes = clothing.shoes ?? 'none';

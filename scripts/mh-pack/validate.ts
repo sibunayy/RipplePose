@@ -78,7 +78,8 @@ if (bodyFaces) {
 // 3. targets: counts per family, index ranges
 const targetFiles = (manifest.files as { path: string }[]).filter((f) => f.path.startsWith('targets/'));
 const count = (prefix: string, re = /./): number => targetFiles.filter((f) => f.path.startsWith(prefix) && re.test(f.path)).length;
-check(targetFiles.length === 1258, `expected 1258 targets, got ${targetFiles.length}`);
+check(targetFiles.length === 1258 + 52, `expected 1258 MPFB targets + 52 face units, got ${targetFiles.length}`);
+check(count('targets/faceunits/') === 52, 'face units (Faceunits 01) must be 52');
 check(count('targets/macrodetails/height/') === 144, 'macro height targets must be 144');
 check(count('targets/macrodetails/proportions/') === 108, 'macro proportions targets must be 108');
 check(count('targets/breast/') === 228, 'breast folder must hold 228 targets');

@@ -2,6 +2,7 @@ import type {
   AnimalSpecies,
   CameraProjection,
   ClothingConfig,
+  CharacterExpression,
   ColorGradeState,
   DofState,
   EnvironmentId,
@@ -353,6 +354,23 @@ export function setHairAction(patch: Partial<HairConfig>, objectId?: string): vo
     if (!o) return;
     const base = o.hair ?? defaultHairForGender(o.body.gender);
     o.hair = { ...base, ...patch };
+  });
+}
+
+/**
+ * Sets the figure's facial expression (preset and/or amount). One undo step, or part of an open
+ * edit (the amount slider wraps a drag in beginEdit/commitEdit). Neutral removes it.
+ */
+export function setExpressionAction(patch: Partial<CharacterExpression>, objectId?: string): void {
+  const id = resolveCharacterId(objectId);
+  if (!id) return;
+  useScene.getState().edit((d) => {
+    const o = characterIn(d, id);
+    if (!o) return;
+    const next = { preset: 'neutral' as const, amount: 1, ...(o.expression ?? {}), ...patch };
+    next.amount = Math.min(1, Math.max(0, next.amount));
+    if (next.preset === 'neutral') delete o.expression;
+    else o.expression = next;
   });
 }
 

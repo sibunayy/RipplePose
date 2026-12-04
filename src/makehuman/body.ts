@@ -2,7 +2,7 @@
  * RipplePose body settings -> MakeHuman engine input.
  * Part of RipplePose, GPL-3.0-or-later (see LICENSE).
  */
-import type { BodyParams } from '../doc/types';
+import type { BodyParams, CharacterExpression } from '../doc/types';
 import type { BodyInput } from './engineCore';
 import { defaultMacroInfo } from './macro';
 import type { DetailValue, Side } from './modifiers';
@@ -39,4 +39,9 @@ export function bodyShapeKey(b: BodyParams): string {
   return [m.gender, m.age, m.muscle, m.weight, m.height, m.proportions, m.cupsize, m.firmness]
     .concat(i.details.flatMap((d) => [d.value]))
     .join(',') + '|' + i.details.map((d) => `${d.section}/${d.category}:${d.side}`).join(',');
+}
+
+/** Added to the shape key when an expression changes the face ('' for none). */
+export function expressionKey(e: CharacterExpression | undefined): string {
+  return e && e.preset !== 'neutral' && e.amount > 0 ? `|face:${e.preset}:${e.amount}` : '';
 }

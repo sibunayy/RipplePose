@@ -328,6 +328,77 @@ def run_poses(out_dir, poses_dir):
         f.write("\n")
 
 
+# RipplePose's own expression presets (src/makehuman/face.ts EXPRESSION_PRESETS; the TS test checks
+# they are identical). MPFB ships none.
+FACE_PRESETS = {
+    "smile": {"mouthSmileLeft": 0.8, "mouthSmileRight": 0.8, "cheekSquintLeft": 0.4, "cheekSquintRight": 0.4,
+              "eyeSquintLeft": 0.25, "eyeSquintRight": 0.25, "mouthDimpleLeft": 0.2, "mouthDimpleRight": 0.2},
+    "frown": {"browDownLeft": 0.6, "browDownRight": 0.6, "mouthFrownLeft": 0.7, "mouthFrownRight": 0.7,
+              "mouthPressLeft": 0.3, "mouthPressRight": 0.3, "mouthShrugLower": 0.3},
+    "surprised": {"browInnerUp": 0.8, "browOuterUpLeft": 0.7, "browOuterUpRight": 0.7, "eyeWideLeft": 0.7,
+                  "eyeWideRight": 0.7, "jawOpen": 0.45, "mouthFunnel": 0.2},
+    "eyesClosed": {"eyeBlinkLeft": 1.0, "eyeBlinkRight": 1.0},
+}
+FACE_CASES = [
+    ("smile", "neutral", {}, "smile", 1.0),
+    ("frown", "neutral", {}, "frown", 1.0),
+    ("surprised", "neutral", {}, "surprised", 1.0),
+    ("eyes-closed", "neutral", {}, "eyesClosed", 1.0),
+    ("old-female-half-smile", "x-old-female-maxweight-minmuscle", {"age": 1.0, "gender": 0.0, "weight": 1.0, "muscle": 0.0}, "smile", 0.5),
+]
+
+
+def run_faces(out_dir, faceunits_zip):
+    """Write faces.json + face-<case>.f32.gz: MPFB's FaceService.set_expression (faceservice.py
+    504-543) on a human with the Faceunits 01 targets installed in MPFB's user data, all 19,158
+    vertices (MakeHuman order, Y up, metres, feet on the ground as created). The expression is a
+    preset scaled by an amount and clamped, as aggregate_expression_stack (788-848) does."""
+    import zipfile
+    from bl_ext.user_default.mpfb.services.humanservice import HumanService
+    from bl_ext.user_default.mpfb.services.faceservice import FaceService
+    from bl_ext.user_default.mpfb.services.locationservice import LocationService
+    dest = LocationService.get_user_data("targets")
+    with zipfile.ZipFile(faceunits_zip) as z:
+        for n in z.namelist():
+            if n.startswith("targets/faceunits/") and n.endswith(".target"):
+                os.makedirs(os.path.join(dest, "faceunits"), exist_ok=True)
+                with open(os.path.join(dest, "faceunits", os.path.basename(n)), "wb") as f:
+                    f.write(z.read(n))
+    assert FaceService.is_faceunits01_installed(force_recheck=True), "faceunits not found by MPFB"
+    meta = {"mpfbVersion": MPFB_VERSION, "frame": "metres, Y up, +Z front, feet on ground", "vertexCount": VERTEX_COUNT, "cases": []}
+    for name, body, over, preset, amount in FACE_CASES:
+        clear_scene()
+        macro = case(body, **over)[1]
+        basemesh = HumanService.create_human(feet_on_ground=True, scale=0.1, macro_detail_dict=macro)
+        expression = {}
+        for unit, value in FACE_PRESETS[preset].items():
+            v = value * amount
+            if v > 0:
+                expression[unit] = 1.0 if v > 1.0 else v
+        FaceService.set_expression(basemesh, expression)
+        for mod in basemesh.modifiers:
+            if mod.type == "MASK":
+                mod.show_viewport = False
+        bpy.context.view_layer.update()
+        dg = bpy.context.evaluated_depsgraph_get()
+        ev = basemesh.evaluated_get(dg)
+        mesh = ev.to_mesh()
+        mwb = basemesh.matrix_world
+        assert len(mesh.vertices) == VERTEX_COUNT, len(mesh.vertices)
+        flat = [c for v in mesh.vertices for c in yup(mwb @ v.co)]
+        ev.to_mesh_clear()
+        gz = gzip.compress(struct.pack("<%df" % len(flat), *flat), compresslevel=9, mtime=0)
+        fname = "face-%s.f32.gz" % name
+        with open(os.path.join(out_dir, fname), "wb") as f:
+            f.write(gz)
+        meta["cases"].append({"name": name, "body": body, "macro": macro, "preset": preset, "amount": amount,
+                              "expression": expression, "file": fname, "sha256": hashlib.sha256(gz).hexdigest()})
+        print("face", name, len(expression), "units")
+    with open(os.path.join(out_dir, "faces.json"), "w") as f:
+        json.dump(meta, f, indent=1)
+        f.write("\n")
+
+
 def enable_mpfb(zip_path):
     bpy.ops.extensions.package_install_files(filepath=zip_path, repo="user_default", enable_on_install=True)
     addon_utils.enable(ADDON, default_set=True)
@@ -433,6 +504,9 @@ def main():
     from bl_ext.user_default.mpfb.services.locationservice import LocationService
     with open(os.path.join(LocationService.get_mpfb_data("targets"), "target.json")) as f:
         sections = json.load(f)
+    if os.environ.get("GOLDEN_FACES"):
+        run_faces(out_dir, os.environ["GOLDEN_FACES"])
+        return
     if os.environ.get("GOLDEN_POSES"):
         run_poses(out_dir, os.environ["GOLDEN_POSES"])
         return

@@ -1,0 +1,164 @@
+{
+ "mpfbVersion": "2.0.18",
+ "frame": "metres, Y up, +Z front, feet on ground",
+ "vertexCount": 19158,
+ "cases": [
+  {
+   "name": "smile",
+   "body": "neutral",
+   "macro": {
+    "gender": 0.5,
+    "age": 0.5,
+    "muscle": 0.5,
+    "weight": 0.5,
+    "proportions": 0.5,
+    "height": 0.5,
+    "cupsize": 0.5,
+    "firmness": 0.5,
+    "race": {
+     "asian": 0.33,
+     "caucasian": 0.33,
+     "african": 0.33
+    }
+   },
+   "preset": "smile",
+   "amount": 1.0,
+   "expression": {
+    "mouthSmileLeft": 0.8,
+    "mouthSmileRight": 0.8,
+    "cheekSquintLeft": 0.4,
+    "cheekSquintRight": 0.4,
+    "eyeSquintLeft": 0.25,
+    "eyeSquintRight": 0.25,
+    "mouthDimpleLeft": 0.2,
+    "mouthDimpleRight": 0.2
+   },
+   "file": "face-smile.f32.gz",
+   "sha256": "9137970d3e1972c84ec37c33efa9a5ec7eeeb4dd59f916486aa877659ca92f49"
+  },
+  {
+   "name": "frown",
+   "body": "neutral",
+   "macro": {
+    "gender": 0.5,
+    "age": 0.5,
+    "muscle": 0.5,
+    "weight": 0.5,
+    "proportions": 0.5,
+    "height": 0.5,
+    "cupsize": 0.5,
+    "firmness": 0.5,
+    "race": {
+     "asian": 0.33,
+     "caucasian": 0.33,
+     "african": 0.33
+    }
+   },
+   "preset": "frown",
+   "amount": 1.0,
+   "expression": {
+    "browDownLeft": 0.6,
+    "browDownRight": 0.6,
+    "mouthFrownLeft": 0.7,
+    "mouthFrownRight": 0.7,
+    "mouthPressLeft": 0.3,
+    "mouthPressRight": 0.3,
+    "mouthShrugLower": 0.3
+   },
+   "file": "face-frown.f32.gz",
+   "sha256": "8dc7eb82be37bb6d060b6a3b8646465242ec450b1bc5d19f484517a1becec541"
+  },
+  {
+   "name": "surprised",
+   "body": "neutral",
+   "macro": {
+    "gender": 0.5,
+    "age": 0.5,
+    "muscle": 0.5,
+    "weight": 0.5,
+    "proportions": 0.5,
+    "height": 0.5,
+    "cupsize": 0.5,
+    "firmness": 0.5,
+    "race": {
+     "asian": 0.33,
+     "caucasian": 0.33,
+     "african": 0.33
+    }
+   },
+   "preset": "surprised",
+   "amount": 1.0,
+   "expression": {
+    "browInnerUp": 0.8,
+    "browOuterUpLeft": 0.7,
+    "browOuterUpRight": 0.7,
+    "eyeWideLeft": 0.7,
+    "eyeWideRight": 0.7,
+    "jawOpen": 0.45,
+    "mouthFunnel": 0.2
+   },
+   "file": "face-surprised.f32.gz",
+   "sha256": "9a751fa6a83c6823689e3493ecb765dcdfd6750ecf3f01dd8a36b486dc9bebb3"
+  },
+  {
+   "name": "eyes-closed",
+   "body": "neutral",
+   "macro": {
+    "gender": 0.5,
+    "age": 0.5,
+    "muscle": 0.5,
+    "weight": 0.5,
+    "proportions": 0.5,
+    "height": 0.5,
+    "cupsize": 0.5,
+    "firmness": 0.5,
+    "race": {
+     "asian": 0.33,
+     "caucasian": 0.33,
+     "african": 0.33
+    }
+   },
+   "preset": "eyesClosed",
+   "amount": 1.0,
+   "expression": {
+    "eyeBlinkLeft": 1.0,
+    "eyeBlinkRight": 1.0
+   },
+   "file": "face-eyes-closed.f32.gz",
+   "sha256": "a46209ced3dd2c254e095ac3ba3938e3b6b44b300b747945528e8c166d51c759"
+  },
+  {
+   "name": "old-female-half-smile",
+   "body": "x-old-female-maxweight-minmuscle",
+   "macro": {
+    "gender": 0.0,
+    "age": 1.0,
+    "muscle": 0.0,
+    "weight": 1.0,
+    "proportions": 0.5,
+    "height": 0.5,
+    "cupsize": 0.5,
+    "firmness": 0.5,
+    "race": {
+     "asian": 0.33,
+     "caucasian": 0.33,
+     "african": 0.33
+    }
+   },
+   "preset": "smile",
+   "amount": 0.5,
+   "expression": {
+    "mouthSmileLeft": 0.4,
+    "mouthSmileRight": 0.4,
+    "cheekSquintLeft": 0.2,
+    "cheekSquintRight": 0.2,
+    "eyeSquintLeft": 0.125,
+    "eyeSquintRight": 0.125,
+    "mouthDimpleLeft": 0.1,
+    "mouthDimpleRight": 0.1
+   },
+   "file": "face-old-female-half-smile.f32.gz",
+   "sha256": "b9cb6445c4d7cb4c77f6c4317f72a519e4e9ba84abed82c1325894e52aa852da"
+  }
+ ]
+}

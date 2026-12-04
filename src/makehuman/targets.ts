@@ -159,11 +159,11 @@ export class TargetEngine {
 
   /**
    * Morphed positions in metres, Y up, +Z front, lifted so the lowest body vertex is at 0
-   * (MPFB create_human(feet_on_ground=True, scale=0.1) in a Y-up frame).
+   * (MPFB create_human(feet_on_ground=True, scale=0.1) in a Y-up frame). `lift` (decimetres)
+   * overrides that height, for shape changes MPFB makes after creation (expressions).
    */
-  positions(out = new Float32Array(this.acc.length)): Float32Array {
+  positions(out = new Float32Array(this.acc.length), lift = this.lowestBodyY()): Float32Array {
     const acc = this.acc;
-    const lift = this.lowestBodyY();
     for (let i = 0; i < acc.length; i += 3) {
       out[i] = acc[i]! * MH_SCALE;
       out[i + 1] = (acc[i + 1]! - lift) * MH_SCALE;

@@ -16,6 +16,7 @@
 import { readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { calculateTargetStack, defaultMacroInfo } from '../../src/makehuman/macro.ts';
+import { EXPRESSION_PRESETS, faceUnitTarget, type FaceUnit } from '../../src/makehuman/face.ts';
 import { gzipDeterministic, sha256, writeFileEnsured } from './lib.ts';
 
 const [packArg, outArg] = process.argv.slice(2);
@@ -49,7 +50,10 @@ for (const p of walk(join(pack, 'targets'))) put(relative(pack, p).split('\\').j
 
 const neutral = calculateTargetStack(defaultMacroInfo()).map(([name]) => `targets/${name}.bin.gz`);
 for (const p of neutral) if (!files[p]) throw new Error(`neutral target ${p} missing from the pack`);
-const precache = ['base.bin.gz', 'weights.game_engine.bin.gz', 'base.meta.json', 'rig.game_engine.json', 'target.json', ...neutral];
+// the face units the expression presets use (small), so expressions work offline from the start
+const faceUnits = [...new Set(Object.values(EXPRESSION_PRESETS).flatMap((e) => Object.keys(e)))].sort().map((u) => `targets/${faceUnitTarget(u as FaceUnit)}.bin.gz`);
+for (const p of faceUnits) if (!files[p]) throw new Error(`face unit ${p} missing from the pack`);
+const precache = ['base.bin.gz', 'weights.game_engine.bin.gz', 'base.meta.json', 'rig.game_engine.json', 'target.json', ...neutral, ...faceUnits];
 
 const sorted = Object.fromEntries(Object.entries(files).sort(([a], [b]) => (a < b ? -1 : 1)));
 const packId = sha256(new TextEncoder().encode(JSON.stringify(sorted)));
