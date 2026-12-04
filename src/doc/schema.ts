@@ -70,6 +70,8 @@ import {
   CLOTHING_BOTTOMS,
   CLOTHING_OUTERS,
   CLOTHING_TOPS,
+  HELD_ITEMS,
+  type HeldItem,
   CLOTHING_SHOES,
   ENVIRONMENT_IDS,
   FRAME_PRESET_IDS,
@@ -241,6 +243,7 @@ const CLOTHING_TOP_SET = new Set<string>(CLOTHING_TOPS);
 const CLOTHING_BOTTOM_SET = new Set<string>(CLOTHING_BOTTOMS);
 const CLOTHING_OUTER_SET = new Set<string>(CLOTHING_OUTERS);
 const CLOTHING_SHOES_SET = new Set<string>(CLOTHING_SHOES);
+const HELD_ITEM_SET = new Set<string>(HELD_ITEMS);
 const HAIR_STYLE_SET = new Set<string>(HAIR_STYLES);
 /** Hair styles of earlier versions, mapped to the nearest style of the current set. */
 const LEGACY_HAIR_STYLES: Record<string, HairStyle> = {
@@ -632,6 +635,7 @@ function parseClothing(raw: unknown): ClothingConfig {
     color: parseHexColor(c.color, DEFAULT_CLOTHING.color),
     shoes: typeof c.shoes === 'string' && CLOTHING_SHOES_SET.has(c.shoes) ? (c.shoes as ClothingShoes) : DEFAULT_CLOTHING.shoes,
     shoesColor: parseHexColor(c.shoesColor, DEFAULT_CLOTHING.shoesColor!),
+    ...(typeof c.held === 'string' && c.held !== 'none' && HELD_ITEM_SET.has(c.held) ? { held: c.held as HeldItem } : {}),
   };
 }
 

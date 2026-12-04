@@ -40,9 +40,14 @@ interface Item {
   mhclo: string;
   /** drop connected parts lying wholly below this height (metres, neutral body): the suit's trousers */
   dropBelowY?: number;
+  /** image (inside `texturePack`, default `pack`) shown on the garment; the item then keeps the obj's UVs */
+  texture?: string;
+  texturePack?: string;
+  /** false: not part of the MPFB golden fixtures (same geometry as another item, or too big to commit) */
+  golden?: boolean;
 }
 const wardrobe = JSON.parse(readFileSync(join(here, 'wardrobe.json'), 'utf8')) as {
-  packs: Record<string, { url: string; sha256: string; label: string }>;
+  packs: Record<string, { url: string; sha256: string; label: string; licence?: string }>;
   items: Item[];
 };
 
@@ -87,10 +92,16 @@ function licenceOk(item: Item, text: string): void {
     const j = JSON.parse(readFileSync(join(packJson, f), 'utf8')) as Record<string, { license?: string }>;
     if (j[key]) packLicence = j[key]!.license;
   }
-  if (packLicence !== undefined && packLicence !== 'CC0') throw new Error(`${item.id}: pack says ${packLicence}`);
+  // a pack is pinned under one licence (CC0 unless wardrobe.json says CC-BY); its own listing must agree
+  const wanted = wardrobe.packs[item.pack]!.licence ?? 'CC0';
+  if (packLicence !== undefined && packLicence !== wanted) throw new Error(`${item.id}: pack says ${packLicence}, expected ${wanted}`);
   if (packLicence === undefined && item.pack !== 'makehuman_system_assets') throw new Error(`${item.id}: not listed in its pack json`);
-  const line = text.split('\n').find((l) => /^#\s*licen[cs]e/i.test(l));
-  if (line && !/cc[-_ ]?0/i.test(line)) throw new Error(`${item.id}: file says "${line.trim()}"`);
+  // MakeClothes writes "license AGPL3" into every file it exports; that default text is only
+  // checked for CC0 packs, whose listing is the authority for the CC-BY ones.
+  if (wanted === 'CC0') {
+    const line = text.split('\n').find((l) => /^#\s*licen[cs]e/i.test(l));
+    if (line && !/cc[-_ ]?0/i.test(line)) throw new Error(`${item.id}: file says "${line.trim()}"`);
+  }
 }
 
 const align = (n: number) => (4 - (n % 4)) % 4;
@@ -106,11 +117,12 @@ for (const item of wardrobe.items) {
   const n = obj.vertices.length / 3;
   if (m.verts.length !== n) throw new Error(`${item.id}: ${m.verts.length} fitting rows for ${n} vertices`);
   const scale = m.xScale && m.yScale && m.zScale ? [m.xScale, m.yScale, m.zScale] : null;
-  const fit = proxyFitFromMhclo(m.verts, scale);
+  let fit = proxyFitFromMhclo(m.verts, scale);
   for (const r of fit.refs) if (r >= vertexCount) throw new Error(`${item.id}: refers to body vertex ${r}`);
 
   // triangles (polygons fanned like the body's quads: (a, b, c) + (a, c, d))
   let polys = obj.polygons;
+  let polyIds = obj.polygons.map((_, i) => i);
   if (item.dropBelowY !== undefined) {
     const rest = fitProxy(fit, restBody);
     const parent = Array.from({ length: n }, (_, i) => i);
@@ -118,7 +130,66 @@ for (const item of wardrobe.items) {
     for (const p of polys) for (let k = 1; k < p.length; k++) parent[find(p[k]!)] = find(p[0]!);
     const top = new Map<number, number>();
     for (let i = 0; i < n; i++) top.set(find(i), Math.max(top.get(find(i)) ?? -Infinity, rest[i * 3 + 1]!));
-    polys = polys.filter((p) => top.get(find(p[0]!))! >= item.dropBelowY!);
+    const keep = polys.map((p) => top.get(find(p[0]!))! >= item.dropBelowY!);
+    polys = polys.filter((_, i) => keep[i]);
+    polyIds = polyIds.filter((_, i) => keep[i]);
+  }
+  // Textured items: a vertex used with several UVs is copied (after the obj's own vertices, so the
+  // first `baseCount` still line up with MPFB's), each copy carrying one UV. Copies share their
+  // original's fitting and bone weights.
+  const baseCount = n;
+  let uv: Float32Array | null = null;
+  let dupOf: number[] = [];
+  if (item.texture) {
+    if (obj.uvs.length === 0) throw new Error(`${item.id}: texture but the obj has no UVs`);
+    const polyUvs = obj.polygonUvs;
+    const useUv = new Map<number, number>(); // original vertex -> uv index it keeps
+    const extra = new Map<string, number>(); // `${vertex}/${uv}` -> copy index
+    const outPolys: number[][] = [];
+    const uvList: number[] = [];
+    for (let v = 0; v < n; v++) uvList.push(0, 0);
+    polys.forEach((p, at) => {
+      const pi = polyIds[at]!;
+      outPolys.push(p.map((v, k) => {
+        const t = polyUvs[pi]![k]!;
+        if (t < 0) throw new Error(`${item.id}: a face corner has no UV`);
+        const kept = useUv.get(v);
+        if (kept === undefined) {
+          useUv.set(v, t);
+          uvList[v * 2] = obj.uvs[t * 2]!;
+          uvList[v * 2 + 1] = obj.uvs[t * 2 + 1]!;
+          return v;
+        }
+        if (kept === t) return v;
+        const key = `${v}/${t}`;
+        let c = extra.get(key);
+        if (c === undefined) {
+          c = n + dupOf.length;
+          extra.set(key, c);
+          dupOf.push(v);
+          uvList.push(obj.uvs[t * 2]!, obj.uvs[t * 2 + 1]!);
+        }
+        return c;
+      }));
+    });
+    polys = outPolys;
+    uv = Float32Array.from(uvList);
+    if (n + dupOf.length > 65535) throw new Error(`${item.id}: ${n + dupOf.length} vertices do not fit 16-bit indices`);
+    const expand = <T extends Float32Array | Uint32Array>(a: T, per: number): T => {
+      const out = new (a.constructor as new (len: number) => T)((n + dupOf.length) * per);
+      out.set(a as never);
+      dupOf.forEach((src, i) => {
+        for (let k = 0; k < per; k++) out[(n + i) * per + k] = a[src * per + k]!;
+      });
+      return out;
+    };
+    fit = {
+      ...fit,
+      vertexCount: n + dupOf.length,
+      refs: expand(fit.refs as Uint32Array, 3),
+      weights: expand(fit.weights, 3),
+      offsets: expand(fit.offsets, 3),
+    };
   }
   const tris: number[] = [];
   for (const p of polys) for (let k = 1; k + 1 < p.length; k++) tris.push(p[0]!, p[k]!, p[k + 1]!);
@@ -135,8 +206,9 @@ for (const item of wardrobe.items) {
   });
   const boneIds = [...used].sort((a, b) => a - b);
   const local = new Map(boneIds.map((b, i) => [b, i]));
-  const skinIdx = new Uint8Array(n * 4);
-  const skinW = new Float32Array(n * 4);
+  const total_n = fit.vertexCount;
+  const skinIdx = new Uint8Array(total_n * 4);
+  const skinW = new Float32Array(total_n * 4);
   top4.forEach((best, i) => {
     const sum = best.reduce((s, [, w]) => s + w, 0);
     best.forEach(([b, w], k) => {
@@ -149,7 +221,9 @@ for (const item of wardrobe.items) {
     id: item.id,
     slot: item.slot,
     label: item.label,
-    vertexCount: n,
+    vertexCount: total_n,
+    baseVertexCount: item.texture ? baseCount : undefined,
+    texture: item.texture ? `${item.id}.webp` : undefined,
     triangleCount: tris.length / 3,
     deleteCount: deleted.length,
     scale,
@@ -175,6 +249,7 @@ for (const item of wardrobe.items) {
   push(Uint16Array.from(deleted));
   push(skinIdx);
   push(skinW);
+  if (uv) push(uv);
   const total = parts.reduce((s, p) => s + p.length, 0);
   const raw = new Uint8Array(total);
   let o = 0;
@@ -184,7 +259,7 @@ for (const item of wardrobe.items) {
   }
   const gz = gzipDeterministic(raw);
   writeFileEnsured(join(outDir, `${item.id}.bin.gz`), gz);
-  manifest.items.push({ id: item.id, slot: item.slot, label: item.label, file: `${item.id}.bin.gz`, bytes: gz.length, sha256: sha256(gz), vertices: n, triangles: tris.length / 3 });
-  console.log(item.id, n, 'verts', tris.length / 3, 'tris', deleted.length, 'hidden', gz.length, 'bytes');
+  manifest.items.push({ id: item.id, slot: item.slot, label: item.label, file: `${item.id}.bin.gz`, bytes: gz.length, sha256: sha256(gz), vertices: total_n, texture: item.texture ? `${item.id}.webp` : undefined, licence: wardrobe.packs[item.pack]!.licence ?? 'CC0', golden: item.golden === false ? false : undefined, triangles: tris.length / 3 });
+  console.log(item.id, total_n, 'verts', tris.length / 3, 'tris', deleted.length, 'hidden', gz.length, 'bytes');
 }
 writeFileEnsured(join(outDir, 'wardrobe.json'), JSON.stringify(manifest, null, 1) + '\n');

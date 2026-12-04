@@ -330,6 +330,14 @@ export function SettingsModal() {
                   02, and Fireplace from Poly Haven (CC0 1.0 public domain).
                 </li>
                 <li>
+                  <strong>Suits:</strong> Heroine Suit 1 by culturalibre (CC0); Heroine Suit 7 by culturalibre and Suit
+                  M-01 by Mindfront (both CC BY 4.0, from the MakeHuman asset packs).
+                </li>
+                <li>
+                  <strong>Held items:</strong> AKM, L1A1 and Colt M1911A1 by JALdMIC, Short Bow by MaciekG (all CC BY
+                  4.0, from the MakeHuman Equipment 02 pack).
+                </li>
+                <li>
                   <strong>Props &amp; backdrops:</strong> Original procedural geometry built in RipplePose.
                 </li>
                 <li>

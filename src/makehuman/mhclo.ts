@@ -125,21 +125,33 @@ export function parseMhclo(text: string): Mhclo {
 }
 
 /** Vertices and polygons of a Wavefront .obj, in file order (Blender's importer keeps that order). */
-export function parseObj(text: string): { vertices: number[]; polygons: number[][] } {
+export function parseObj(text: string): { vertices: number[]; polygons: number[][]; uvs: number[]; polygonUvs: number[][] } {
   const vertices: number[] = [];
+  const uvs: number[] = [];
   const polygons: number[][] = [];
+  const polygonUvs: number[][] = [];
   for (const line of text.split('\n')) {
     if (line.startsWith('v ')) {
       const p = line.trim().split(/\s+/);
       vertices.push(Number(p[1]), Number(p[2]), Number(p[3]));
+    } else if (line.startsWith('vt ')) {
+      const p = line.trim().split(/\s+/);
+      uvs.push(Number(p[1]), Number(p[2]));
     } else if (line.startsWith('f ')) {
       const p = line.trim().split(/\s+/).slice(1);
       const count = vertices.length / 3;
+      const uvCount = uvs.length / 2;
       polygons.push(p.map((t) => {
         const i = Number(t.split('/')[0]);
         return i < 0 ? count + i : i - 1;
       }));
+      polygonUvs.push(p.map((t) => {
+        const raw = t.split('/')[1];
+        if (!raw) return -1;
+        const i = Number(raw);
+        return i < 0 ? uvCount + i : i - 1;
+      }));
     }
   }
-  return { vertices, polygons };
+  return { vertices, polygons, uvs, polygonUvs };
 }

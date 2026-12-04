@@ -16,10 +16,10 @@ if (!process.argv[2]) {
 const work = resolve(process.argv[2]);
 const here = dirname(fileURLToPath(import.meta.url));
 const { packs } = JSON.parse(readFileSync(join(here, 'wardrobe.json'), 'utf8')) as {
-  packs: Record<string, { url: string; sha256: string; label: string }>;
+  packs: Record<string, { url: string; sha256: string; label: string; licence?: string }>;
 };
 for (const [id, p] of Object.entries(packs)) {
-  const zip = await fetchSource({ id, phase: 4, file: `${id}.zip`, url: p.url, sha256: p.sha256, licence: 'CC0' }, work);
+  const zip = await fetchSource({ id, phase: 4, file: `${id}.zip`, url: p.url, sha256: p.sha256, licence: p.licence ?? 'CC0' }, work);
   const dest = join(work, 'assets', id);
   const marker = join(dest, '.sha256');
   if (existsSync(marker) && readFileSync(marker, 'utf8') === p.sha256) {

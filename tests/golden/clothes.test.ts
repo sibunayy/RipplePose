@@ -33,9 +33,10 @@ function garment(id: string): Garment {
 
 describe('wardrobe files', () => {
   it('cover the items MPFB fitted, with the same vertex counts', () => {
-    const manifest = JSON.parse(readFileSync(join(WARDROBE, 'wardrobe.json'), 'utf8')) as { items: { id: string }[] };
-    expect(manifest.items.map((i) => i.id)).toEqual(meta.items.map((i) => i.id));
-    for (const it of meta.items) expect(garment(it.id).vertexCount, it.id).toBe(it.vertices);
+    const manifest = JSON.parse(readFileSync(join(WARDROBE, 'wardrobe.json'), 'utf8')) as { items: { id: string; golden?: boolean }[] };
+    expect(manifest.items.filter((i) => i.golden !== false).map((i) => i.id)).toEqual(meta.items.map((i) => i.id));
+    // textured items add UV-seam copies after the obj's own vertices; those are not MPFB's
+    for (const it of meta.items) expect(garment(it.id).header.baseVertexCount ?? garment(it.id).vertexCount, it.id).toBe(it.vertices);
   });
 
   it('hide the same body vertices as MPFB (update_delete_group + _conservative_mask)', () => {
@@ -62,11 +63,12 @@ describe.skipIf(!dir)('wardrobe fits like MPFB (needs MH_PACK_DIR)', () => {
         const fitted = fitProxy(g, pos);
         let w = 0;
         let at = 0;
-        for (let i = 0; i < g.vertexCount; i++) {
+        const own = g.header.baseVertexCount ?? g.vertexCount;
+        for (let i = 0; i < own; i++) {
           const d = Math.hypot(fitted[i * 3]! - expected[o + i * 3]!, fitted[i * 3 + 1]! - expected[o + i * 3 + 1]!, fitted[i * 3 + 2]! - expected[o + i * 3 + 2]!) * 1000;
           if (d > w) [w, at] = [d, i];
         }
-        o += g.vertexCount * 3;
+        o += own * 3;
         const label = `${body.name} / ${g.header.id}: vertex ${at} off by ${w.toFixed(4)} mm`;
         if (w > worst) [worst, worstAt] = [w, label];
         expect(w, label).toBeLessThanOrEqual(TOLERANCE.garmentMm);

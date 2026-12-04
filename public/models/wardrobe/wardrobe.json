@@ -9,6 +9,7 @@
    "bytes": 65261,
    "sha256": "657a07ea0602eccfa4f9e97bc2205a0b10c4e2e035122ed84fee3343d340d5d3",
    "vertices": 1391,
+   "licence": "CC0",
    "triangles": 2700
   },
   {
@@ -19,6 +20,7 @@
    "bytes": 94142,
    "sha256": "18354e229cf71be7e92e92c5a09001c315d6cdd65f992af1b88375ad7839d587",
    "vertices": 2126,
+   "licence": "CC0",
    "triangles": 4164
   },
   {
@@ -29,6 +31,7 @@
    "bytes": 459382,
    "sha256": "d38550d154346d9d1ea28b38cde0febe70ea9cf04abbe26b644d7483ae3e52ff",
    "vertices": 9980,
+   "licence": "CC0",
    "triangles": 19202
   },
   {
@@ -39,6 +42,7 @@
    "bytes": 97969,
    "sha256": "8110298e8f44c81fde9cbf6c35559aeaf45029fe1f34a8923f7a7c0684e944ff",
    "vertices": 2189,
+   "licence": "CC0",
    "triangles": 4106
   },
   {
@@ -49,6 +53,7 @@
    "bytes": 34352,
    "sha256": "f0f2f0288b7f3cff453232fbe3b46c7084ca74ff2a7f32d1a2f0a4c638458712",
    "vertices": 726,
+   "licence": "CC0",
    "triangles": 1352
   },
   {
@@ -59,6 +64,7 @@
    "bytes": 13192,
    "sha256": "5d99d72030305a7f0b66fc54470173eeff286b230cae8f58b29831ce9cda7e13",
    "vertices": 285,
+   "licence": "CC0",
    "triangles": 500
   },
   {
@@ -69,6 +75,7 @@
    "bytes": 57458,
    "sha256": "f0486a30e56b19133ee5f12be21b1a1ac949f7cb11aebc751e7d7768a3237934",
    "vertices": 1372,
+   "licence": "CC0",
    "triangles": 2674
   },
   {
@@ -79,6 +86,7 @@
    "bytes": 8745,
    "sha256": "7d3a68d28e53f77f873f5f5dfff4207b0cdb10e7ead73690d9a081f8321ba033",
    "vertices": 211,
+   "licence": "CC0",
    "triangles": 392
   },
   {
@@ -89,6 +97,7 @@
    "bytes": 138346,
    "sha256": "5b7fb7229eec590256e480a2a98d075f40d7fdca14c3721f54d20ab4cdf5bf1f",
    "vertices": 2992,
+   "licence": "CC0",
    "triangles": 5848
   },
   {
@@ -99,6 +108,7 @@
    "bytes": 289947,
    "sha256": "89e351b6cf26db8c164677aa994fc85f54fcf4934afc564a5b4fbe6d0b4498f7",
    "vertices": 6552,
+   "licence": "CC0",
    "triangles": 12960
   },
   {
@@ -109,6 +119,7 @@
    "bytes": 63586,
    "sha256": "a680e0e136b6430981643855e1ed98e7d11dff0faefb9193f57f3caef572e885",
    "vertices": 1722,
+   "licence": "CC0",
    "triangles": 3320
   },
   {
@@ -119,6 +130,7 @@
    "bytes": 78657,
    "sha256": "7fd529bd494c8f2d29c0943783b00e587cbd2dfc865985652b26741fb0ff5d80",
    "vertices": 2222,
+   "licence": "CC0",
    "triangles": 4128
   },
   {
@@ -129,6 +141,7 @@
    "bytes": 59526,
    "sha256": "fa6d72efac3cf484269af51c11ac7c7b7470d3c3595f66ceb39bb3806ea7c76f",
    "vertices": 1594,
+   "licence": "CC0",
    "triangles": 3064
   },
   {
@@ -139,6 +152,7 @@
    "bytes": 145423,
    "sha256": "83fa50bf14a826a27f906738c78bc35d938dee43132ead099fb7a244fabef86d",
    "vertices": 4558,
+   "licence": "CC0",
    "triangles": 8960
   },
   {
@@ -149,6 +163,7 @@
    "bytes": 21661,
    "sha256": "ff96a2b19f25291ae8c059d5a0141c8b92a2b993e177e6108c9540c0eea35ef2",
    "vertices": 634,
+   "licence": "CC0",
    "triangles": 1244
   },
   {
@@ -159,6 +174,7 @@
    "bytes": 24355,
    "sha256": "0acbc59503c2ef3743c0725ff5a7b431df76d81e888009de6373d49265c54112",
    "vertices": 832,
+   "licence": "CC0",
    "triangles": 1092
   },
   {
@@ -169,6 +185,7 @@
    "bytes": 25192,
    "sha256": "733e88ffdb0a8e5b671133977e58a2fc17166df6b65a437f692fe89b637de3b4",
    "vertices": 848,
+   "licence": "CC0",
    "triangles": 1128
   },
   {
@@ -179,6 +196,7 @@
    "bytes": 17781,
    "sha256": "a412874303553b0c9eea23e564c3e341a023a375af30078ed4428f2aafc645d0",
    "vertices": 479,
+   "licence": "CC0",
    "triangles": 576
   },
   {
@@ -189,6 +207,7 @@
    "bytes": 92477,
    "sha256": "04193d74ce75b90e8bd7eff6cc2abb0855c2193ef0204ec53e131bdef2e75ada",
    "vertices": 2604,
+   "licence": "CC0",
    "triangles": 4948
   },
   {
@@ -199,7 +218,133 @@
    "bytes": 20476,
    "sha256": "1ddc9f76b272a8d51d4560b35f6088fb6aa020207e0ad38da6b35f28e896447e",
    "vertices": 541,
+   "licence": "CC0",
    "triangles": 836
+  },
+  {
+   "id": "heroine-suit-1",
+   "slot": "top",
+   "label": "Heroine Suit 1",
+   "file": "heroine-suit-1.bin.gz",
+   "bytes": 309173,
+   "sha256": "1fb52360f24d8f56c01e92afc8ca1515bf7a63a97377a6dee880466aebdb5784",
+   "vertices": 8491,
+   "texture": "heroine-suit-1.webp",
+   "licence": "CC0",
+   "triangles": 15468
+  },
+  {
+   "id": "heroine-suit-1-black",
+   "slot": "top",
+   "label": "Heroine Suit 1 (black)",
+   "file": "heroine-suit-1-black.bin.gz",
+   "bytes": 309195,
+   "sha256": "3da92ddfbdf1a365db3212b6b7c705d94cd92d15cb52b3f3c254afcdabb4cffb",
+   "vertices": 8491,
+   "texture": "heroine-suit-1-black.webp",
+   "licence": "CC0",
+   "golden": false,
+   "triangles": 15468
+  },
+  {
+   "id": "heroine-suit-7",
+   "slot": "top",
+   "label": "Heroine Suit 7",
+   "file": "heroine-suit-7.bin.gz",
+   "bytes": 221212,
+   "sha256": "9aba09b1a1247ce5bc1b7c3e2c5994763075c847a05ef4a07c18958942316a83",
+   "vertices": 6620,
+   "texture": "heroine-suit-7.webp",
+   "licence": "CC-BY",
+   "triangles": 11876
+  },
+  {
+   "id": "heroine-suit-7-black",
+   "slot": "top",
+   "label": "Heroine Suit 7 (black)",
+   "file": "heroine-suit-7-black.bin.gz",
+   "bytes": 221228,
+   "sha256": "8d35efc9ec2a6f46986b4905e30a402d3629a032d0aed1a4c7e5276997ba277b",
+   "vertices": 6620,
+   "texture": "heroine-suit-7-black.webp",
+   "licence": "CC-BY",
+   "golden": false,
+   "triangles": 11876
+  },
+  {
+   "id": "m-suit-01",
+   "slot": "top",
+   "label": "Suit M-01",
+   "file": "m-suit-01.bin.gz",
+   "bytes": 246906,
+   "sha256": "d5a2062594193c89220f912e31e51b57028ad0ab421e32f5f03706d8b073bda7",
+   "vertices": 5485,
+   "texture": "m-suit-01.webp",
+   "licence": "CC-BY",
+   "triangles": 9170
+  },
+  {
+   "id": "m-suit-01-black",
+   "slot": "top",
+   "label": "Suit M-01 (black)",
+   "file": "m-suit-01-black.bin.gz",
+   "bytes": 246921,
+   "sha256": "dc820b6b2bf0511354e24e63ad3a4376bb112d29cae895cf4426e16d9e8550cf",
+   "vertices": 5485,
+   "texture": "m-suit-01-black.webp",
+   "licence": "CC-BY",
+   "golden": false,
+   "triangles": 9170
+  },
+  {
+   "id": "akm",
+   "slot": "held",
+   "label": "AKM Rifle",
+   "file": "akm.bin.gz",
+   "bytes": 557881,
+   "sha256": "b14f20e35b2eaa7544d85c6b295ef2992cf6732b7c9d9ca92f898d3aa5abf810",
+   "vertices": 22778,
+   "texture": "akm.webp",
+   "licence": "CC-BY",
+   "golden": false,
+   "triangles": 19509
+  },
+  {
+   "id": "l1a1",
+   "slot": "held",
+   "label": "L1A1 Rifle",
+   "file": "l1a1.bin.gz",
+   "bytes": 1202601,
+   "sha256": "5286675b6c3da827795d41194d8388d181b339c9699ed33c4cd2f4ebb77955b3",
+   "vertices": 39448,
+   "texture": "l1a1.webp",
+   "licence": "CC-BY",
+   "golden": false,
+   "triangles": 63128
+  },
+  {
+   "id": "m1911",
+   "slot": "held",
+   "label": "Colt M1911A1",
+   "file": "m1911.bin.gz",
+   "bytes": 145452,
+   "sha256": "f3298d4abd98b8ff99d2197ff21e4552f3f4d5dc0c685bc069d7344705636bcc",
+   "vertices": 5338,
+   "texture": "m1911.webp",
+   "licence": "CC-BY",
+   "triangles": 6998
+  },
+  {
+   "id": "bow",
+   "slot": "held",
+   "label": "Short Bow",
+   "file": "bow.bin.gz",
+   "bytes": 33035,
+   "sha256": "745a00d45995bc7020c0fa05f7058cff0d5b5494a5135699ce3a6f226763e0b3",
+   "vertices": 894,
+   "texture": "bow.webp",
+   "licence": "CC-BY",
+   "triangles": 1216
   }
  ]
 }
