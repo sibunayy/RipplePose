@@ -9,6 +9,7 @@ import { isEffectivelyHidden, isEffectivelyLocked } from '../doc/objectOps';
 import type { PinEffector } from '../doc/types';
 import { characterIn, isAnimal } from '../doc/types';
 import { HUMAN_BONES, type HumanBone } from '../rig/humanBones';
+import { useNodePrefs } from '../platform/nodePrefs';
 import { useScene } from '../store/sceneStore';
 import { useUi } from '../ui/uiStore';
 import {
@@ -19,7 +20,7 @@ import {
   type IkHandleScreenPoint,
   type IkUiTarget,
 } from './ikDrag';
-import { isJointShown } from './pickJoint';
+import { handOfFinger, isJointShown } from './pickJoint';
 import { createFrameChangeDetector, onViewportFrame } from './viewportBridge';
 
 /** Visual diameters (CSS px); hits use HIT_RADIUS per pointer type, not these. */
@@ -155,6 +156,10 @@ export function JointHandles() {
     return onViewportFrame((camera, size) => {
       const { doc, selection, poseMode, revision, activeObjectId } = useScene.getState();
       const attachingPropId = useUi.getState().attachingPropId;
+      const nodeOpacity = String(useNodePrefs.getState().nodeOpacity);
+      // With a node selected, every other node steps out of the way (its halo, handles and, for a
+      // selected hand, its finger dots stay).
+      const hideOthers = selection !== null;
       const activeId = selection?.objectId ?? activeObjectId ?? doc.order[0];
       const hoverKey = ikTargetKey(ikUi.hover);
       const activeKey = ikTargetKey(ikUi.active);
@@ -173,6 +178,7 @@ export function JointHandles() {
           activeKey,
           activeId,
           attachingPropId,
+          nodeOpacity,
         )
       ) {
         return;
@@ -206,9 +212,10 @@ export function JointHandles() {
               g.appendChild(dot);
               dots.set(key, dot);
             }
-            const visible = p.depth > 0;
-            dot.style.display = visible ? '' : 'none';
             const selected = selBone === p.bone;
+            const visible = p.depth > 0 && (!hideOthers || selected);
+            dot.style.display = visible ? '' : 'none';
+            dot.style.opacity = nodeOpacity;
             const isRoot = p.bone === 'hips';
             if (visible) {
               dot.setAttribute('cx', p.x.toFixed(1));
@@ -258,9 +265,15 @@ export function JointHandles() {
 
           // Only the active figure's hands/feet hand over to IK badges; others keep their joint dots.
           const hiddenByIk = poseMode === 'ik' && isActive && IK_EFFECTOR_SET.has(p.bone);
-          const visible = p.depth > 0 && isJointShown(p.bone, selBone) && !hiddenByIk;
-          dot.style.display = visible ? '' : 'none';
           const selected = selBone === p.bone;
+          const visible =
+            p.depth > 0 &&
+            isJointShown(p.bone, selBone) &&
+            !hiddenByIk &&
+            // finger dots only appear for the selected hand, so they are part of the selection
+            (!hideOthers || selected || handOfFinger(p.bone) !== null);
+          dot.style.display = visible ? '' : 'none';
+          dot.style.opacity = nodeOpacity;
           const isRoot = p.bone === 'hips';
 
           if (visible) {
@@ -315,6 +328,7 @@ export function JointHandles() {
         if (poseMode === 'fk' && isActive) {
           for (const eff of PIN_EFFECTORS) {
             if (!obj.pins[eff]?.pinned) continue;
+            if (hideOthers && selBone !== eff) continue;
             const jp = jointPts.find((q) => q.bone === eff);
             if (!jp || !(jp.depth > 0)) continue;
             const key = `${objectId}:${eff}`;
@@ -333,6 +347,7 @@ export function JointHandles() {
               fkPins.set(key, ring);
             }
             ring.style.display = '';
+            ring.style.opacity = nodeOpacity;
             ring.setAttribute('cx', jp.x.toFixed(1));
             ring.setAttribute('cy', jp.y.toFixed(1));
           }
@@ -419,11 +434,12 @@ export function JointHandles() {
               ikBadges.set(key, nodes);
             }
 
-            const visible = p.depth > 0;
+            const selected = selBone === p.effector;
+            const visible = p.depth > 0 && (!hideOthers || selected);
             nodes.group.style.display = visible ? '' : 'none';
             if (!visible) continue;
+            nodes.group.style.opacity = nodeOpacity;
 
-            const selected = selBone === p.effector;
             const isRoot = p.effector === 'hips';
             const ikKey = `ik:${objectId}:${p.effector}`;
             const isActive = activeKey === ikKey;

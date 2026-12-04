@@ -1,5 +1,6 @@
 import { useCallback, useRef } from 'react';
 import { useCameraPrefs } from '../platform/cameraPrefs';
+import { NODE_OPACITY_MIN, useNodePrefs } from '../platform/nodePrefs';
 import { resetOnboardingSeen } from '../platform/onboarding';
 import { useQuality, type Level } from '../platform/quality';
 import { useTheme, type ThemePreference } from '../platform/theme';
@@ -80,6 +81,9 @@ export function SettingsModal() {
 
   const cameraEasing = useCameraPrefs((s) => s.cameraEasing);
   const setCameraEasing = useCameraPrefs((s) => s.setCameraEasing);
+
+  const nodeOpacity = useNodePrefs((s) => s.nodeOpacity);
+  const setNodeOpacity = useNodePrefs((s) => s.setNodeOpacity);
 
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -226,6 +230,33 @@ export function SettingsModal() {
               </span>
               <span className="toggle-switch" aria-hidden="true" aria-checked={cameraEasing} />
             </button>
+          </section>
+
+          <section className="rp-modal-section" aria-labelledby="settings-nodes-heading">
+            <h3 id="settings-nodes-heading" className="rp-modal-section-title">
+              Joint Nodes
+            </h3>
+            <div className="rp-radio-card" style={{ cursor: 'default' }}>
+              <span className="rp-radio-copy" style={{ width: '100%' }}>
+                <span className="rp-radio-label">
+                  Node opacity: {Math.round(nodeOpacity * 100)}%
+                </span>
+                <span className="rp-radio-hint">
+                  How solid the dots and diamonds on your figure look. While one is selected, the others hide.
+                </span>
+                <input
+                  type="range"
+                  className="slider"
+                  min={Math.round(NODE_OPACITY_MIN * 100)}
+                  max={100}
+                  step={5}
+                  value={Math.round(nodeOpacity * 100)}
+                  aria-label="Node opacity"
+                  data-testid="setting-node-opacity"
+                  onChange={(e) => setNodeOpacity(Number(e.currentTarget.value) / 100)}
+                />
+              </span>
+            </div>
           </section>
 
           <section className="rp-modal-section" aria-labelledby="settings-help-heading">
