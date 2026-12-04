@@ -1,5 +1,11 @@
 # Changelog
 
+## Joint nodes: fainter, and only the selected one shows
+
+- The dots and diamonds on your figure are now 50% see-through by default, so they cover the figure less.
+- Tap one and the others hide until you tap empty space to deselect.
+- **Settings → Joint Nodes → Node opacity** slider (10-100%) changes how solid they are. It is remembered on your device.
+
 ## MakeHuman port — Phase 7 (speed and cleanup)
 
 ### What's new
